@@ -1,46 +1,66 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { createMascot } from '../../src/content/mascot';
-import { SLEEP_AFTER_MS, moodOf } from '../../src/shared/mascot-mood';
+import { ACTIVITIES, activityDuration, moodOf, nextActivity } from '../../src/shared/mascot-mood';
 
-const calm = { ringing: false, calling: false, music: false, cheering: false, alerting: false, sleepy: false };
+const calm = { ringing: false, calling: false, music: false, cheering: false, alerting: false };
 
-describe('moodOf', () => {
-  test('lo urgente gana: llamada entrante > evento > celebración > llamada > música > sueño', () => {
-    expect(moodOf(calm)).toBe('idle');
-    expect(moodOf({ ...calm, sleepy: true })).toBe('sleep');
-    expect(moodOf({ ...calm, sleepy: true, music: true })).toBe('music');
-    expect(moodOf({ ...calm, music: true, calling: true })).toBe('call');
-    expect(moodOf({ ...calm, calling: true, cheering: true })).toBe('happy');
-    expect(moodOf({ ...calm, cheering: true, alerting: true })).toBe('alert');
-    expect(moodOf({ ...calm, alerting: true, ringing: true })).toBe('ring');
-    expect(SLEEP_AFTER_MS).toBeGreaterThan(60_000);
+describe('moodOf y rutina', () => {
+  test('lo urgente gana: llamada entrante > evento > celebración > llamada > música > rutina', () => {
+    expect(moodOf(calm, 'reading')).toBe('reading');
+    expect(moodOf({ ...calm, music: true }, 'reading')).toBe('music');
+    expect(moodOf({ ...calm, music: true, calling: true }, 'sleep')).toBe('call');
+    expect(moodOf({ ...calm, calling: true, cheering: true }, 'idle')).toBe('happy');
+    expect(moodOf({ ...calm, cheering: true, alerting: true }, 'idle')).toBe('alert');
+    expect(moodOf({ ...calm, alerting: true, ringing: true }, 'idle')).toBe('ring');
+  });
+
+  test('la rutina elige al azar, nunca repite la anterior y cubre todas las actividades', () => {
+    const seen = new Set<string>();
+    for (const prev of ACTIVITIES.map((a) => a.id)) {
+      for (let r = 0; r <= 1; r += 0.05) {
+        const next = nextActivity(prev, r);
+        expect(next).not.toBe(prev);
+        seen.add(next);
+      }
+    }
+    expect(seen.size).toBe(ACTIVITIES.length);
+    expect(nextActivity('idle', Number.NaN)).not.toBe('idle');
+    expect(activityDuration(0)).toBe(45_000);
+    expect(activityDuration(1)).toBe(120_000);
   });
 });
 
 describe('createMascot (DOM)', () => {
-  test('aparece y desaparece con el ajuste, reacciona y muestra un solo SVG a la vez', () => {
-    document.body.innerHTML = '';
-    const m = createMascot();
+  const visible = (m: ReturnType<typeof createMascot>): string[] =>
+    [...m.root.querySelectorAll('img')].filter((i) => !i.hidden).map((i) => i.src.split('/').pop()!);
+
+  test('se ubica en la barra de arriba (o en el cuerpo si no hay), reacciona y muestra un solo SVG a la vez', () => {
+    document.body.innerHTML = '<div class="layout-topbar"></div>';
+    const m = createMascot(() => 0.5);
     m.sense({ ringing: true, calling: false, music: false }); // apagada: no hace nada
     expect(m.mood()).toBe('idle');
     expect(document.querySelector('.gv-mascot')).toBeNull();
 
     m.setEnabled(true);
-    expect(document.body.contains(m.root)).toBe(true);
-    const visible = (): string[] => [...m.root.querySelectorAll('img')].filter((i) => !i.hidden).map((i) => i.src.split('/').pop()!);
-    expect(visible()).toEqual(['clawd-idle-living.svg']);
+    expect(m.root.parentElement?.className).toBe('layout-topbar');
+    expect(m.root.classList.contains('gv-mascot-top')).toBe(true);
+    expect(visible(m)).toEqual(['clawd-idle-living.svg']);
     m.sense({ ringing: false, calling: false, music: true });
-    expect(m.root.dataset.mood).toBe('music');
-    expect(visible()).toEqual(['clawd-music.svg']);
+    expect(visible(m)).toEqual(['clawd-music.svg']);
     m.sense({ ringing: true, calling: true, music: true });
-    expect(visible()).toEqual(['clawd-notification.svg']);
+    expect(visible(m)).toEqual(['clawd-notification.svg']);
     m.sense({ ringing: false, calling: false, music: false });
-    expect(m.root.dataset.mood).toBe('idle');
+    expect(m.mood()).toBe('idle');
     m.cheer();
-    expect(visible()).toEqual(['clawd-happy.svg']);
+    expect(visible(m)).toEqual(['clawd-happy.svg']);
     m.alert();
-    expect(visible()).toEqual(['clawd-surprised.svg']);
+    expect(visible(m)).toEqual(['clawd-surprised.svg']);
+
+    document.body.innerHTML = ''; // la barra desapareció: baja al cuerpo
+    m.ensureMounted();
+    expect(m.root.parentElement).toBe(document.body);
+    expect(m.root.classList.contains('gv-mascot-top')).toBe(false);
 
     m.setEnabled(false);
     expect(document.querySelector('.gv-mascot')).toBeNull();
@@ -50,7 +70,7 @@ describe('createMascot (DOM)', () => {
   test('cada SVG que usa existe, es local y no trae scripts ni recursos externos', () => {
     const src = readFileSync('src/content/mascot.ts', 'utf8');
     const files = [...src.matchAll(/'(mascot\/clawd-[\w-]+\.svg)'/g)].map((m) => m[1]!);
-    expect(files.length).toBe(7);
+    expect(files.length).toBe(12);
     for (const file of files) {
       expect(existsSync(`static/${file}`)).toBe(true);
       const svg = readFileSync(`static/${file}`, 'utf8');

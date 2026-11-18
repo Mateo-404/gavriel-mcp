@@ -448,7 +448,12 @@ html[data-gv-noanim] .gv-mutebtn { animation: none !important; transition: none 
 }
 
 /* ===== Mascota (ver mascot.ts): las animaciones vienen dentro de los SVG de static/mascot ===== */
-.gv-mascot { position: fixed; left: 16px; bottom: 16px; z-index: 30; user-select: none; -webkit-user-select: none; cursor: grab; touch-action: none; }
-.gv-mascot:active { cursor: grabbing; }
-.gv-mascot img { display: block; image-rendering: pixelated; pointer-events: none; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.35)); }
+.gv-mascot { position: fixed; left: 16px; bottom: 16px; z-index: 30; display: flex; align-items: center; user-select: none; -webkit-user-select: none; cursor: pointer; }
+.gv-mascot img { display: block; width: 72px; height: 72px; pointer-events: none; }
 .gv-mascot img[hidden] { display: none; }
+/* En el centro de la barra de arriba (franja de 70 px): un resplandor cálido muy tenue, color de la mascota (#d97757) */
+.gv-mascot-top { position: absolute; left: 50%; top: 50%; bottom: auto; transform: translate(-50%, -50%); z-index: 5; height: 64px; padding: 0 28px; }
+.gv-mascot-top::before { content: ''; position: absolute; inset: 4px 0; z-index: -1; border-radius: 9999px; pointer-events: none; background: radial-gradient(closest-side, rgba(217, 119, 87, 0.14), transparent); }
+.gv-mascot-top img { width: 58px; height: 58px; }
+/* Ventana angosta: la barra se llena con el título y los botones; ahí vuelve a la esquina de abajo */
+@media (max-width: 1100px) { .gv-mascot-top { position: fixed; left: 12px; top: auto; bottom: 12px; transform: none; height: auto; padding: 0; } .gv-mascot-top::before { display: none; } .gv-mascot-top img { width: 64px; height: 64px; } }

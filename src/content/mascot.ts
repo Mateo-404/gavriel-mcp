@@ -1,14 +1,20 @@
 /**
- * La mascota: un bichito de Claude en pixel art que acompaña en una esquina de Gavriel. Reacciona a lo que pasa (llamada
- * entrante o en curso, música, evento nuevo, intervención cerrada) y se duerme si no tocás nada. Las animaciones vienen
- * dentro de los SVG (CSS puro, de clawd-pet, MIT: ver static/mascot/NOTICE.md); acá solo se elige cuál mostrar.
- * Se puede arrastrar (la posición se guarda) y se apaga desde Opciones.
+ * La mascota: el bichito pixelado de Claude, en el centro de la barra de arriba de Gavriel. Tiene vida propia (como el
+ * lofi de Claude): cada tanto cambia de actividad (café, leer, programar, pensar, meditar, dormir) sin depender de
+ * vos, y reacciona a lo que pasa (llamada, evento nuevo, intervención cerrada, música). Las animaciones vienen dentro
+ * de los SVG (CSS puro, de clawd-pet, MIT: ver static/mascot/NOTICE.md); acá solo se elige cuál mostrar.
+ * Sin barra (o con la ventana angosta) queda abajo a la izquierda. Se apaga desde Opciones.
  */
-import { type Mood, SLEEP_AFTER_MS, moodOf } from '../shared/mascot-mood';
+import { type Activity, type Mood, activityDuration, moodOf, nextActivity } from '../shared/mascot-mood';
 
 /** Un SVG por ánimo (carpeta static/mascot, expuesta a Gavriel en el manifest). */
 const FILES: Readonly<Record<Mood, string>> = {
   idle: 'mascot/clawd-idle-living.svg',
+  coffee: 'mascot/clawd-coffee.svg',
+  reading: 'mascot/clawd-reading.svg',
+  coding: 'mascot/clawd-coding.svg',
+  thinking: 'mascot/clawd-working-thinking.svg',
+  meditating: 'mascot/clawd-meditating.svg',
   sleep: 'mascot/clawd-sleeping.svg',
   happy: 'mascot/clawd-happy.svg',
   music: 'mascot/clawd-music.svg',
@@ -16,8 +22,8 @@ const FILES: Readonly<Record<Mood, string>> = {
   ring: 'mascot/clawd-notification.svg',
   alert: 'mascot/clawd-surprised.svg',
 };
-const POS_KEY = 'mascotPos';
-const SIZE = 96;
+/** El centro de la barra de arriba (en cuentas y pantallas también existe). */
+const TOPBAR = '.layout-topbar';
 
 export interface MascotSense {
   ringing: boolean;
@@ -33,6 +39,8 @@ export interface Mascot {
   cheer: () => void;
   /** Entró un evento nuevo. */
   alert: () => void;
+  /** Vuelve a ubicarla si la barra se redibujó. */
+  ensureMounted: () => void;
   /** Para pruebas. */
   root: HTMLElement;
   mood: () => Mood;
@@ -46,7 +54,7 @@ const urlOf = (path: string): string => {
   }
 };
 
-export function createMascot(): Mascot {
+export function createMascot(rand: () => number = Math.random): Mascot {
   const root = document.createElement('div');
   root.className = 'gv-mascot';
   root.setAttribute('data-gv-hint', ''); // lo dibuja la extensión: los observadores lo ignoran
@@ -54,7 +62,7 @@ export function createMascot(): Mascot {
   root.setAttribute('aria-label', 'Mascota');
   root.dataset.mood = 'idle';
 
-  /** Una imagen por ánimo, creada la primera vez que hace falta; solo la del ánimo actual se muestra (las ocultas no corren). */
+  /** Una imagen por ánimo, creada la primera vez que hace falta; solo la actual se muestra (las ocultas no corren). */
   const images = new Map<Mood, HTMLImageElement>();
   const show = (mood: Mood): void => {
     let img = images.get(mood);
@@ -62,7 +70,6 @@ export function createMascot(): Mascot {
       img = document.createElement('img');
       img.src = urlOf(FILES[mood]);
       img.alt = '';
-      img.width = img.height = SIZE;
       img.draggable = false;
       images.set(mood, img);
       root.append(img);
@@ -75,35 +82,30 @@ export function createMascot(): Mascot {
   let heard: MascotSense = { ringing: false, calling: false, music: false };
   let cheering = false;
   let alerting = false;
-  let sleepy = false;
-  let lastActive = Date.now();
+  let activity: Activity = 'idle';
   let mood: Mood = 'idle';
-  let ticker: ReturnType<typeof setInterval> | undefined;
+  let routine: ReturnType<typeof setTimeout> | undefined;
   let cheerTimer: ReturnType<typeof setTimeout> | undefined;
   let alertTimer: ReturnType<typeof setTimeout> | undefined;
 
   const apply = (): void => {
-    const next = moodOf({ ...heard, cheering, alerting, sleepy });
+    const next = moodOf({ ...heard, cheering, alerting }, activity);
     if (next === mood) return;
     mood = next;
     root.dataset.mood = next;
     show(next);
   };
 
-  const touch = (): void => {
-    lastActive = Date.now();
-    if (sleepy) {
-      sleepy = false;
-      apply();
-    }
-  };
-
-  const tick = (): void => {
-    if (document.hidden || sleepy) return;
-    if (Date.now() - lastActive > SLEEP_AFTER_MS) {
-      sleepy = true;
-      apply();
-    }
+  /** La rutina sigue sola: cambia de actividad cada 45 s a 2 min (con la pestaña oculta no hace nada). */
+  const scheduleRoutine = (): void => {
+    clearTimeout(routine);
+    routine = setTimeout(() => {
+      if (enabled && !document.hidden) {
+        activity = nextActivity(activity, rand());
+        apply();
+      }
+      if (enabled) scheduleRoutine();
+    }, activityDuration(rand()));
   };
 
   const cheer = (): void => {
@@ -115,61 +117,22 @@ export function createMascot(): Mascot {
     }, 3500);
     apply();
   };
+  root.addEventListener('click', cheer); // un toque es una caricia
 
-  // ---------- Posición: abajo a la izquierda; se puede arrastrar y se recuerda ----------
-  const clamp = (x: number, y: number): { x: number; y: number } => ({
-    x: Math.min(Math.max(0, x), Math.max(0, window.innerWidth - root.offsetWidth)),
-    y: Math.min(Math.max(0, y), Math.max(0, window.innerHeight - root.offsetHeight)),
-  });
-  const place = (x: number, y: number): void => {
-    const p = clamp(x, y);
-    root.style.left = `${p.x}px`;
-    root.style.top = `${p.y}px`;
-    root.style.bottom = 'auto';
+  const mount = (): void => {
+    const bar = document.querySelector<HTMLElement>(TOPBAR);
+    const parent = bar ?? document.body;
+    root.classList.toggle('gv-mascot-top', !!bar);
+    if (root.parentElement !== parent) parent.append(root);
   };
-  let drag: { dx: number; dy: number; sx: number; sy: number; moved: boolean } | null = null;
-  root.addEventListener('pointerdown', (event) => {
-    const box = root.getBoundingClientRect();
-    drag = { dx: event.clientX - box.left, dy: event.clientY - box.top, sx: event.clientX, sy: event.clientY, moved: false };
-    root.setPointerCapture?.(event.pointerId);
-  });
-  root.addEventListener('pointermove', (event) => {
-    if (!drag) return;
-    if (!drag.moved && Math.hypot(event.clientX - drag.sx, event.clientY - drag.sy) < 5) return;
-    drag.moved = true;
-    place(event.clientX - drag.dx, event.clientY - drag.dy);
-  });
-  root.addEventListener('pointerup', () => {
-    const d = drag;
-    drag = null;
-    if (!d) return;
-    if (!d.moved) return cheer(); // un toque es una caricia
-    try {
-      void chrome.storage.local.set({ [POS_KEY]: { x: root.offsetLeft, y: root.offsetTop } });
-    } catch {
-      /* contexto invalidado */
-    }
-  });
-  window.addEventListener('resize', () => {
-    if (root.style.top) place(root.offsetLeft, root.offsetTop);
-  });
-  const loadPosition = (): void => {
-    try {
-      void chrome.storage.local.get(POS_KEY).then((saved: Record<string, unknown>) => {
-        const p = saved?.[POS_KEY] as { x?: unknown; y?: unknown } | undefined;
-        if (p && typeof p.x === 'number' && typeof p.y === 'number') place(p.x, p.y);
-      });
-    } catch {
-      /* sin almacenamiento: queda en la esquina */
-    }
-  };
-
-  const activity = ['pointermove', 'pointerdown', 'keydown', 'wheel'] as const;
 
   return {
     root,
     mood: () => mood,
     cheer,
+    ensureMounted() {
+      if (enabled && document.body) mount();
+    },
     alert() {
       if (!enabled) return;
       alerting = true;
@@ -190,19 +153,15 @@ export function createMascot(): Mascot {
       if (on === enabled) return;
       enabled = on;
       if (on) {
-        lastActive = Date.now();
-        sleepy = false;
-        if (document.body) document.body.append(root);
-        else document.addEventListener('DOMContentLoaded', () => enabled && document.body.append(root), { once: true });
-        loadPosition();
-        for (const type of activity) document.addEventListener(type, touch, { capture: true, passive: true });
-        ticker = setInterval(tick, 5000);
+        if (document.body) mount();
+        else document.addEventListener('DOMContentLoaded', () => enabled && mount(), { once: true });
+        scheduleRoutine();
       } else {
-        clearInterval(ticker);
-        for (const type of activity) document.removeEventListener(type, touch, true);
+        clearTimeout(routine);
         for (const t of [cheerTimer, alertTimer]) clearTimeout(t);
-        cheering = alerting = sleepy = false;
+        cheering = alerting = false;
         heard = { ringing: false, calling: false, music: false };
+        activity = 'idle';
         mood = 'idle';
         root.dataset.mood = 'idle';
         show('idle');

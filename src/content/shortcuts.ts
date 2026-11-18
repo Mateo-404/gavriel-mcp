@@ -239,6 +239,7 @@ function main(): void {
   const paint = (): void => {
     mediaBar.ensureMounted(); // la barra de arriba se redibuja con la pantalla: se vuelve a ubicar el reproductor
     indexFeature.paint(findAnswer() !== undefined);
+    mascot.ensureMounted(); // la barra de arriba se redibuja con la pantalla
     mascot.sense({ ringing: findAnswer() !== undefined, calling: isCalling(), music: mediaBar.playing() });
     // Con un diálogo abierto no hay nada que indicar y escribir ahí dispara muchos cambios: no se toca el DOM
     if (dialogOpen()) {
