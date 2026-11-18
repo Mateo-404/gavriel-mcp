@@ -40,6 +40,8 @@ export const SWITCH_DEFAULTS = {
   callRound: true,
   /** Índice de cuentas y contactos: búsqueda a fondo y cuenta de la llamada entrante (ver account-index.ts). */
   accountIndex: true,
+  /** «Vigía», la mascota que acompaña en una esquina y reacciona a llamadas, música y eventos (ver mascot.ts). */
+  mascot: true,
 } as const;
 
 export type SwitchKey = keyof typeof SWITCH_DEFAULTS;

@@ -162,9 +162,9 @@ html[data-gv-lite] .monitoring-panel .animate-pulse {
 }
 
 /* Apagar todas las animaciones y transiciones CSS de Gavriel (Ajustes). Los indicadores de carga se conservan. */
-html[data-gv-noanim] *,
-html[data-gv-noanim] *::before,
-html[data-gv-noanim] *::after {
+html[data-gv-noanim] :not(.gv-mascot, .gv-mascot *),
+html[data-gv-noanim] :not(.gv-mascot, .gv-mascot *)::before,
+html[data-gv-noanim] :not(.gv-mascot, .gv-mascot *)::after {
   animation-duration: 0.001ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;
@@ -446,3 +446,82 @@ html[data-gv-noanim] .gv-mutebtn { animation: none !important; transition: none 
   color: var(--muted-foreground, #9a9a9a);
   font-size: 12px;
 }
+
+/* ===== Vigía, la mascota (ver mascot.ts) ===== */
+.gv-mascot { position: fixed; left: 16px; bottom: 16px; z-index: 30; user-select: none; -webkit-user-select: none; pointer-events: none; }
+.gv-mascot svg { display: block; overflow: visible; cursor: grab; pointer-events: auto; touch-action: none; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.35)); }
+.gv-mascot svg:active { cursor: grabbing; }
+.gv-mascot .m-eyes, .gv-mascot .m-phones, .gv-mascot .m-mic, .gv-mascot .m-deco { visibility: hidden; }
+.gv-mascot g { transform-box: fill-box; }
+.gv-mascot .m-body { transform-origin: 50% 100%; animation: m-breathe 3.2s steps(4) infinite; }
+.gv-mascot .m-pupils { transition: transform 0.2s steps(2); }
+.gv-mascot .m-wing { transform-origin: 50% 0; }
+
+/* Globito */
+.gv-mascot-bubble {
+  position: absolute; left: 62px; bottom: 58px; padding: 5px 10px; white-space: nowrap;
+  border-radius: 10px 10px 10px 2px; border: 1px solid var(--border, rgba(169, 230, 189, 0.3));
+  background: var(--popover, #0c1f16); color: var(--foreground, #f4faf6); font-size: 11.5px; font-weight: 500;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4); opacity: 0; transform: translateY(4px) scale(0.96); transform-origin: 0 100%;
+  transition: opacity 0.2s, transform 0.3s cubic-bezier(0.2, 1.2, 0.3, 1); pointer-events: none;
+}
+.gv-mascot-bubble.gv-say { opacity: 1; transform: none; }
+
+/* Ojos según el ánimo */
+.gv-mascot:is([data-mood="idle"], [data-mood="music"], [data-mood="call"]) .m-eyes-open { visibility: visible; animation: m-open 4.6s steps(1) infinite; }
+.gv-mascot:is([data-mood="idle"], [data-mood="music"], [data-mood="call"]) .m-eyes-blink { animation: m-blink 4.6s steps(1) infinite; }
+.gv-mascot[data-mood="sleep"] .m-eyes-blink { visibility: visible; }
+.gv-mascot[data-mood="happy"] .m-eyes-happy { visibility: visible; }
+.gv-mascot:is([data-mood="ring"], [data-mood="alert"]) .m-eyes-wide { visibility: visible; }
+@keyframes m-open { 0% { visibility: visible; } 94% { visibility: hidden; } 98% { visibility: visible; } }
+@keyframes m-blink { 0% { visibility: hidden; } 94% { visibility: visible; } 98% { visibility: hidden; } }
+@keyframes m-breathe { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.96); } }
+
+/* Gestos tranquilos */
+.gv-mascot[data-act="look-left"] .m-pupils { transform: translateX(-1px); }
+.gv-mascot[data-act="look-right"] .m-pupils { transform: translateX(1px); }
+.gv-mascot[data-act="hop"] svg { animation: m-hop 0.5s steps(5) 2; }
+.gv-mascot[data-act="stretch"] .m-body { animation: m-stretch 1.3s steps(6) 1; }
+.gv-mascot[data-act="wave"] .m-wing-r { animation: m-flap 0.25s steps(2) 5; }
+@keyframes m-hop { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+@keyframes m-stretch { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.12); } }
+@keyframes m-flap { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-35deg); } }
+
+/* Música: auriculares, notas que suben y baile */
+.gv-mascot[data-mood="music"] .m-phones, .gv-mascot[data-mood="call"] .m-phones { visibility: visible; }
+.gv-mascot[data-mood="music"] svg { animation: m-bob 0.62s steps(2) infinite; }
+.gv-mascot[data-mood="music"] .m-wing-l { animation: m-flap-l 0.62s steps(2) infinite; }
+.gv-mascot[data-mood="music"] .m-wing-r { animation: m-flap 0.62s steps(2) infinite; }
+.gv-mascot[data-mood="music"] .m-note { visibility: visible; animation: m-rise 2.4s steps(8) infinite; }
+.gv-mascot[data-mood="music"] .m-note2 { animation-delay: 1.2s; }
+@keyframes m-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes m-flap-l { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(35deg); } }
+@keyframes m-rise { 0% { transform: translateY(6px); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-14px); opacity: 0; } }
+
+/* Llamada en curso: auricular con micrófono y asentimiento */
+.gv-mascot[data-mood="call"] .m-mic { visibility: visible; }
+.gv-mascot[data-mood="call"] svg { animation: m-nod 1.8s steps(3) infinite; }
+@keyframes m-nod { 0%, 70%, 100% { transform: translateY(0); } 80% { transform: translateY(2px); } }
+
+/* Llamada entrante y evento nuevo: ojos grandes, signo de admiración y temblor */
+.gv-mascot:is([data-mood="ring"], [data-mood="alert"]) .m-bang { visibility: visible; animation: m-blinkbang 0.6s steps(1) infinite; }
+.gv-mascot:is([data-mood="ring"], [data-mood="alert"]) svg { animation: m-shake 0.5s steps(4) infinite; }
+.gv-mascot[data-mood="ring"] .m-wave { visibility: visible; animation: m-blinkbang 0.5s steps(1) infinite; }
+@keyframes m-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
+@keyframes m-blinkbang { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0.25; } }
+
+/* Contenta: saltitos y chispas */
+.gv-mascot[data-mood="happy"] svg { animation: m-hop 0.55s steps(5) 5; }
+.gv-mascot[data-mood="happy"] .m-spark { visibility: visible; }
+.gv-mascot[data-mood="happy"] .m-s1 { animation: m-twinkle 0.5s steps(1) infinite; }
+.gv-mascot[data-mood="happy"] .m-s2 { animation: m-twinkle 0.5s steps(1) 0.25s infinite; }
+@keyframes m-twinkle { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+
+/* Dormido: zzz que suben y respiración lenta */
+.gv-mascot[data-mood="sleep"] .m-zzz { visibility: visible; }
+.gv-mascot[data-mood="sleep"] .m-zzz { animation: m-rise 3.4s steps(8) infinite; }
+.gv-mascot[data-mood="sleep"] .m-z2 { animation: m-rise 3.4s steps(8) 1.7s infinite; }
+.gv-mascot[data-mood="sleep"] .m-body { animation-duration: 5s; }
+
+@media (max-width: 900px) { .gv-mascot { display: none; } }
+@media (prefers-reduced-motion: reduce) { .gv-mascot, .gv-mascot * { animation: none !important; } }
