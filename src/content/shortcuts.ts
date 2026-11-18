@@ -32,7 +32,6 @@ import { plainDigit, typeDigit } from './dial-input';
 import { createClientCopy } from './client-copy';
 import { createAlertSender } from './alerts';
 import { createDataStore } from './data-store';
-import { createMascot } from './mascot';
 import { createDialogConfirm, runAfterEnd, watchInterventionEnd } from './dialog-confirm';
 import { createIndexFeature } from './index-feature';
 import { createLastContact } from './last-contact';
@@ -137,11 +136,7 @@ function main(): void {
       }
     },
   });
-  const mascot = createMascot();
-  const dataStore = createDataStore((alerts) => {
-    mascot.alert();
-    void sendAlerts(alerts);
-  });
+  const dataStore = createDataStore((alerts) => void sendAlerts(alerts));
   const currentAccountId = (): string | null => accountIdFromLocation(location.pathname, location.search);
   const copyLastContact = createLastContact({
     visible,
@@ -181,7 +176,6 @@ function main(): void {
   // intervención de verdad se cierra (resolución y categoría); «Dejar en observación» no la toca
   watchInterventionEnd((_bulk, kind, dialog) => {
     const id = currentAccountId();
-    mascot.cheer();
     runAfterEnd(kind, dialog, {
       clearFilters: () => panel.clearFilters(),
       goBack,
@@ -239,7 +233,6 @@ function main(): void {
   const paint = (): void => {
     mediaBar.ensureMounted(); // la barra de arriba se redibuja con la pantalla: se vuelve a ubicar el reproductor
     indexFeature.paint(findAnswer() !== undefined);
-    mascot.sense({ ringing: findAnswer() !== undefined, calling: isCalling(), music: mediaBar.playing() });
     // Con un diálogo abierto no hay nada que indicar y escribir ahí dispara muchos cambios: no se toca el DOM
     if (dialogOpen()) {
       const wantedNow = new Map<Element, string>();
@@ -733,7 +726,6 @@ function main(): void {
     showCallCard: (value) => callCard.setEnabled(value),
     mediaPlayer: (value) => mediaBar.setEnabled(value),
     accountIndex: (value) => indexFeature.setEnabled(value),
-    mascot: (value) => mascot.setEnabled(value),
   });
 
   const start = (): void => {

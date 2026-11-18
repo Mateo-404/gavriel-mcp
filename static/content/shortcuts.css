@@ -162,9 +162,9 @@ html[data-gv-lite] .monitoring-panel .animate-pulse {
 }
 
 /* Apagar todas las animaciones y transiciones CSS de Gavriel (Ajustes). Los indicadores de carga se conservan. */
-html[data-gv-noanim] :not(.gv-mascot, .gv-mascot *),
-html[data-gv-noanim] :not(.gv-mascot, .gv-mascot *)::before,
-html[data-gv-noanim] :not(.gv-mascot, .gv-mascot *)::after {
+html[data-gv-noanim] *,
+html[data-gv-noanim] *::before,
+html[data-gv-noanim] *::after {
   animation-duration: 0.001ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;
@@ -446,9 +446,3 @@ html[data-gv-noanim] .gv-mutebtn { animation: none !important; transition: none 
   color: var(--muted-foreground, #9a9a9a);
   font-size: 12px;
 }
-
-/* ===== Mascota (ver mascot.ts): las animaciones vienen dentro de los SVG de static/mascot ===== */
-.gv-mascot { position: fixed; left: 16px; bottom: 16px; z-index: 30; user-select: none; -webkit-user-select: none; cursor: grab; touch-action: none; }
-.gv-mascot:active { cursor: grabbing; }
-.gv-mascot img { display: block; image-rendering: pixelated; pointer-events: none; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.35)); }
-.gv-mascot img[hidden] { display: none; }
