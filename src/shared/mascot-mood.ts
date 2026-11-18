@@ -1,6 +1,6 @@
 /**
- * «Vigía», la mascota de la extensión: qué ánimo tiene según lo que pasa. Lógica pura (el dibujo y las animaciones
- * están en content/mascot.ts y en el CSS).
+ * La mascota: qué ánimo tiene según lo que pasa. Lógica pura (el dibujo y las animaciones son los SVG de static/mascot
+ * y los elige content/mascot.ts).
  */
 
 export type Mood = 'ring' | 'alert' | 'happy' | 'call' | 'music' | 'sleep' | 'idle';
@@ -30,28 +30,5 @@ export function moodOf(s: Sense): Mood {
   if (s.sleepy) return 'sleep';
   return 'idle';
 }
-
-/** Frases del globito (se elige una al azar al entrar en cada ánimo). */
-export const QUIPS: Readonly<Record<Mood, readonly string[]>> = {
-  ring: ['¡Llamada entrante!', '¡Atendé, atendé!'],
-  alert: ['¡Evento nuevo!', 'Ojo, entró algo…'],
-  happy: ['¡Bien hecho!', '¡Una menos!', '¡Así se hace!', '¡Eso!'],
-  call: ['Te acompaño en la llamada', 'Todo bajo control'],
-  music: ['¡Qué buen tema!', '♪ ♪ ♪', 'Esta me gusta'],
-  sleep: ['zzz…'],
-  idle: [],
-};
-
-export const PET_QUIPS: readonly string[] = ['¡Hola!', 'Acá estoy', 'Me hacés cosquillas', 'Guardia lista', '¿Un cafecito?', 'Vigilando…'];
-export const WAKE_QUIP = '¡Buen día!';
-
-export const QUIRKS = ['look-left', 'look-right', 'hop', 'wave', 'stretch'] as const;
-export type Quirk = (typeof QUIRKS)[number];
-
-/** Gesto tranquilo al azar (`rand` entre 0 y 1). */
-export const pickQuirk = (rand: number): Quirk => QUIRKS[Math.min(QUIRKS.length - 1, Math.max(0, Math.floor(rand * QUIRKS.length)))]!;
-
-/** Cuánto falta para el próximo gesto: entre 12 y 30 segundos. */
-export const nextQuirkDelay = (rand: number): number => 12_000 + Math.round(Math.min(1, Math.max(0, rand)) * 18_000);
 
 export const SLEEP_AFTER_MS = 120_000;
