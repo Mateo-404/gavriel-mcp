@@ -17,12 +17,15 @@ import {
   WANDER_CHANCE,
   activityDuration,
   nextActivity,
+  type Trip,
+  PLACES,
+  TRIP_CHANCE,
+  isNight,
   nextSpot,
+  pickTrip,
   reactionOf,
-  walkMs,
 } from '../shared/mascot-mood';
-
-import { POSES, VIEWBOX, renderFrame } from '../shared/clawd-sprite';
+import { POSES, VIEWBOX, renderFrame, renderScenery } from '../shared/clawd-sprite';
 
 const TOPBAR = '.layout-topbar';
 /** Ancho del personaje en px (coincide con el CSS: 24×16 unidades a 4 px). */
@@ -100,23 +103,51 @@ export function createMascot(rand: () => number = Math.random): Mascot {
     if (changed || clock === undefined) runClock();
   };
 
-  // ---------- Escenario: el hueco entre el título y los botones de la barra ----------
-  let stage = 0; // ancho útil para caminar (px)
-  let pos = 0.5; // dónde está (0 a 1)
+  // ---------- Escenario: el hueco entre el título y los botones de la barra, con el bosque de fondo ----------
+  const scene = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  scene.setAttribute('class', 'gv-scene');
+  scene.setAttribute('shape-rendering', 'crispEdges');
+  scene.setAttribute('aria-hidden', 'true');
+  root.prepend(scene);
+  let stage = 0; // ancho útil (px)
+  let pos = 0.5; // dónde está (0 a 1; fuera de ese rango, afuera de la franja)
+  let alt = 0; // altura (px, negativo = arriba): solo al volar
+  let bikeAt: number | null = PLACES.bike;
+  let planeAt: number | null = PLACES.plane;
+  let vehicle: 'bike' | 'plane' | null = null;
+  let night = isNight(new Date().getHours());
   const px = (at: number): number => Math.round(at * Math.max(0, stage - ACTOR));
-  const place = (at: number, ms = 0): void => {
+  const setXY = (x: number, y: number, ms = 0): void => {
     actor.style.transition = ms > 0 ? `transform ${ms}ms linear` : 'none';
-    actor.style.transform = `translateX(${px(at)}px)`;
+    actor.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   };
-  /** Dónde está de verdad ahora (a mitad de una caminata el transform va por el medio). */
-  const currentPos = (): number => {
+  const place = (at: number): void => setXY(px(at), alt);
+  /** Dónde está de verdad ahora (a mitad de un recorrido el transform va por el medio). */
+  const currentXY = (): { x: number; y: number } => {
     try {
-      const x = new DOMMatrixReadOnly(getComputedStyle(actor).transform).m41;
-      const span = Math.max(1, stage - ACTOR);
-      return Number.isFinite(x) ? Math.min(1, Math.max(0, x / span)) : pos;
+      const m = new DOMMatrixReadOnly(getComputedStyle(actor).transform);
+      if (Number.isFinite(m.m41) && Number.isFinite(m.m42)) return { x: m.m41, y: m.m42 };
     } catch {
-      return pos;
+      /* sin DOMMatrix (pruebas) */
     }
+    return { x: px(pos), y: alt };
+  };
+  const currentPos = (): number => {
+    const span = Math.max(1, stage - ACTOR);
+    return stage > 0 ? currentXY().x / span : pos;
+  };
+  /** Redibuja el fondo (cambió el ancho, se subió o bajó de un vehículo, o se hizo de noche). */
+  const paintScene = (): void => {
+    if (stage <= 0) {
+      scene.innerHTML = '';
+      return;
+    }
+    const height = root.clientHeight || 70;
+    scene.setAttribute('viewBox', `0 0 ${stage} ${height}`);
+    scene.setAttribute('width', String(stage));
+    scene.setAttribute('height', String(height));
+    // Constantes y números propios (no datos de la página)
+    scene.innerHTML = renderScenery({ width: stage, height, at: px, bikeAt, planeAt, pondAt: PLACES.pond, fireAt: PLACES.fire, night });
   };
   const layout = (): void => {
     const bar = document.querySelector<HTMLElement>(TOPBAR);
@@ -145,6 +176,7 @@ export function createMascot(rand: () => number = Math.random): Mascot {
     if (nextStage !== stage) {
       stage = nextStage;
       place(pos); // cambió el ancho: se reubica sin animar
+      paintScene();
     }
   };
 
@@ -167,35 +199,142 @@ export function createMascot(rand: () => number = Math.random): Mascot {
     }, ms);
   };
 
-  /** Camina (o corre) hasta `to` y después sigue con `then`. */
-  const walkTo = (to: number, run: boolean, then: () => void): void => {
-    const from = currentPos();
-    const distance = px(to) - px(from);
-    if (Math.abs(distance) < 4) {
-      pos = to;
-      return then();
-    }
-    actor.classList.toggle('gv-left', distance < 0);
+  /**
+   * Se traslada desde donde está de verdad (nunca salta) hasta `to` y la altura `y`, con la pose y la velocidad (px/s)
+   * dadas, y después sigue con `then`. Mira hacia donde va.
+   */
+  const travel = (to: number, how: { pose: Pose; speed: number; y?: number }, then: () => void): void => {
+    const from = currentXY();
+    const toX = px(to);
+    const toY = how.y ?? 0;
+    const distance = Math.hypot(toX - from.x, toY - from.y);
+    pos = to;
+    alt = toY;
+    if (distance < 4) return then();
+    if (Math.abs(toX - from.x) >= 4) actor.classList.toggle('gv-left', toX < from.x);
+    const run = how.pose === 'walk' && how.speed > 100;
     actor.classList.toggle('gv-run', run);
-    place(from); // fija el punto de partida (por si venía caminando)
+    setXY(from.x, from.y); // fija el punto de partida (por si venía en movimiento)
     if (fast !== run) {
       fast = run;
       if (pose === 'walk') runClock(); // ya caminaba: cambia el paso
     }
-    show('walk');
-    const ms = walkMs(distance, run);
+    show(how.pose);
+    const ms = Math.max(300, Math.round((distance / how.speed) * 1000));
     void actor.offsetWidth; // aplica la partida antes de animar
-    place(to, ms);
-    pos = to;
+    setXY(toX, toY, ms);
     later(ms, () => {
       actor.classList.remove('gv-run');
       then();
     });
   };
+  /** Camina (o corre) hasta `to`. */
+  const walkTo = (to: number, run: boolean, then: () => void): void =>
+    travel(to, { pose: 'walk', speed: run ? 160 : 34 }, then);
 
-  /** Rutina propia: pasear o ir a otro lugar a hacer algo, y repetir. */
+  // ---------- Vehículos: se suben donde están estacionados y quedan donde se bajan ----------
+  const mount = (v: 'bike' | 'plane'): void => {
+    vehicle = v;
+    if (v === 'bike') bikeAt = null;
+    else planeAt = null;
+    paintScene();
+  };
+  const dismount = (): void => {
+    if (vehicle === 'bike') bikeAt = pos;
+    else if (vehicle === 'plane') planeAt = pos;
+    vehicle = null;
+    alt = 0;
+    paintScene();
+    show('idle');
+  };
+  /** Vuelve a tierra y se baja ahí mismo (si estaba fuera de la franja, entra por donde salió). */
+  const bringDown = (near: number, then: () => void): void => {
+    const v = vehicle;
+    if (!v) return then();
+    const target = Math.min(0.9, Math.max(0.1, near));
+    travel(target, { pose: v, speed: v === 'plane' ? 200 : 140, y: 0 }, () => {
+      dismount();
+      then();
+    });
+  };
+  const pause = (min: number, max: number): number => min + Math.round(rand() * (max - min));
+  const offLeft = -(ACTOR + 40) / Math.max(1, stage - ACTOR);
+  const offRight = (): number => 1 + (ACTOR + 40) / Math.max(1, stage - ACTOR);
+
+  /** Paseo en bici: va a buscarla, sale por un costado, da la vuelta (entra por el otro) y la deja en otro lado. */
+  const rideBike = (): void => {
+    walkTo(bikeAt ?? PLACES.bike, false, () => {
+      mount('bike');
+      const toRight = rand() < 0.5;
+      travel(toRight ? offRight() : offLeft, { pose: 'bike', speed: 75 }, () =>
+        later(pause(6_000, 16_000), () => {
+          pos = toRight ? offLeft : offRight(); // dio la vuelta al mundo: entra por el otro lado
+          place(pos);
+          travel(0.1 + rand() * 0.8, { pose: 'bike', speed: 75 }, () => {
+            dismount();
+            later(1_500, routine);
+          });
+        }),
+      );
+    });
+  };
+
+  /** Vuelo: carretea, despega saliendo de la franja, pasa volando por arriba y aterriza en otro lugar. */
+  const flyPlane = (): void => {
+    walkTo(planeAt ?? PLACES.plane, false, () => {
+      mount('plane');
+      const toLeft = pos > 0.5; // despega hacia el lado con más pista
+      const runway = Math.min(0.95, Math.max(0.05, pos + (toLeft ? -0.25 : 0.25)));
+      travel(runway, { pose: 'plane', speed: 60 }, () =>
+        travel(toLeft ? offLeft : offRight(), { pose: 'plane', speed: 150, y: -22 }, () =>
+          later(pause(5_000, 12_000), () => {
+            // Pasada por arriba, de un costado al otro
+            const fromLeft = rand() < 0.5;
+            pos = fromLeft ? offLeft : offRight();
+            alt = -24;
+            place(pos);
+            travel(fromLeft ? offRight() : offLeft, { pose: 'plane', speed: 120, y: -24 }, () =>
+              later(pause(4_000, 10_000), () => {
+                // Aterriza entrando por donde terminó la pasada
+                const land = fromLeft ? 0.25 + rand() * 0.6 : 0.15 + rand() * 0.6;
+                travel(land, { pose: 'plane', speed: 110, y: 0 }, () => {
+                  dismount();
+                  later(1_500, routine);
+                });
+              }),
+            );
+          }),
+        ),
+      );
+    });
+  };
+
+  /** Pesca en el estanque o se sienta junto a la fogata un rato. */
+  const sitAt = (spot: number, what: 'fish' | 'campfire'): void => {
+    walkTo(spot, false, () => {
+      actor.classList.remove('gv-left'); // mira al agua / al fuego (a la derecha)
+      show(what);
+      later(pause(25_000, 60_000), routine);
+    });
+  };
+
+  let lastTrip: Trip | null = null;
+  /** Rutina propia: pasear, hacer algo en un lugar o salir de excursión, y repetir. */
   const routine = (): void => {
     if (reaction) return;
+    const hour = new Date().getHours();
+    if (isNight(hour) !== night) {
+      night = isNight(hour);
+      paintScene();
+    }
+    // Excursiones solo con lugar de sobra para que se lean
+    if (stage >= 600 && rand() < TRIP_CHANCE) {
+      const trip = pickTrip(lastTrip, rand(), hour);
+      lastTrip = trip;
+      if (trip === 'bike') return rideBike();
+      if (trip === 'plane') return flyPlane();
+      return sitAt(trip === 'fish' ? PLACES.pond : PLACES.fire, trip);
+    }
     if (rand() < WANDER_CHANCE) {
       walkTo(nextSpot(currentPos(), rand()), false, () => {
         show('idle');
@@ -225,22 +364,28 @@ export function createMascot(rand: () => number = Math.random): Mascot {
     if (next === reaction) return;
     reaction = next;
     clearTimeout(timer);
-    if (!next) {
-      show('idle');
-      later(1_500, routine); // un respiro y vuelve a lo suyo
-      return;
-    }
-    const hold = (): void => (next === 'music' ? groove(false) : show(next));
-    const spot = REACTION_SPOT[next];
-    if (spot === undefined) {
-      place(currentPos()); // se queda donde está
-      hold();
-    } else walkTo(spot, RUNS_TO.has(next), hold);
+    const go = (): void => {
+      if (!next) {
+        show('idle');
+        later(1_500, routine); // un respiro y vuelve a lo suyo
+        return;
+      }
+      const hold = (): void => (next === 'music' ? groove(false) : show(next));
+      const spot = REACTION_SPOT[next];
+      if (spot === undefined) {
+        const here = currentXY();
+        setXY(here.x, here.y); // se queda donde está
+        hold();
+      } else walkTo(spot, RUNS_TO.has(next), hold);
+    };
+    // En bici o volando primero vuelve a tierra y se baja (nada de aparecer de golpe en otro lado)
+    if (vehicle) bringDown(next ? (REACTION_SPOT[next] ?? currentPos()) : currentPos(), go);
+    else go();
   };
 
   // Al pasarle el mouse saluda (si está en su rutina); un clic es una caricia
   actor.addEventListener('pointerenter', () => {
-    if (reaction || pose === 'walk' || waving) return;
+    if (reaction || vehicle || pose === 'walk' || waving) return;
     waving = true;
     const back = pose;
     show('wave');
@@ -250,7 +395,7 @@ export function createMascot(rand: () => number = Math.random): Mascot {
     }, 2_200);
   });
   actor.addEventListener('click', () => {
-    if (reaction || pose === 'walk') return;
+    if (reaction || vehicle || pose === 'walk') return;
     const back = pose;
     show('pet');
     setTimeout(() => {
@@ -312,6 +457,11 @@ export function createMascot(rand: () => number = Math.random): Mascot {
         sense = { ringing: false, calling: false, music: false, cheering: false, alerting: false };
         reaction = null;
         activity = 'idle';
+        vehicle = null;
+        bikeAt = PLACES.bike;
+        planeAt = PLACES.plane;
+        alt = 0;
+        stage = 0;
         show('idle');
         root.remove();
       }

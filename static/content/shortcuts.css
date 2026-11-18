@@ -472,3 +472,12 @@ html[data-gv-noanim] .gv-mutebtn { animation: none !important; transition: none 
 .gv-claude[data-pose="happy"]::before { background: radial-gradient(closest-side, rgba(120, 140, 93, 0.35), transparent); }
 .gv-claude[data-pose="sleep"]::before { opacity: 0.4; }
 @media (prefers-reduced-motion: reduce) { .gv-claude { transition: none !important; } }
+/* Bosque de fondo: tenue para no distraer; Claude sale y entra por los costados */
+.gv-mascot-top { overflow: hidden; }
+.gv-scene { position: absolute; left: 0; top: 0; opacity: 0.5; pointer-events: none; }
+.gv-mascot:not(.gv-mascot-top) .gv-scene { display: none; }
+.gv-scene .gv-star { animation: gv-twinkle 3s steps(2) infinite; }
+@keyframes gv-twinkle { 50% { opacity: 0.2; } }
+.gv-scene .gv-clouds { animation: gv-drift 120s linear infinite alternate; }
+@keyframes gv-drift { to { transform: translateX(60px); } }
+@media (prefers-reduced-motion: reduce) { .gv-scene * { animation: none !important; } }

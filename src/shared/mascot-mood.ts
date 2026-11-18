@@ -12,8 +12,39 @@
 export type Reaction = 'ring' | 'alert' | 'happy' | 'call' | 'music';
 export type Activity = 'idle' | 'coffee' | 'reading' | 'coding' | 'thinking' | 'meditating' | 'sleep' | 'yawn' | 'peek';
 export type Mood = Reaction | Activity;
-/** Todo lo que se puede dibujar: ánimos más caminar, saludar, bailar y la caricia. */
-export type Pose = Mood | 'walk' | 'wave' | 'dance' | 'pet';
+/** Salidas: cosas que hace en un lugar del bosque (pescar, fogata) o con un vehículo (bici, avioneta). */
+export type Trip = 'bike' | 'plane' | 'fish' | 'campfire';
+/** Todo lo que se puede dibujar: ánimos, salidas, caminar, saludar, bailar y la caricia. */
+export type Pose = Mood | Trip | 'walk' | 'wave' | 'dance' | 'pet';
+
+/** De noche: de las 20 a las 6. */
+export const isNight = (hour: number): boolean => hour >= 20 || hour < 6;
+
+/** Salidas y su peso de día y de noche (de noche no se vuela ni se anda en bici; se prende la fogata). */
+export const TRIPS: readonly { id: Trip; day: number; night: number }[] = [
+  { id: 'bike', day: 3, night: 0 },
+  { id: 'plane', day: 2, night: 0 },
+  { id: 'fish', day: 3, night: 1 },
+  { id: 'campfire', day: 1, night: 4 },
+];
+/** Probabilidad de salir de excursión en vez de hacer una actividad ahí. */
+export const TRIP_CHANCE = 0.4;
+
+/** Próxima salida al azar según la hora, distinta de la anterior. */
+export function pickTrip(previous: Trip | null, rand: number, hour = 12): Trip {
+  const night = isNight(hour);
+  const pool = TRIPS.filter((t) => t.id !== previous && (night ? t.night : t.day) > 0);
+  const weight = (t: (typeof TRIPS)[number]): number => (night ? t.night : t.day);
+  let point = clamp01(rand) * pool.reduce((sum, t) => sum + weight(t), 0);
+  for (const t of pool) {
+    point -= weight(t);
+    if (point < 0) return t.id;
+  }
+  return pool[pool.length - 1]!.id;
+}
+
+/** Lugares fijos del bosque (0 a 1 de la franja) y dónde arrancan estacionados la bici y la avioneta. */
+export const PLACES = { pond: 0.3, fire: 0.58, bike: 0.06, plane: 0.8 } as const;
 
 export interface Sense {
   /** Hay una llamada entrante sin atender. */
@@ -59,8 +90,9 @@ export const ACTIVITIES: readonly { id: Activity; day: number; night: number; sh
   { id: 'peek', day: 1, night: 0, short: true },
 ];
 
-const clamp01 = (n: number): number => Math.min(0.999999, Math.max(0, Number.isFinite(n) ? n : 0));
-const isNight = (hour: number): boolean => hour >= 0 && hour < 6;
+function clamp01(n: number): number {
+  return Math.min(0.999999, Math.max(0, Number.isFinite(n) ? n : 0));
+}
 
 /** Próxima actividad al azar (`rand` entre 0 y 1) según la hora, nunca la misma que la anterior. */
 export function nextActivity(previous: Activity, rand: number, hour = 12): Activity {

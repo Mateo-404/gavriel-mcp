@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { createMascot } from '../../src/content/mascot';
-import { CLAUDE, POSES, SPINNER, body, renderFrame } from '../../src/shared/clawd-sprite';
+import { CLAUDE, POSES, SPINNER, body, renderFrame, renderScenery } from '../../src/shared/clawd-sprite';
+import { isNight, pickTrip } from '../../src/shared/mascot-mood';
 import { ACTIVITIES, activityDuration, moodOf, nextActivity, nextSpot, reactionOf, walkMs } from '../../src/shared/mascot-mood';
 
 const calm = { ringing: false, calling: false, music: false, cheering: false, alerting: false };
@@ -74,6 +75,34 @@ describe('createMascot (DOM)', () => {
     m.setEnabled(false);
     expect(document.querySelector('.gv-mascot')).toBeNull();
     expect(m.pose()).toBe('idle');
+  });
+});
+
+describe('salidas y bosque', () => {
+  test('de noche no vuela ni anda en bici; nunca repite la salida anterior; de día hay de todo', () => {
+    const day = new Set<string>();
+    for (let r = 0; r < 1; r += 0.02) {
+      expect(['fish', 'campfire']).toContain(pickTrip(null, r, 23));
+      expect(pickTrip('bike', r, 12)).not.toBe('bike');
+      day.add(pickTrip(null, r, 12));
+    }
+    expect(day).toEqual(new Set(['bike', 'plane', 'fish', 'campfire']));
+    expect(isNight(22)).toBe(true);
+    expect(isNight(14)).toBe(false);
+  });
+
+  test('el fondo dibuja colinas, pinos, estanque, leña y los vehículos estacionados; de noche, estrellas', () => {
+    const base = { width: 900, height: 70, at: (s: number) => Math.round(s * 804), pondAt: 0.3, fireAt: 0.58, night: false };
+    const day = renderScenery({ ...base, bikeAt: 0.06, planeAt: 0.8 });
+    expect(day).toContain('gv-clouds');
+    expect(day).not.toContain('gv-star');
+    expect(day).toMatch(/#788c5d|#4f5d3e/); // pinos (cerca o lejos)
+    expect(day).not.toContain('height="0"');
+    expect(day).toContain('#6a9bcc'); // estanque
+    const out = renderScenery({ ...base, bikeAt: null, planeAt: null, night: true });
+    expect(out).toContain('gv-star');
+    expect(out.length).toBeLessThan(day.length); // sin bici ni avioneta estacionadas
+    expect(renderScenery({ ...base, bikeAt: 0.06, planeAt: 0.8 })).toBe(day); // el mismo bosque siempre
   });
 });
 
