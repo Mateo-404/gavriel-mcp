@@ -1,21 +1,17 @@
 /**
  * El «cerebro» de la mascota (lógica pura; el escenario y el movimiento están en content/mascot.ts).
  *
- * Vive en la franja libre del centro de la barra de arriba y tiene dos capas:
- *  - **Rutina propia**, independiente de vos (como el lofi de Claude): camina hasta otro lugar de la franja y se pone a
- *    hacer algo (café, leer, programar, pensar, meditar, dormir…), o solo pasea; de madrugada duerme y toma más café.
- *  - **Reacciones** a Gavriel, que interrumpen la rutina: corre hacia la campana cuando entra un evento, va al centro con
- *    una llamada entrante, atiende el teléfono en una llamada, festeja cuando cerrás una intervención y se acerca al
- *    reproductor a bailar cuando suena música.
+ * Vive en la franja libre del centro de la barra de arriba con una **rutina propia que nunca se corta** (como el lofi de
+ * Claude): camina, se pone a hacer algo (café, leer, programar, pensar, meditar, dormir…) o sale de excursión (bici,
+ * avioneta, pesca, fogata). Lo que pasa en Gavriel solo le cambia dos cosas, sin interrumpirlo: mientras llamás lleva
+ * puesta una vincha con micrófono, y cuando cerrás una intervención festeja un momento y sigue con lo suyo.
  */
 
-export type Reaction = 'ring' | 'alert' | 'happy' | 'call' | 'music';
 export type Activity = 'idle' | 'coffee' | 'reading' | 'coding' | 'thinking' | 'meditating' | 'sleep' | 'yawn' | 'peek';
-export type Mood = Reaction | Activity;
 /** Salidas: cosas que hace en un lugar del bosque (pescar, fogata) o con un vehículo (bici, avioneta). */
 export type Trip = 'bike' | 'plane' | 'fish' | 'campfire';
-/** Todo lo que se puede dibujar: ánimos, salidas, caminar, saludar, bailar y la caricia. */
-export type Pose = Mood | Trip | 'walk' | 'wave' | 'dance' | 'pet';
+/** Todo lo que se puede dibujar: actividades, salidas, caminar, saludar, la caricia y el festejo. */
+export type Pose = Activity | Trip | 'walk' | 'wave' | 'pet' | 'happy';
 
 /** De noche: de las 20 a las 6. */
 export const isNight = (hour: number): boolean => hour >= 20 || hour < 6;
@@ -46,36 +42,8 @@ export function pickTrip(previous: Trip | null, rand: number, hour = 12): Trip {
 /** Lugares fijos del bosque (0 a 1 de la franja) y dónde arrancan estacionados la bici y la avioneta. */
 export const PLACES = { pond: 0.3, fire: 0.58, bike: 0.06, plane: 0.8 } as const;
 
-export interface Sense {
-  /** Hay una llamada entrante sin atender. */
-  ringing: boolean;
-  /** Hay una llamada en curso. */
-  calling: boolean;
-  /** Suena música en Spotify / YouTube Music. */
-  music: boolean;
-  /** Se festeja algo (cerraste una intervención). */
-  cheering: boolean;
-  /** Entró un evento nuevo. */
-  alerting: boolean;
-}
-
-/** Reacción que manda ahora (lo urgente primero), o null si sigue con su rutina. */
-export function reactionOf(s: Sense): Reaction | null {
-  if (s.ringing) return 'ring';
-  if (s.alerting) return 'alert';
-  if (s.cheering) return 'happy';
-  if (s.calling) return 'call';
-  if (s.music) return 'music';
-  return null;
-}
-
-/** Ánimo visible: la reacción, o la actividad de la rutina. */
-export const moodOf = (s: Sense, activity: Activity): Mood => reactionOf(s) ?? activity;
-
-/** A dónde va en cada reacción (0 = izquierda de la franja, 1 = derecha, cerca de la campana y el reproductor). */
-export const REACTION_SPOT: Readonly<Partial<Record<Reaction, number>>> = { alert: 1, ring: 0.5, music: 0.92 };
-/** Reacciones a las que llega corriendo. */
-export const RUNS_TO: ReadonlySet<Reaction> = new Set<Reaction>(['alert', 'ring']);
+/** Cuánto dura el festejo al cerrar una intervención (después sigue con lo suyo). */
+export const CHEER_MS = 3_500;
 
 /** Actividades de la rutina: peso de día y de madrugada (0 a 6 h), y si son un gesto corto. */
 export const ACTIVITIES: readonly { id: Activity; day: number; night: number; short?: true }[] = [
@@ -117,9 +85,6 @@ export function nextSpot(current: number, rand: number): number {
   const spot = 0.05 + clamp01(rand) * 0.9;
   return Math.abs(spot - current) >= 0.18 ? spot : spot > 0.5 ? spot - 0.4 : spot + 0.4;
 }
-
-/** Cuánto tarda en recorrer `px`: paseo tranquilo a 34 px/s o corriendo a 160 px/s. */
-export const walkMs = (px: number, run = false): number => Math.max(300, Math.round((Math.abs(px) / (run ? 160 : 34)) * 1000));
 
 /** Probabilidad de solo pasear (caminar y quedarse un ratito) en vez de ponerse a hacer algo. */
 export const WANDER_CHANCE = 0.35;

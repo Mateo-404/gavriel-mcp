@@ -23,6 +23,8 @@ const C = { cream: '#faf9f5', gray: '#b0aea5', blue: '#6a9bcc', green: '#788c5d'
 export type Px = readonly [number, number, string];
 export interface Frame {
   px: Px[];
+  /** Dónde quedó la cabeza respecto de la pose normal (para ponerle la vincha encima) y si se ve el cuerpo entero. */
+  head?: { dy: number; full?: false };
   glyph?: { ch: string; x: number; y: number; color: string };
 }
 
@@ -55,12 +57,19 @@ export function body({ dx = 0, dy = 0, eyes = 'open' as Eyes, arms = 'down' as A
 
 // ---------- Accesorios (paleta de Anthropic) ----------
 const row = (x0: number, x1: number, y: number, color: string): Px[] => Array.from({ length: x1 - x0 + 1 }, (_, i) => [x0 + i, y, color] as const);
-const headphones = (color: string, dy = 0): Px[] => [...row(4, 13, -1 + dy, color), [2, 0 + dy, color], [2, 1 + dy, color], [15, 0 + dy, color], [15, 1 + dy, color]];
-const headset = (): Px[] => [...row(4, 13, -1, C.gray), [2, 0, C.gray], [2, 1, C.gray], [15, 0, C.gray], [15, 1, C.gray], [3, 3, C.gray], [4, 3, C.cream]];
+/**
+ * Vincha con micrófono (se la pone mientras llamás, sobre cualquier pose). `dy` sigue a la cabeza; sin `mic` cuando la
+ * parte de abajo del cuerpo no se ve (en la avioneta).
+ */
+export const headset = (dy = 0, mic = true): Px[] => [
+  ...row(4, 13, -1 + dy, C.gray),
+  [2, dy, C.gray], [2, 1 + dy, C.gray], [15, dy, C.gray], [15, 1 + dy, C.gray],
+  ...(mic ? ([[3, 2 + dy, C.gray], [4, 2 + dy, C.gray], [5, 2 + dy, C.cream]] as Px[]) : []),
+];
 const mug = (raised: boolean): Px[] => (raised ? [[16, -1, C.cream], [17, -1, C.cream], [16, 0, C.cream], [17, 0, C.cream], [18, -1, C.cream]] : [[17, 1, C.cream], [18, 1, C.cream], [17, 2, C.cream], [18, 2, C.cream], [19, 1, C.cream]]);
 const book = (page: boolean): Px[] => [...row(5, 12, 2, C.blue), ...row(5, 12, 3, C.blue), [8, 2, page ? C.cream : C.blue], [9, 2, C.cream], [8, 3, C.cream], [9, 3, page ? C.blue : C.cream]];
 const laptop = (): Px[] => [...row(5, 12, 2, C.gray), ...row(4, 13, 3, C.dark), [8, 2, C.cream]];
-const sparkles = (t: number): Px[] => (t % 2 ? [[-1, -2, C.gold], [18, -2, C.gold], [-2, 1, C.gold]] : [[0, -1, C.gold], [19, -1, C.gold], [18, 1, C.gold]]);
+export const sparkles = (t: number): Px[] => (t % 2 ? [[-1, -2, C.gold], [18, -2, C.gold], [-2, 1, C.gold]] : [[0, -1, C.gold], [19, -1, C.gold], [18, 1, C.gold]]);
 
 // ---------- Vehículos y lugares (también se dibujan estacionados en el fondo) ----------
 const wheel = (cx: number, t: number): Px[] => [
@@ -101,25 +110,20 @@ export const POSES: Readonly<Record<Pose, { fps: number; frame: (t: number) => F
   idle: { fps: 4, frame: (t) => ({ px: body({ eyes: at(t, 18, 17) ? 'closed' : at(t, 40, 24, 27) ? 'left' : at(t, 40, 30, 33) ? 'right' : 'open' }) }) },
   walk: { fps: 8, frame: (t) => ({ px: body({ legs: (['all', 'a', 'all', 'b'] as const)[t % 4], eyes: at(t, 24, 23) ? 'closed' : 'open' }) }) },
   sleep: { fps: 2, frame: (t) => ({ px: body({ eyes: 'closed', dy: 0 }), glyph: { ch: t % 4 < 2 ? 'z' : 'Z', x: 16.5 + (t % 4) * 0.5, y: -0.5 - (t % 4) * 0.6, color: C.gray } }) },
-  happy: { fps: 6, frame: (t) => ({ px: [...body({ arms: t % 4 === 3 ? 'down' : 'up', dy: t % 4 === 1 || t % 4 === 2 ? -1 : 0, eyes: 'closed' }), ...sparkles(t)] }) },
-  alert: { fps: 6, frame: (t) => ({ px: body({ arms: 'up', dy: t % 6 === 1 ? -1 : 0 }), glyph: t % 2 ? undefined : { ch: '!', x: 17.5, y: -0.4, color: CLAUDE } }) },
-  ring: { fps: 10, frame: (t) => ({ px: body({ dx: t % 2 ? 1 : 0, arms: t % 4 < 2 ? 'lup' : 'rup' }), glyph: t % 4 < 2 ? { ch: '!', x: 17.5, y: -0.4, color: CLAUDE } : undefined }) },
-  call: { fps: 3, frame: (t) => ({ px: [...body({ eyes: at(t, 12, 11) ? 'closed' : 'open', arms: at(t, 9, 6, 8) ? 'lup' : 'down' }), ...headset()] }) },
-  music: { fps: 4, frame: (t) => ({ px: [...body({ legs: t % 2 ? 'a' : 'b', eyes: t % 4 < 2 ? 'closed' : 'open' }), ...headphones(C.blue)], glyph: { ch: '♪', x: 17 + (t % 3) * 0.6, y: -0.4 - (t % 3) * 0.6, color: C.blue } }) },
-  dance: { fps: 6, frame: (t) => ({ px: [...body({ dx: t % 4 < 2 ? 0 : 1, arms: t % 2 ? 'lup' : 'rup', legs: t % 2 ? 'a' : 'b', eyes: 'closed' }), ...headphones(C.blue).map(([x, y, c]) => [x + (t % 4 < 2 ? 0 : 1), y, c] as const)] }) },
+  happy: { fps: 6, frame: (t) => ({ px: [...body({ arms: t % 4 === 3 ? 'down' : 'up', dy: t % 4 === 1 || t % 4 === 2 ? -1 : 0, eyes: 'closed' }), ...sparkles(t)], head: { dy: t % 4 === 1 || t % 4 === 2 ? -1 : 0 } }) },
   coffee: { fps: 3, frame: (t) => ({ px: [...body({ arms: at(t, 14, 10, 13) ? 'rup' : 'down', eyes: at(t, 14, 11, 12) ? 'closed' : 'open' }), ...mug(at(t, 14, 10, 13)), ...(at(t, 14, 10, 13) ? [] : t % 2 ? ([[18, -1, C.gray]] as Px[]) : ([[17, -2, C.gray]] as Px[]))] }) },
   reading: { fps: 2, frame: (t) => ({ px: [...body({ eyes: at(t, 10, 9) ? 'closed' : t % 4 < 2 ? 'left' : 'right' }), ...book(at(t, 16, 14, 15))] }) },
   coding: { fps: 6, frame: (t) => ({ px: [...body({ arms: t % 2 ? 'lup' : 'rup', eyes: at(t, 30, 29) ? 'closed' : 'open' }), ...laptop()], glyph: spin(t) }) },
   thinking: { fps: 8, frame: (t) => ({ px: body({ eyes: Math.floor(t / 12) % 2 ? 'left' : 'right' }), glyph: spin(t) }) },
-  meditating: { fps: 2, frame: (t) => ({ px: body({ eyes: 'closed', dy: t % 4 < 2 ? -1 : 0, legs: 'a' }) }) },
+  meditating: { fps: 2, frame: (t) => ({ px: body({ eyes: 'closed', dy: t % 4 < 2 ? -1 : 0, legs: 'a' }), head: { dy: t % 4 < 2 ? -1 : 0 } }) },
   yawn: { fps: 4, frame: (t) => ({ px: body({ eyes: 'closed', arms: at(t, 8, 1, 5) ? 'up' : 'down' }) }) },
   peek: { fps: 3, frame: (t) => ({ px: body({ eyes: t % 6 < 3 ? 'left' : 'right' }) }) },
   wave: { fps: 6, frame: (t) => ({ px: body({ arms: t % 2 ? 'rup' : 'down' }) }) },
   pet: { fps: 4, frame: (t) => ({ px: body({ eyes: 'closed', arms: 'up' }), glyph: { ch: '♥', x: 17.5, y: t % 2 ? -0.5 : -0.8, color: CLAUDE } }) },
   // En bici: va sentado (un píxel más arriba) y pedalea
-  bike: { fps: 8, frame: (t) => ({ px: [...bike(t), ...body({ dy: -1, legs: t % 2 ? 'a' : 'b', eyes: at(t, 20, 19) ? 'closed' : 'open' }).filter(([, y]) => y < 3 || y === 3)] }) },
+  bike: { fps: 8, frame: (t) => ({ px: [...bike(t), ...body({ dy: -1, legs: t % 2 ? 'a' : 'b', eyes: at(t, 20, 19) ? 'closed' : 'open' })], head: { dy: -1 } }) },
   // En la avioneta: solo asoma la cabeza (las dos filas de arriba del cuerpo)
-  plane: { fps: 10, frame: (t) => ({ px: [...body({ eyes: at(t, 30, 29) ? 'closed' : 'open' }).filter(([, y]) => y <= 1), ...plane(t)] }) },
+  plane: { fps: 10, frame: (t) => ({ px: [...body({ eyes: at(t, 30, 29) ? 'closed' : 'open' }).filter(([, y]) => y <= 1), ...plane(t)], head: { dy: 0, full: false } }) },
   // Pescando: caña al hombro, tanza al agua y de vez en cuando salta un pez
   fish: {
     fps: 3,
@@ -136,6 +140,17 @@ export const POSES: Readonly<Record<Pose, { fps: number; frame: (t: number) => F
   // En la fogata: sentado, a veces cierra los ojos; el fuego titila
   campfire: { fps: 5, frame: (t) => ({ px: [...body({ eyes: at(t, 25, 15, 24) ? 'closed' : 'open', arms: at(t, 40, 30, 36) ? 'up' : 'down' }), ...flame(t)] }) },
 };
+
+/**
+ * Le agrega a cualquier cuadro lo que lleva puesto sin cambiar lo que está haciendo: la vincha mientras llamás (sigue
+ * a la cabeza) y las chispas del festejo cuando no puede saltar (en bici o volando).
+ */
+export function dress(frame: Frame, o: { headset: boolean; sparkles: boolean }, t: number): Frame {
+  const extra: Px[] = [];
+  if (o.headset) extra.push(...headset(frame.head?.dy ?? 0, frame.head?.full !== false));
+  if (o.sparkles) extra.push(...sparkles(t));
+  return extra.length > 0 ? { ...frame, px: [...frame.px, ...extra] } : frame;
+}
 
 // ---------- Fondo: bosque en pixel art (colinas, pinos, estanque, fogata, vehículos estacionados, cielo) ----------
 
