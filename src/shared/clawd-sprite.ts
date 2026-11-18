@@ -62,6 +62,34 @@ const book = (page: boolean): Px[] => [...row(5, 12, 2, C.blue), ...row(5, 12, 3
 const laptop = (): Px[] => [...row(5, 12, 2, C.gray), ...row(4, 13, 3, C.dark), [8, 2, C.cream]];
 const sparkles = (t: number): Px[] => (t % 2 ? [[-1, -2, C.gold], [18, -2, C.gold], [-2, 1, C.gold]] : [[0, -1, C.gold], [19, -1, C.gold], [18, 1, C.gold]]);
 
+// ---------- Vehículos y lugares (también se dibujan estacionados en el fondo) ----------
+const wheel = (cx: number, t: number): Px[] => [
+  ...row(cx - 1, cx + 1, 2, C.gray),
+  [cx - 2, 3, C.gray],
+  [cx + 2, 3, C.gray],
+  ...row(cx - 1, cx + 1, 4, C.gray),
+  [cx, 3, t % 2 ? C.cream : C.gray],
+];
+/** Bici: dos ruedas, cuadro azul y manubrio. */
+export const bike = (t = 0): Px[] => [...wheel(1, t), ...wheel(16, t + 1), ...row(3, 14, 3, C.blue), [15, 2, C.gray], [16, 1, C.gray], [17, 1, C.gray], [4, 2, C.dark], [5, 2, C.dark]];
+/** Avioneta crema con franja naranja, mirando a la derecha; la hélice gira. */
+export const plane = (t = 0): Px[] => [
+  [-3, 0, C.cream], [-3, 1, C.cream], [-2, 1, C.cream],
+  ...row(-2, 17, 2, C.cream),
+  ...row(-2, 17, 3, CLAUDE),
+  [18, 2, C.gray], [18, 3, C.gray],
+  ...(t % 2 ? ([[19, 1, C.gray], [19, 2, C.gray]] as Px[]) : ([[19, 3, C.gray], [19, 4, C.gray]] as Px[])),
+  ...row(5, 11, 4, C.gray),
+  [2, 4, C.dark], [14, 4, C.dark],
+];
+const flame = (t: number): Px[] => [
+  ...row(16, 19, 4, C.brown),
+  [17, 3, t % 3 === 0 ? C.gold : CLAUDE],
+  [18, 3, t % 3 === 1 ? C.gold : CLAUDE],
+  [t % 2 ? 17 : 18, 2, C.gold],
+  ...(t % 4 === 0 ? ([[18, 1, CLAUDE]] as Px[]) : []),
+];
+
 /** El spinner de Claude Code, ida y vuelta. */
 export const SPINNER = ['·', '✢', '✳', '✶', '✻', '✽', '✻', '✶', '✳', '✢'] as const;
 const spin = (t: number): Frame['glyph'] => ({ ch: SPINNER[t % SPINNER.length]!, x: 17.5, y: -0.6, color: CLAUDE });
@@ -88,7 +116,121 @@ export const POSES: Readonly<Record<Pose, { fps: number; frame: (t: number) => F
   peek: { fps: 3, frame: (t) => ({ px: body({ eyes: t % 6 < 3 ? 'left' : 'right' }) }) },
   wave: { fps: 6, frame: (t) => ({ px: body({ arms: t % 2 ? 'rup' : 'down' }) }) },
   pet: { fps: 4, frame: (t) => ({ px: body({ eyes: 'closed', arms: 'up' }), glyph: { ch: '♥', x: 17.5, y: t % 2 ? -0.5 : -0.8, color: CLAUDE } }) },
+  // En bici: va sentado (un píxel más arriba) y pedalea
+  bike: { fps: 8, frame: (t) => ({ px: [...bike(t), ...body({ dy: -1, legs: t % 2 ? 'a' : 'b', eyes: at(t, 20, 19) ? 'closed' : 'open' }).filter(([, y]) => y < 3 || y === 3)] }) },
+  // En la avioneta: solo asoma la cabeza (las dos filas de arriba del cuerpo)
+  plane: { fps: 10, frame: (t) => ({ px: [...body({ eyes: at(t, 30, 29) ? 'closed' : 'open' }).filter(([, y]) => y <= 1), ...plane(t)] }) },
+  // Pescando: caña al hombro, tanza al agua y de vez en cuando salta un pez
+  fish: {
+    fps: 3,
+    frame: (t) => ({
+      px: [
+        ...body({ arms: 'rup', eyes: at(t, 16, 15) ? 'closed' : 'open' }),
+        [17, -1, C.brown], [18, -2, C.brown], [19, -3, C.brown],
+        ...[-2, -1, 0, 1, 2, 3].map((y) => [19, y, C.gray] as const),
+        [19, 4, t % 4 < 2 ? C.cream : CLAUDE],
+        ...(at(t, 24, 20, 21) ? ([[17, 3, C.blue], [16, 2, C.blue]] as Px[]) : []),
+      ],
+    }),
+  },
+  // En la fogata: sentado, a veces cierra los ojos; el fuego titila
+  campfire: { fps: 5, frame: (t) => ({ px: [...body({ eyes: at(t, 25, 15, 24) ? 'closed' : 'open', arms: at(t, 40, 30, 36) ? 'up' : 'down' }), ...flame(t)] }) },
 };
+
+// ---------- Fondo: bosque en pixel art (colinas, pinos, estanque, fogata, vehículos estacionados, cielo) ----------
+
+/** Números pseudoaleatorios repetibles (el bosque es siempre el mismo para el mismo ancho). */
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Pinos de 3 a 5 filas: copa triangular y tronco. */
+const PINES: readonly (readonly string[])[] = [
+  ['..#..', '.###.', '..|..'],
+  ['..#..', '.###.', '#####', '..|..'],
+  ['..#..', '.###.', '#####', '.###.', '#####', '..|..'],
+];
+
+export interface SceneProps {
+  /** Ancho y alto del escenario en px. */
+  width: number;
+  height: number;
+  /** Dónde queda el borde izquierdo del personaje (px) al estar en cada lugar. */
+  at: (spot: number) => number;
+  bikeAt: number | null;
+  planeAt: number | null;
+  pondAt: number;
+  fireAt: number;
+  night: boolean;
+}
+
+/** Fondo en SVG (en px). Los píxeles miden 4×8 como los del personaje y el piso coincide con sus patas. */
+export function renderScenery(o: SceneProps): string {
+  const P = 4;
+  const ground = o.height - 7; // donde apoyan las patas
+  const top = ground - 64; // arriba del dibujo del personaje
+  /** Píxel de la grilla del personaje parado en `left` → rectángulo en px. */
+  const cell = (left: number, x: number, y: number, color: string, extra = ''): string =>
+    `<rect x="${left + (x - GRID.x0) * P}" y="${top + (y - GRID.y0) * 8}" width="${P}" height="8" fill="${color}"${extra}/>`;
+  let out = '';
+
+  // Cielo: estrellas y luna de noche; nubes que pasan de día
+  const sky = seeded(7);
+  if (o.night) {
+    for (let i = 0; i < Math.max(6, Math.round(o.width / 70)); i++) {
+      out += `<rect class="gv-star" x="${Math.round(sky() * o.width)}" y="${4 + Math.round(sky() * 22)}" width="2" height="2" fill="${C.cream}" style="animation-delay:${(sky() * 3).toFixed(1)}s"/>`;
+    }
+    const mx = Math.round(o.width * 0.78);
+    out += `<g fill="${C.cream}" opacity="0.8"><rect x="${mx}" y="6" width="8" height="12"/><rect x="${mx - 4}" y="10" width="4" height="4"/></g>`;
+  } else {
+    out += '<g class="gv-clouds">';
+    for (let i = 0; i < Math.max(2, Math.round(o.width / 260)); i++) {
+      const cx = Math.round(sky() * o.width);
+      const cy = 6 + Math.round(sky() * 10);
+      out += `<rect x="${cx}" y="${cy}" width="24" height="4" fill="${C.gray}"/><rect x="${cx + 6}" y="${cy - 4}" width="12" height="4" fill="${C.gray}"/>`;
+    }
+    out += '</g>';
+  }
+
+  // Colinas lejanas: columnas de 4 px con alturas suaves
+  for (let x = 0; x < o.width; x += P) {
+    const h = Math.round((10 + 6 * Math.sin(x / 95) + 4 * Math.sin(x / 41 + 1)) / 4) * 4;
+    if (h > 0) out += `<rect x="${x}" y="${ground - h}" width="${P}" height="${h}" fill="#2a2a26"/>`;
+  }
+
+  // Pinos, sin tapar los lugares donde pasan cosas
+  const keep = [o.at(o.pondAt) + 80, o.at(o.fireAt) + 80, o.bikeAt === null ? -999 : o.at(o.bikeAt) + 48, o.planeAt === null ? -999 : o.at(o.planeAt) + 48];
+  const rnd = seeded(Math.round(o.width));
+  for (let x = 4 + rnd() * 20; x < o.width - 24; x += 30 + rnd() * 50) {
+    if (keep.some((k) => Math.abs(k - x) < 60)) continue;
+    const pine = PINES[Math.floor(rnd() * PINES.length)]!;
+    const far = rnd() < 0.4;
+    pine.forEach((line, r) => {
+      const y = ground - (pine.length - r) * 8;
+      [...line].forEach((ch, c) => {
+        if (ch === '#') out += `<rect x="${Math.round(x) + c * P}" y="${y}" width="${P}" height="8" fill="${far ? '#4f5d3e' : C.green}"/>`;
+        else if (ch === '|') out += `<rect x="${Math.round(x) + c * P}" y="${y}" width="${P}" height="8" fill="#6b4f3a"/>`;
+      });
+    });
+  }
+
+  // Estanque (donde cae la tanza al pescar) y leña de la fogata
+  const pond = o.at(o.pondAt) + (19 - GRID.x0) * P - 20;
+  out += `<rect x="${pond}" y="${ground - 4}" width="56" height="4" fill="${C.blue}"/><rect x="${pond + 8}" y="${ground - 4}" width="12" height="2" fill="${C.cream}" opacity="0.6"/>`;
+  out += [16, 17, 18, 19].map((x) => cell(o.at(o.fireAt), x, 4, C.brown)).join('');
+
+  // Vehículos estacionados (cuando no los está usando)
+  if (o.bikeAt !== null) out += bike().map(([x, y, c]) => cell(o.at(o.bikeAt!), x, y, c)).join('');
+  if (o.planeAt !== null) out += plane().map(([x, y, c]) => cell(o.at(o.planeAt!), x, y, c)).join('');
+  return out;
+}
 
 /** Pasa un cuadro a SVG: un rectángulo por tramo horizontal del mismo color (sin suavizado). */
 export function renderFrame(frame: Frame): string {
