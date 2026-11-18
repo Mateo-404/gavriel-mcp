@@ -36,6 +36,18 @@ muteBox.addEventListener('change', () => {
   renderMaster(muteBox.checked);
 });
 
+// ---- Mascota (Claude en la barra de arriba) ----
+const mascotBox = $<HTMLInputElement>('mascot');
+const renderMascot = (on: boolean): void => {
+  mascotBox.checked = on;
+  $('state-mascot').textContent = on ? 'Claude te acompaña en la barra' : 'Oculta';
+};
+void readSetting('mascot').then(renderMascot);
+mascotBox.addEventListener('change', () => {
+  void writeSettings({ mascot: mascotBox.checked });
+  renderMascot(mascotBox.checked);
+});
+
 // ---- Lista de sonidos: uno por archivo de /sounds/ que Gavriel reproduce ----
 const list = $<HTMLUListElement>('sound-list');
 
