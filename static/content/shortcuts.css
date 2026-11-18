@@ -467,8 +467,6 @@ html[data-gv-noanim] .gv-mutebtn { animation: none !important; transition: none 
   content: ''; position: absolute; left: 14px; right: 14px; top: 18px; bottom: 0; z-index: -1; border-radius: 50%; pointer-events: none;
   background: radial-gradient(closest-side, rgba(215, 119, 87, 0.16), transparent);
 }
-.gv-claude:is([data-pose="alert"], [data-pose="ring"])::before { background: radial-gradient(closest-side, rgba(215, 119, 87, 0.4), transparent); }
-.gv-claude:is([data-pose="music"], [data-pose="dance"])::before { background: radial-gradient(closest-side, rgba(106, 155, 204, 0.3), transparent); }
 .gv-claude[data-pose="happy"]::before { background: radial-gradient(closest-side, rgba(120, 140, 93, 0.35), transparent); }
 .gv-claude[data-pose="sleep"]::before { opacity: 0.4; }
 @media (prefers-reduced-motion: reduce) { .gv-claude { transition: none !important; } }

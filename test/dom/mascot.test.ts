@@ -1,23 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { createMascot } from '../../src/content/mascot';
-import { CLAUDE, POSES, SPINNER, body, renderFrame, renderScenery } from '../../src/shared/clawd-sprite';
-import { isNight, pickTrip } from '../../src/shared/mascot-mood';
-import { ACTIVITIES, activityDuration, moodOf, nextActivity, nextSpot, reactionOf, walkMs } from '../../src/shared/mascot-mood';
-
-const calm = { ringing: false, calling: false, music: false, cheering: false, alerting: false };
+import { CLAUDE, POSES, SPINNER, body, dress, headset, renderFrame, renderScenery } from '../../src/shared/clawd-sprite';
+import { ACTIVITIES, CHEER_MS, activityDuration, isNight, nextActivity, nextSpot, pickTrip } from '../../src/shared/mascot-mood';
 
 describe('cerebro de la mascota', () => {
-  test('lo urgente gana: llamada entrante > evento > festejo > llamada > música > rutina', () => {
-    expect(reactionOf(calm)).toBeNull();
-    expect(moodOf(calm, 'reading')).toBe('reading');
-    expect(moodOf({ ...calm, music: true }, 'reading')).toBe('music');
-    expect(moodOf({ ...calm, music: true, calling: true }, 'sleep')).toBe('call');
-    expect(moodOf({ ...calm, calling: true, cheering: true }, 'idle')).toBe('happy');
-    expect(moodOf({ ...calm, cheering: true, alerting: true }, 'idle')).toBe('alert');
-    expect(moodOf({ ...calm, alerting: true, ringing: true }, 'idle')).toBe('ring');
-  });
-
-  test('rutina: al azar, sin repetir, según la hora (de madrugada no espía) y con duraciones en rango', () => {
+  test('rutina: al azar, sin repetir, según la hora (de noche no espía) y con duraciones en rango', () => {
     const seen = new Set<string>();
     for (const prev of ACTIVITIES.map((a) => a.id)) {
       for (let r = 0; r <= 1; r += 0.04) {
@@ -30,9 +17,10 @@ describe('cerebro de la mascota', () => {
     expect(seen.size).toBe(ACTIVITIES.length);
     expect(activityDuration('yawn', 0)).toBe(4_000);
     expect(activityDuration('coding', 1)).toBe(50_000);
+    expect(CHEER_MS).toBeLessThan(6_000); // el festejo es un momento
   });
 
-  test('caminata: siempre se mueve una distancia visible, dentro de la franja, a paso tranquilo o corriendo', () => {
+  test('caminata: siempre se mueve una distancia visible y dentro de la franja', () => {
     for (let c = 0; c <= 1; c += 0.1) {
       for (let r = 0; r <= 1; r += 0.1) {
         const s = nextSpot(c, r);
@@ -41,40 +29,47 @@ describe('cerebro de la mascota', () => {
         expect(Math.abs(s - c)).toBeGreaterThanOrEqual(0.17);
       }
     }
-    expect(walkMs(340)).toBe(10_000);
-    expect(walkMs(-160, true)).toBe(1_000);
-    expect(walkMs(1)).toBe(300);
   });
 });
 
 describe('createMascot (DOM)', () => {
-  const visible = (m: ReturnType<typeof createMascot>): string[] => [m.pose()];
-
-  test('aparece con el ajuste, reacciona a Gavriel y desaparece al apagarla', () => {
+  test('la llamada solo le pone la vincha y el festejo es un momento: lo que estaba haciendo no cambia', async () => {
     document.body.innerHTML = '';
     const m = createMascot(() => 0.5);
-    m.sense({ ringing: true, calling: false, music: false }); // apagada: no hace nada
+    m.sense({ calling: true }); // apagada: no hace nada
     expect(document.querySelector('.gv-mascot')).toBeNull();
 
     m.setEnabled(true);
     expect(document.body.contains(m.root)).toBe(true);
-    expect(visible(m)).toEqual(['idle']);
-    expect(m.root.querySelectorAll('svg rect').length).toBeGreaterThan(5); // dibujó a Claude
-    // Sin franja (pruebas: ancho 0) no camina: cada reacción se ve enseguida
-    m.sense({ ringing: false, calling: true, music: false });
-    expect(visible(m)).toEqual(['call']);
-    m.sense({ ringing: true, calling: true, music: false });
-    expect(visible(m)).toEqual(['ring']);
-    m.sense({ ringing: false, calling: false, music: true });
-    expect(visible(m)).toEqual(['music']);
+    expect(m.pose()).toBe('idle');
+    const plain = m.root.querySelectorAll('.gv-claude rect').length;
+    expect(plain).toBeGreaterThan(5); // dibujó a Claude
+
+    m.sense({ calling: true });
+    expect(m.pose()).toBe('idle'); // sigue en lo suyo…
+    expect(m.wearing().headset).toBe(true); // …con la vincha puesta
+    expect(m.root.querySelectorAll('.gv-claude rect').length).toBeGreaterThan(plain);
+
     m.cheer();
-    expect(visible(m)).toEqual(['happy']);
-    m.alert();
-    expect(visible(m)).toEqual(['alert']);
+    expect(m.shown()).toBe('happy'); // a pie festeja saltando
+    expect(m.pose()).toBe('idle'); // y después vuelve a lo que hacía
+    expect(m.wearing().headset).toBe(true);
+
+    m.sense({ calling: false });
+    expect(m.wearing().headset).toBe(false);
 
     m.setEnabled(false);
     expect(document.querySelector('.gv-mascot')).toBeNull();
     expect(m.pose()).toBe('idle');
+  });
+
+  test('la vincha sigue a la cabeza (en bici más arriba; en la avioneta sin micrófono)', () => {
+    expect(headset(-1)).toContainEqual([4, -2, '#b0aea5']);
+    expect(headset(0, false).length).toBeLessThan(headset(0).length);
+    const bikeFrame = dress(POSES.bike.frame(0), { headset: true, sparkles: false }, 0);
+    expect(bikeFrame.px).toContainEqual([4, -2, '#b0aea5']);
+    const flying = dress(POSES.plane.frame(0), { headset: true, sparkles: true }, 0);
+    expect(flying.px.length).toBeGreaterThan(POSES.plane.frame(0).px.length + headset(0, false).length);
   });
 });
 
