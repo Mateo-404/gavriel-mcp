@@ -13,7 +13,7 @@
     ]
   },
   "web_accessible_resources": [
-    { "resources": ["fonts/*", "mascot/*.svg"], "matches": ["https://app.gavriel.com.ar/*"] }
+    { "resources": ["fonts/*"], "matches": ["https://app.gavriel.com.ar/*"] }
   ],
   "options_ui": {
     "page": "options/options.html",

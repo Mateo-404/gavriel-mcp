@@ -447,32 +447,28 @@ html[data-gv-noanim] .gv-mutebtn { animation: none !important; transition: none 
   font-size: 12px;
 }
 
-/* ===== Mascota (ver mascot.ts). Paleta de Anthropic: naranja #d97757, gris cálido #b0aea5 ===== */
+/* ===== Mascota (ver mascot.ts). Claude de Claude Code en pixel art; paleta de Anthropic ===== */
 /* Escenario: el hueco libre del centro de la barra de arriba (left y width los pone mascot.ts) */
-.gv-mascot { position: fixed; left: 16px; bottom: 16px; z-index: 30; width: 64px; height: 64px; pointer-events: none; user-select: none; -webkit-user-select: none; }
+.gv-mascot { position: fixed; left: 16px; bottom: 16px; z-index: 30; width: 96px; height: 64px; pointer-events: none; user-select: none; -webkit-user-select: none; }
 .gv-mascot-top { position: absolute; top: 0; bottom: 0; height: auto; z-index: 5; }
 /* Piso: una línea apenas visible que se desvanece en los bordes */
 .gv-mascot-top::after {
-  content: ''; position: absolute; left: 0; right: 0; bottom: 13px; height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(176, 174, 165, 0.22) 15%, rgba(176, 174, 165, 0.22) 85%, transparent);
+  content: ''; position: absolute; left: 0; right: 0; bottom: 6px; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(176, 174, 165, 0.2) 12%, rgba(176, 174, 165, 0.2) 88%, transparent);
 }
-.gv-claude { position: absolute; left: 0; bottom: 4px; width: 56px; height: 56px; pointer-events: auto; cursor: pointer; will-change: transform; }
-.gv-mascot:not(.gv-mascot-top) .gv-claude { bottom: 0; width: 64px; height: 64px; }
-/* Resplandor cálido detrás, que respira lento */
+/* 24×16 unidades a 4 px: el cuerpo (16 px de grilla) mide 64×40 px */
+.gv-claude { position: absolute; left: 0; bottom: 7px; width: 96px; height: 64px; pointer-events: auto; cursor: pointer; will-change: transform; }
+.gv-mascot:not(.gv-mascot-top) .gv-claude { bottom: 0; }
+.gv-claude svg { display: block; width: 100%; height: 100%; overflow: visible; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+/* Mira hacia donde camina */
+.gv-claude.gv-left svg { transform: scaleX(-1); }
+/* Resplandor cálido muy tenue detrás; más vivo en lo urgente, azul con música y verde al festejar */
 .gv-claude::before {
-  content: ''; position: absolute; inset: 4px -6px 0; z-index: -1; border-radius: 50%; pointer-events: none;
-  background: radial-gradient(closest-side, rgba(217, 119, 87, 0.18), transparent); animation: gv-claude-glow 5s ease-in-out infinite;
+  content: ''; position: absolute; left: 14px; right: 14px; top: 18px; bottom: 0; z-index: -1; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(215, 119, 87, 0.16), transparent);
 }
-@keyframes gv-claude-glow { 0%, 100% { opacity: 0.6; } 50% { opacity: 1; } }
-.gv-claude img { display: block; width: 100%; height: 100%; pointer-events: none; transition: transform 0.25s; }
-.gv-claude img[hidden] { display: none; }
-/* Camina mirando hacia donde va; corriendo se inclina un poco */
-.gv-claude.gv-left img { transform: scaleX(-1); }
-.gv-claude.gv-run img { transform: rotate(6deg); }
-.gv-claude.gv-run.gv-left img { transform: scaleX(-1) rotate(6deg); }
-/* Reacciones urgentes: el resplandor se vuelve más vivo */
-.gv-claude:is([data-pose="alert"], [data-pose="ring"])::before { background: radial-gradient(closest-side, rgba(217, 119, 87, 0.42), transparent); animation-duration: 1.2s; }
+.gv-claude:is([data-pose="alert"], [data-pose="ring"])::before { background: radial-gradient(closest-side, rgba(215, 119, 87, 0.4), transparent); }
+.gv-claude:is([data-pose="music"], [data-pose="dance"])::before { background: radial-gradient(closest-side, rgba(106, 155, 204, 0.3), transparent); }
 .gv-claude[data-pose="happy"]::before { background: radial-gradient(closest-side, rgba(120, 140, 93, 0.35), transparent); }
-.gv-claude:is([data-pose="music"], [data-pose="dance"])::before { background: radial-gradient(closest-side, rgba(106, 155, 204, 0.3), transparent); animation-duration: 2s; }
-.gv-claude[data-pose="sleep"]::before { opacity: 0.35; animation: none; }
-@media (prefers-reduced-motion: reduce) { .gv-claude { transition: none !important; } .gv-claude::before { animation: none; } }
+.gv-claude[data-pose="sleep"]::before { opacity: 0.4; }
+@media (prefers-reduced-motion: reduce) { .gv-claude { transition: none !important; } }

@@ -3,8 +3,8 @@
  *
  * El escenario ocupa el hueco entre el título (izquierda) y los botones (derecha). Ahí camina, se detiene a hacer cosas
  * por su cuenta y reacciona a lo que pasa (ver shared/mascot-mood.ts). Al pasarle el mouse saluda; un clic es una
- * caricia. Los dibujos y sus animaciones son SVG con CSS adentro (clawd-pet, MIT: static/mascot/NOTICE.md); acá solo se
- * elige cuál mostrar y se lo mueve con un transform (sin relayout). Sin barra o con la ventana angosta queda quieto en
+ * caricia. El dibujo es el Claude de bloques de la terminal de Claude Code, animado cuadro a cuadro (shared/clawd-sprite.ts);
+ * acá se elige la pose, se avanza el cuadro y se lo mueve con un transform (sin relayout). Sin barra o con la ventana angosta queda quieto en
  * la esquina de abajo a la izquierda. Con la pestaña oculta no hace nada.
  */
 import {
@@ -22,30 +22,11 @@ import {
   walkMs,
 } from '../shared/mascot-mood';
 
-/** Un SVG por pose (carpeta static/mascot, expuesta a Gavriel en el manifest). */
-const FILES: Readonly<Record<Pose, string>> = {
-  idle: 'mascot/clawd-idle-living.svg',
-  coffee: 'mascot/clawd-coffee.svg',
-  reading: 'mascot/clawd-reading.svg',
-  coding: 'mascot/clawd-coding.svg',
-  thinking: 'mascot/clawd-working-thinking.svg',
-  meditating: 'mascot/clawd-meditating.svg',
-  sleep: 'mascot/clawd-sleeping.svg',
-  yawn: 'mascot/clawd-yawning.svg',
-  peek: 'mascot/clawd-peeking.svg',
-  walk: 'mascot/clawd-crab-walking.svg',
-  wave: 'mascot/clawd-waving.svg',
-  dance: 'mascot/clawd-dancing.svg',
-  pet: 'mascot/clawd-happy.svg',
-  happy: 'mascot/clawd-celebrating.svg',
-  music: 'mascot/clawd-music.svg',
-  call: 'mascot/clawd-working-oncall.svg',
-  ring: 'mascot/clawd-notification.svg',
-  alert: 'mascot/clawd-surprised.svg',
-};
+import { POSES, VIEWBOX, renderFrame } from '../shared/clawd-sprite';
+
 const TOPBAR = '.layout-topbar';
-/** Lado del personaje en px (coincide con el CSS). */
-const ACTOR = 56;
+/** Ancho del personaje en px (coincide con el CSS: 24×16 unidades a 4 px). */
+const ACTOR = 96;
 /** Margen a cada lado del escenario y ancho mínimo para que tenga sentido caminar. */
 const GAP = 24;
 const MIN_STAGE = 160;
@@ -71,14 +52,6 @@ export interface Mascot {
   pose: () => Pose;
 }
 
-const urlOf = (path: string): string => {
-  try {
-    return chrome.runtime.getURL(path);
-  } catch {
-    return path; // sin extensión (pruebas)
-  }
-};
-
 export function createMascot(rand: () => number = Math.random): Mascot {
   const root = document.createElement('div');
   root.className = 'gv-mascot';
@@ -89,22 +62,42 @@ export function createMascot(rand: () => number = Math.random): Mascot {
   actor.setAttribute('aria-label', 'Claude');
   root.append(actor);
 
-  // ---------- Dibujo: una imagen por pose, creada la primera vez; solo la actual se muestra (las ocultas no corren) ----------
-  const images = new Map<Pose, HTMLImageElement>();
+  // ---------- Dibujo: un SVG que se redibuja cuadro a cuadro (pixel art, ver shared/clawd-sprite.ts) ----------
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', VIEWBOX);
+  svg.setAttribute('shape-rendering', 'crispEdges');
+  svg.setAttribute('aria-hidden', 'true');
+  actor.append(svg);
   let pose: Pose = 'idle';
+  let tick = 0;
+  let fast = false;
+  let lastSvg = '';
+  let clock: ReturnType<typeof setInterval> | undefined;
+  const draw = (): void => {
+    const html = renderFrame(POSES[pose].frame(tick)); // constantes del propio módulo, no datos de la página
+    if (html !== lastSvg) {
+      svg.innerHTML = html;
+      lastSvg = html;
+    }
+  };
+  const runClock = (): void => {
+    clearInterval(clock);
+    clock = undefined;
+    if (!enabled) return;
+    const fps = POSES[pose].fps * (fast && pose === 'walk' ? 1.75 : 1);
+    clock = setInterval(() => {
+      if (document.hidden) return;
+      tick++;
+      draw();
+    }, Math.round(1000 / fps));
+  };
   const show = (next: Pose): void => {
+    const changed = next !== pose;
     pose = next;
     actor.dataset.pose = next;
-    let img = images.get(next);
-    if (!img) {
-      img = document.createElement('img');
-      img.src = urlOf(FILES[next]);
-      img.alt = '';
-      img.draggable = false;
-      images.set(next, img);
-      actor.append(img);
-    }
-    for (const [p, other] of images) other.hidden = p !== next;
+    if (changed) tick = 0;
+    draw();
+    if (changed || clock === undefined) runClock();
   };
 
   // ---------- Escenario: el hueco entre el título y los botones de la barra ----------
@@ -185,6 +178,10 @@ export function createMascot(rand: () => number = Math.random): Mascot {
     actor.classList.toggle('gv-left', distance < 0);
     actor.classList.toggle('gv-run', run);
     place(from); // fija el punto de partida (por si venía caminando)
+    if (fast !== run) {
+      fast = run;
+      if (pose === 'walk') runClock(); // ya caminaba: cambia el paso
+    }
     show('walk');
     const ms = walkMs(distance, run);
     void actor.offsetWidth; // aplica la partida antes de animar
@@ -309,6 +306,8 @@ export function createMascot(rand: () => number = Math.random): Mascot {
         window.addEventListener('resize', layout);
       } else {
         for (const t of [timer, cheerTimer, alertTimer]) clearTimeout(t);
+        clearInterval(clock);
+        clock = undefined;
         window.removeEventListener('resize', layout);
         sense = { ringing: false, calling: false, music: false, cheering: false, alerting: false };
         reaction = null;

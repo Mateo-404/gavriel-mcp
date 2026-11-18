@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { existsSync, readFileSync } from 'node:fs';
 import { createMascot } from '../../src/content/mascot';
+import { CLAUDE, POSES, SPINNER, body, renderFrame } from '../../src/shared/clawd-sprite';
 import { ACTIVITIES, activityDuration, moodOf, nextActivity, nextSpot, reactionOf, walkMs } from '../../src/shared/mascot-mood';
 
 const calm = { ringing: false, calling: false, music: false, cheering: false, alerting: false };
@@ -47,8 +47,7 @@ describe('cerebro de la mascota', () => {
 });
 
 describe('createMascot (DOM)', () => {
-  const visible = (m: ReturnType<typeof createMascot>): string[] =>
-    [...m.root.querySelectorAll('img')].filter((i) => !i.hidden).map((i) => i.src.split('/').pop()!);
+  const visible = (m: ReturnType<typeof createMascot>): string[] => [m.pose()];
 
   test('aparece con el ajuste, reacciona a Gavriel y desaparece al apagarla', () => {
     document.body.innerHTML = '';
@@ -58,33 +57,58 @@ describe('createMascot (DOM)', () => {
 
     m.setEnabled(true);
     expect(document.body.contains(m.root)).toBe(true);
-    expect(visible(m)).toEqual(['clawd-idle-living.svg']);
+    expect(visible(m)).toEqual(['idle']);
+    expect(m.root.querySelectorAll('svg rect').length).toBeGreaterThan(5); // dibujó a Claude
     // Sin franja (pruebas: ancho 0) no camina: cada reacción se ve enseguida
     m.sense({ ringing: false, calling: true, music: false });
-    expect(visible(m)).toEqual(['clawd-working-oncall.svg']);
+    expect(visible(m)).toEqual(['call']);
     m.sense({ ringing: true, calling: true, music: false });
-    expect(visible(m)).toEqual(['clawd-notification.svg']);
+    expect(visible(m)).toEqual(['ring']);
     m.sense({ ringing: false, calling: false, music: true });
-    expect(visible(m)).toEqual(['clawd-music.svg']);
+    expect(visible(m)).toEqual(['music']);
     m.cheer();
-    expect(visible(m)).toEqual(['clawd-celebrating.svg']);
+    expect(visible(m)).toEqual(['happy']);
     m.alert();
-    expect(visible(m)).toEqual(['clawd-surprised.svg']);
+    expect(visible(m)).toEqual(['alert']);
 
     m.setEnabled(false);
     expect(document.querySelector('.gv-mascot')).toBeNull();
     expect(m.pose()).toBe('idle');
   });
+});
 
-  test('cada SVG que usa existe, es local y no trae scripts ni recursos externos', () => {
-    const src = readFileSync('src/content/mascot.ts', 'utf8');
-    const files = [...new Set([...src.matchAll(/'(mascot\/clawd-[\w-]+\.svg)'/g)].map((m) => m[1]!))];
-    expect(files.length).toBe(18);
-    for (const file of files) {
-      expect(existsSync(`static/${file}`)).toBe(true);
-      const svg = readFileSync(`static/${file}`, 'utf8');
-      expect(svg).not.toMatch(/<script|onload=|<image|foreignObject|@import|url\(\s*['"]?https?:/i);
-      expect(svg.match(/https?:\/\/[^"' )]+/g)?.every((u) => u === 'http://www.w3.org/2000/svg') ?? true).toBe(true);
+describe('clawd-sprite (pixel art de Claude Code)', () => {
+  const key = (px: readonly (readonly [number, number, string])[]): string[] => px.map(([x, y]) => `${x},${y}`).sort();
+
+  test('el cuerpo es exactamente el Claude de bloques de la terminal (▐▛███▜▌ / ▝▜█████▛▘ / ▘▘ ▝▝)', () => {
+    const grid = Array.from({ length: 5 }, (_, y) =>
+      Array.from({ length: 18 }, (_, x) => (body().some(([px, py]) => px === x && py === y) ? '#' : '.')).join(''),
+    );
+    expect(grid).toEqual([
+      '...############...',
+      '...##.######.##...',
+      '.################.',
+      '...############...',
+      '....#.#....#.#....',
+    ]);
+    expect(new Set(body().map(([, , c]) => c))).toEqual(new Set([CLAUDE]));
+  });
+
+  test('ojos, brazos y patas cambian solo lo que deben', () => {
+    expect(key(body({ eyes: 'closed' })).length).toBe(key(body()).length + 2);
+    expect(key(body({ arms: 'up' }))).toContain('1,0');
+    expect(key(body({ legs: 'a' })).filter((k) => k.endsWith(',4'))).toEqual(['11,4', '4,4']);
+    expect(key(body({ dy: -1 }))).toContain('3,-1');
+  });
+
+  test('cada pose dibuja cuadros válidos durante un ciclo largo, dentro de la zona y sin HTML inesperado', () => {
+    for (const [name, pose] of Object.entries(POSES)) {
+      expect(pose.fps).toBeGreaterThan(0);
+      for (let t = 0; t < 60; t++) {
+        const svg = renderFrame(pose.frame(t));
+        expect(svg, name).toMatch(/^(<rect x="\d+" y="\d+" width="\d+" height="2" fill="#[0-9a-f]{6}"\/>)+(<text [^<]+>[^<]{1,2}<\/text>)?$/);
+      }
     }
+    expect(SPINNER).toContain('✻');
   });
 });
