@@ -181,3 +181,7 @@ footer {
 .settings:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.sname small.replaced { color: var(--mint); }
+.link { margin-top: 8px; padding: 0; border: 0; background: none; color: var(--mint); font: inherit; font-size: 12px; cursor: pointer; text-align: left; }
+.link:hover { text-decoration: underline; }
+.link:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }

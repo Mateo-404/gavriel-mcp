@@ -3,6 +3,7 @@
  *   muteEnabled -> <html data-gavriel-mute="1|0">
  *   mutedSounds -> <html data-gavriel-muted-sounds='["alarm","siren","beep"]'>
  *   knownSounds <- evento 'gavriel:sound-seen' (los sonidos que Gavriel reproduce)
+ *   sonidos de reemplazo -> evento 'gavriel:sound-replace' (JSON {nombre: dataURL}; ver shared/sound-files.ts)
  */
 import {
   DEFAULT_SETTINGS,
@@ -14,6 +15,7 @@ import {
 } from '../shared/constants';
 import { readSettings, readSetting, touches, writeSettings } from '../shared/storage';
 import { setLocalFonts } from './fonts';
+import { SOUND_FILES_INDEX, SOUND_REPLACE_EVENT, SOUND_REPLACE_REQUEST, isAudioDataUrl, sanitizeIndex, soundFileKey } from '../shared/sound-files';
 
 const root = document.documentElement;
 
@@ -60,6 +62,28 @@ void load();
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && 'netStatus' in changes) void showNetStatus();
   if (touches(changes, area, 'muteEnabled', 'mutedSounds', 'hideSoundBanner', 'plainEvents', 'hideGridView', 'liteMode', 'localFonts', 'dedupeAccount', 'disableAnimations', 'blockPush')) void load();
+});
+
+// Sonidos de reemplazo: se leen del almacenamiento y se le pasan a mute.ts como JSON {nombre: dataURL}
+async function sendReplacements(): Promise<void> {
+  try {
+    const index = sanitizeIndex((await chrome.storage.local.get(SOUND_FILES_INDEX))[SOUND_FILES_INDEX]);
+    const keys = Object.keys(index).map(soundFileKey);
+    const data = keys.length > 0 ? await chrome.storage.local.get(keys) : {};
+    const map: Record<string, string> = {};
+    for (const name of Object.keys(index)) {
+      const file = data[soundFileKey(name)];
+      if (isAudioDataUrl(file)) map[name] = file;
+    }
+    document.dispatchEvent(new CustomEvent(SOUND_REPLACE_EVENT, { detail: JSON.stringify(map) }));
+  } catch {
+    /* contexto invalidado: quedan los originales */
+  }
+}
+void sendReplacements();
+document.addEventListener(SOUND_REPLACE_REQUEST, () => void sendReplacements());
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && SOUND_FILES_INDEX in changes) void sendReplacements();
 });
 
 // Sonido nuevo detectado: se agrega a la lista del popup (sin silenciarlo)

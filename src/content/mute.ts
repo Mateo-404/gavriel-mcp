@@ -10,7 +10,10 @@
  * nunca entra al DOM, por eso se intercepta play() y los setters de muted/volume
  * (solo actúan sobre archivos de /sounds/ elegidos por el usuario).
  *
- * Comunicación con bridge.ts (mundo aislado), por atributos de <html> y un evento.
+ * También reemplaza: si el usuario cargó un archivo propio para un sonido (Opciones › Sonidos), al reproducirlo se
+ * cambia la fuente del mismo elemento por ese archivo (ver shared/sound-files.ts).
+ *
+ * Comunicación con bridge.ts (mundo aislado), por atributos de <html> y eventos.
  */
 import { DEFAULT_SOUNDS, MUTE_ATTR, MUTED_SOUNDS_ATTR, SOUND_SEEN_EVENT } from '../shared/constants';
 import { isDebugNoise } from '../shared/console-filter';
@@ -21,6 +24,7 @@ import { installPushGuard } from './push-guard';
 import { installRtcFix } from './rtc-fix';
 import { installSipBridge } from './sip-bridge';
 import { soundNameFromUrl } from '../shared/sounds';
+import { SOUND_REPLACE_EVENT, SOUND_REPLACE_REQUEST, dataUrlToBlob, parseReplacements } from '../shared/sound-files';
 
 declare global {
   interface Window {
@@ -148,12 +152,32 @@ function main(): void {
     });
   }
 
+  // Sonidos de reemplazo que cargó el usuario (ver shared/sound-files.ts): nombre → blob: URL de su archivo
+  const replacements = new Map<string, string>();
+  document.addEventListener(SOUND_REPLACE_EVENT, (event) => {
+    const next = parseReplacements((event as CustomEvent<unknown>).detail);
+    for (const url of replacements.values()) URL.revokeObjectURL(url);
+    replacements.clear();
+    for (const [name, data] of next) {
+      try {
+        replacements.set(name, URL.createObjectURL(dataUrlToBlob(data)));
+      } catch {
+        /* archivo ilegible: queda el original */
+      }
+    }
+  });
+  document.dispatchEvent(new CustomEvent(SOUND_REPLACE_REQUEST)); // por si el puente arrancó antes
+
   // new Audio(url).play() y <audio> dinámicos: solo sonidos de /sounds/
   const originalPlay = proto.play;
   proto.play = function (this: HTMLMediaElement) {
     const name = soundName(this);
     if (name) {
       report(name);
+      // Con reemplazo suena el archivo del usuario (aunque el original esté silenciado): se cambia la fuente antes de
+      // reproducir; el elemento es el mismo, así que Gavriel lo sigue manejando igual (repetir, pausar, volumen)
+      const swap = replacements.get(name);
+      if (swap) this.src = swap;
       track(this);
       apply(this);
     }

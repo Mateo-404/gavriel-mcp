@@ -184,3 +184,8 @@ input:focus-visible + .switch { outline: 2px solid var(--ring); outline-offset: 
 
 .types { display: grid; gap: 8px; margin-left: 12px; }
 .types .row { padding: 10px 14px; }
+
+/* ---------- Sonidos de reemplazo ---------- */
+.sound-files { display: grid; gap: 8px; }
+.sound-file.is-replaced { border-color: color-mix(in srgb, var(--mint) 50%, transparent); }
+.sound-file.is-replaced .row-text small { color: var(--mint); }
