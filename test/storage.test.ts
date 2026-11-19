@@ -67,3 +67,10 @@ describe('touches', () => {
     expect(touches({ otra: {} }, 'local', 'muteEnabled', 'mutedSounds')).toBe(false);
   });
 });
+
+import { sanitizeVolumes } from '../src/shared/storage';
+test('volúmenes por sonido: enteros de 0 a 100 y nombres válidos', () => {
+  expect(sanitizeVolumes({ alarm: 40.4, beep: 250, siren: -3, 'mal nombre': 50, x: 'fuerte' })).toEqual({ alarm: 40, beep: 100, siren: 0 });
+  expect(sanitizeVolumes([1, 2])).toEqual({});
+  expect(sanitizeVolumes(undefined)).toEqual({});
+});

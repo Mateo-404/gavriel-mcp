@@ -15,7 +15,7 @@
  *
  * Comunicación con bridge.ts (mundo aislado), por atributos de <html> y eventos.
  */
-import { DEFAULT_SOUNDS, MUTE_ATTR, MUTED_SOUNDS_ATTR, SOUND_SEEN_EVENT } from '../shared/constants';
+import { DEFAULT_SOUNDS, MUTE_ATTR, MUTED_SOUNDS_ATTR, SOUND_SEEN_EVENT, SOUND_VOLUMES_ATTR } from '../shared/constants';
 import { isDebugNoise } from '../shared/console-filter';
 import { installGavrielApi } from './gavriel-api';
 import { getAuthHeader, installNetTap } from './net-tap';
@@ -32,6 +32,10 @@ declare global {
   }
   interface HTMLMediaElement {
     __gvTracked?: boolean;
+    /** Nombre del sonido de Gavriel, fijado al reproducirlo. */
+    __gvSound?: string;
+    /** Suena el archivo de reemplazo del usuario. */
+    __gvReplaced?: boolean;
   }
 }
 
@@ -76,11 +80,33 @@ function main(): void {
     return new Set(DEFAULT_SOUNDS);
   };
 
-  const soundName = (el: HTMLMediaElement): string | null => soundNameFromUrl(el.currentSrc || el.src || '');
+  /** Volumen de cada sonido (0 a 1); el que no figura va al 100 %. */
+  let volumes = new Map<string, number>();
+  const readVolumes = (): void => {
+    volumes = new Map();
+    try {
+      const value: unknown = JSON.parse(root.getAttribute(SOUND_VOLUMES_ATTR) ?? '{}');
+      if (value && typeof value === 'object') {
+        for (const [name, v] of Object.entries(value as Record<string, unknown>)) {
+          if (typeof v === 'number' && Number.isFinite(v)) volumes.set(name.toLowerCase(), Math.min(1, Math.max(0, v / 100)));
+        }
+      }
+    } catch {
+      /* atributo ausente o inválido: todo al 100 % */
+    }
+  };
+  readVolumes();
+
+  /** Nombre del sonido; queda fijado al reproducirlo (con reemplazo la fuente pasa a ser un blob: y ya no lo dice). */
+  const soundName = (el: HTMLMediaElement): string | null => el.__gvSound ?? soundNameFromUrl(el.currentSrc || el.src || '');
   const shouldMute = (el: HTMLMediaElement): boolean => {
-    if (!enabled()) return false;
+    if (!enabled() || el.__gvReplaced) return false; // con reemplazo suena el archivo del usuario
     const name = soundName(el);
     return name !== null && mutedSounds().has(name);
+  };
+  const gain = (el: HTMLMediaElement): number => {
+    const name = soundName(el);
+    return name === null ? 1 : (volumes.get(name) ?? 1);
   };
 
   const proto = HTMLMediaElement.prototype;
@@ -92,7 +118,10 @@ function main(): void {
     descriptor[prop].set!.call(el, value);
   };
 
-  /** Lo que la página pidió para cada elemento que silenciamos (se restaura al dejar de silenciar). */
+  /**
+   * Lo que la página pidió (silencio y volumen) para cada sonido: lo real es eso por el volumen elegido para ese sonido,
+   * o silencio si está silenciado. Se guarda para poder recalcular cuando cambian los ajustes.
+   */
   const wanted = new WeakMap<HTMLMediaElement, Wanted>();
   /** Elementos ya vistos, para reevaluarlos cuando cambia la configuración. */
   const seen = new Set<WeakRef<HTMLMediaElement>>();
@@ -100,18 +129,15 @@ function main(): void {
 
   const apply = (el: HTMLMediaElement): void => {
     try {
+      const asked = wanted.get(el) ?? { muted: el.muted, volume: el.volume };
+      wanted.set(el, asked);
       if (shouldMute(el)) {
-        if (!wanted.has(el)) wanted.set(el, { muted: el.muted, volume: el.volume });
         rawSet(el, 'muted', true);
         rawSet(el, 'volume', 0);
         return;
       }
-      const original = wanted.get(el);
-      if (original) {
-        wanted.delete(el);
-        rawSet(el, 'muted', original.muted);
-        rawSet(el, 'volume', original.volume);
-      }
+      rawSet(el, 'muted', asked.muted);
+      rawSet(el, 'volume', Math.min(1, Math.max(0, asked.volume * gain(el))));
     } catch {
       // un elemento en mal estado no debe romper la página
     }
@@ -134,20 +160,18 @@ function main(): void {
     document.dispatchEvent(new CustomEvent<string>(SOUND_SEEN_EVENT, { detail: name }));
   };
 
-  // Que la página no pueda volver a subir el volumen de un sonido silenciado
+  // Lo que Gavriel le pida a un sonido (subir el volumen, sacar el silencio) se anota y se aplica con nuestros ajustes:
+  // no puede volver a subir uno silenciado ni pasar por encima del volumen elegido. El resto del audio no se toca.
   for (const prop of ['muted', 'volume'] as const) {
     Object.defineProperty(proto, prop, {
       ...descriptor[prop],
       set(this: HTMLMediaElement, value: boolean | number) {
-        let next = value;
-        if (shouldMute(this)) {
-          const current = wanted.get(this) ?? { muted: this.muted, volume: this.volume };
-          if (prop === 'muted') current.muted = Boolean(value);
-          else current.volume = Number(value);
-          wanted.set(this, current);
-          next = prop === 'muted' ? true : 0;
-        }
-        descriptor[prop].set!.call(this, next);
+        if (soundName(this) === null) return descriptor[prop].set!.call(this, value);
+        const asked = wanted.get(this) ?? { muted: this.muted, volume: this.volume };
+        if (prop === 'muted') asked.muted = Boolean(value);
+        else asked.volume = Number(value);
+        wanted.set(this, asked);
+        apply(this);
       },
     });
   }
@@ -176,8 +200,10 @@ function main(): void {
       report(name);
       // Con reemplazo suena el archivo del usuario (aunque el original esté silenciado): se cambia la fuente antes de
       // reproducir; el elemento es el mismo, así que Gavriel lo sigue manejando igual (repetir, pausar, volumen)
+      this.__gvSound = name;
       const swap = replacements.get(name);
-      if (swap) this.src = swap;
+      this.__gvReplaced = !!swap;
+      if (swap && this.src !== swap) this.src = swap;
       track(this);
       apply(this);
     }
@@ -198,10 +224,13 @@ function main(): void {
     });
   };
 
-  // Cambios desde el popup (interruptor general o lista de sonidos)
-  new MutationObserver(recheckAll).observe(root, {
+  // Cambios desde el popup (interruptor general, lista de sonidos o volúmenes)
+  new MutationObserver(() => {
+    readVolumes();
+    recheckAll();
+  }).observe(root, {
     attributes: true,
-    attributeFilter: [MUTE_ATTR, MUTED_SOUNDS_ATTR],
+    attributeFilter: [MUTE_ATTR, MUTED_SOUNDS_ATTR, SOUND_VOLUMES_ATTR],
   });
 }
 

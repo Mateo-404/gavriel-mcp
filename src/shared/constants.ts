@@ -55,6 +55,8 @@ export type Settings = { [K in SwitchKey]: boolean } & {
   mutedSounds: string[];
   /** Sonidos que Gavriel ya reprodujo (lista que muestra el popup). */
   knownSounds: string[];
+  /** Volumen de cada sonido, de 0 a 100 (%; el que no está, al 100). También vale para los reemplazos. */
+  soundVolumes: Record<string, number>;
 };
 
 /**
@@ -69,11 +71,13 @@ export const DEFAULT_SETTINGS: Settings = {
   notifyTypes: ['BUR', 'POW', 'PAN', 'MED', 'INC'],
   mutedSounds: [...DEFAULT_SOUNDS],
   knownSounds: [...DEFAULT_SOUNDS],
+  soundVolumes: {},
 };
 
 /** Atributos de <html> con los que bridge.ts le pasa la configuración a mute.ts. */
 export const MUTE_ATTR = 'data-gavriel-mute';
 export const MUTED_SOUNDS_ATTR = 'data-gavriel-muted-sounds';
+export const SOUND_VOLUMES_ATTR = 'data-gavriel-sound-volumes';
 
 /** Evento con el que mute.ts avisa que Gavriel reprodujo un sonido (detail = nombre). */
 export const SOUND_SEEN_EVENT = 'gavriel:sound-seen';

@@ -9,6 +9,7 @@ import {
   DEFAULT_SETTINGS,
   MUTE_ATTR,
   MUTED_SOUNDS_ATTR,
+  SOUND_VOLUMES_ATTR,
   SOUND_NAME_PATTERN,
   SOUND_SEEN_EVENT,
   type Settings,
@@ -33,7 +34,8 @@ function applyLook(
   root.toggleAttribute('data-gv-lite', settings.liteMode);
 }
 
-function apply(settings: Pick<Settings, 'muteEnabled' | 'mutedSounds'>): void {
+function apply(settings: Pick<Settings, 'muteEnabled' | 'mutedSounds' | 'soundVolumes'>): void {
+  root.setAttribute(SOUND_VOLUMES_ATTR, JSON.stringify(settings.soundVolumes));
   root.setAttribute(MUTE_ATTR, settings.muteEnabled ? '1' : '0');
   root.setAttribute(MUTED_SOUNDS_ATTR, JSON.stringify(settings.mutedSounds));
 }
@@ -61,7 +63,7 @@ void load();
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && 'netStatus' in changes) void showNetStatus();
-  if (touches(changes, area, 'muteEnabled', 'mutedSounds', 'hideSoundBanner', 'plainEvents', 'hideGridView', 'liteMode', 'localFonts', 'dedupeAccount', 'disableAnimations', 'blockPush')) void load();
+  if (touches(changes, area, 'muteEnabled', 'mutedSounds', 'soundVolumes', 'hideSoundBanner', 'plainEvents', 'hideGridView', 'liteMode', 'localFonts', 'dedupeAccount', 'disableAnimations', 'blockPush')) void load();
 });
 
 // Sonidos de reemplazo: se leen del almacenamiento y se le pasan a mute.ts como JSON {nombre: dataURL}

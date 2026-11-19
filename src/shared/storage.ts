@@ -16,7 +16,18 @@ export function sanitizeSettings(raw: Record<string, unknown>): Settings {
     notifyTypes: Array.isArray(raw.notifyTypes) ? [...new Set(raw.notifyTypes.filter(isAlertType))] : [...DEFAULT_SETTINGS.notifyTypes],
     mutedSounds: isNames(raw.mutedSounds) ? raw.mutedSounds : [...DEFAULT_SETTINGS.mutedSounds],
     knownSounds: isNames(raw.knownSounds) ? raw.knownSounds : [...DEFAULT_SETTINGS.knownSounds],
+    soundVolumes: sanitizeVolumes(raw.soundVolumes),
   };
+}
+
+/** Volúmenes por sonido: nombres válidos y números enteros de 0 a 100 (lo demás se descarta). */
+export function sanitizeVolumes(value: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
+  for (const [name, v] of Object.entries(value as Record<string, unknown>).slice(0, 50)) {
+    if (SOUND_NAME_PATTERN.test(name) && typeof v === 'number' && Number.isFinite(v)) out[name.toLowerCase()] = Math.round(Math.min(100, Math.max(0, v)));
+  }
+  return out;
 }
 
 let cached: Promise<Settings> | null = null;

@@ -8,6 +8,7 @@ import { installMediaRouter } from './media-router';
 import { installNotifications } from './notifications';
 import { installActionGate } from './action-gate';
 import { CACHE_RULESET, FONTS_RULESET, PUSH_RULESET, syncSoundRules } from './shared/sound-rules';
+import { SOUND_FILES_INDEX, sanitizeIndex } from './shared/sound-files';
 
 /** Deja a la vista (Ajustes y atributo de <html>) qué reglas quedaron activas, o por qué fallaron. */
 async function publishStatus(error?: unknown): Promise<void> {
@@ -32,7 +33,9 @@ async function publishStatus(error?: unknown): Promise<void> {
 async function sync(): Promise<void> {
   try {
     const { mutedSounds, muteEnabled, cacheAssets, localFonts, blockPush } = await readSettings();
-    await syncSoundRules(chrome.declarativeNetRequest, mutedSounds, muteEnabled);
+    // Los reemplazados tampoco se descargan: suena el archivo del usuario (ver shared/sound-files.ts)
+    const replaced = Object.keys(sanitizeIndex((await chrome.storage.local.get(SOUND_FILES_INDEX))[SOUND_FILES_INDEX]));
+    await syncSoundRules(chrome.declarativeNetRequest, mutedSounds, muteEnabled, replaced);
     // Caché de los archivos con hash: un conjunto de reglas estáticas que se enciende o apaga
     await chrome.declarativeNetRequest.updateEnabledRulesets({
       enableRulesetIds: [cacheAssets && CACHE_RULESET, localFonts && FONTS_RULESET, blockPush && PUSH_RULESET].filter((id): id is string => !!id),
@@ -52,6 +55,6 @@ installMediaRouter();
 chrome.runtime.onInstalled.addListener(() => void sync());
 chrome.runtime.onStartup.addListener(() => void sync());
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (touches(changes, area, 'mutedSounds', 'muteEnabled', 'cacheAssets', 'localFonts', 'blockPush')) void sync();
+  if (touches(changes, area, 'mutedSounds', 'muteEnabled', 'cacheAssets', 'localFonts', 'blockPush') || (area === 'local' && SOUND_FILES_INDEX in changes)) void sync();
 });
 void sync(); // también al despertar el service worker
