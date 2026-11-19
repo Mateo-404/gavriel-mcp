@@ -5,6 +5,7 @@
  */
 import { FRIENDLY_SOUND_NAMES, type Settings } from '../shared/constants';
 import { readSetting, readSettings, touches, writeSettings } from '../shared/storage';
+import { SOUND_FILES_INDEX, sanitizeIndex, type SoundFileIndex } from '../shared/sound-files';
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -54,6 +55,8 @@ const list = $<HTMLUListElement>('sound-list');
 const label = (name: string): string =>
   FRIENDLY_SOUND_NAMES[name] ?? name.charAt(0).toUpperCase() + name.slice(1);
 
+let replaced: SoundFileIndex = {};
+
 function renderSounds({ knownSounds, mutedSounds }: Pick<Settings, 'knownSounds' | 'mutedSounds'>): void {
   const muted = new Set(mutedSounds);
   list.replaceChildren();
@@ -81,7 +84,8 @@ function renderSounds({ knownSounds, mutedSounds }: Pick<Settings, 'knownSounds'
     const text = document.createElement('span');
     text.className = 'sname';
     const file = document.createElement('small');
-    file.textContent = `${name}.mp3`;
+    file.textContent = replaced[name] ? `suena: ${replaced[name].fileName}` : `${name}.mp3`;
+    if (replaced[name]) file.classList.add('replaced');
     text.append(label(name), file);
 
     row.append(box, tick, text);
@@ -92,10 +96,19 @@ function renderSounds({ knownSounds, mutedSounds }: Pick<Settings, 'knownSounds'
 }
 
 function loadSounds(): void {
-  void readSettings().then(renderSounds);
+  void Promise.all([readSettings(), chrome.storage.local.get(SOUND_FILES_INDEX)]).then(([settings, raw]) => {
+    replaced = sanitizeIndex(raw[SOUND_FILES_INDEX]);
+    renderSounds(settings);
+  });
 }
 
 loadSounds();
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (touches(changes, area, 'knownSounds')) loadSounds(); // apareció un sonido nuevo
+  // apareció un sonido nuevo o cambió un reemplazo
+  if (touches(changes, area, 'knownSounds') || (area === 'local' && SOUND_FILES_INDEX in changes)) loadSounds();
+});
+
+// Elegir archivos desde el popup no funciona (se cierra al abrir el selector): se hace en Opciones › Sonidos
+$('replace-sounds').addEventListener('click', () => {
+  void chrome.tabs.create({ url: chrome.runtime.getURL('options/options.html#sonidos') }).finally(() => window.close());
 });
