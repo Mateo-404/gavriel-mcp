@@ -57,7 +57,7 @@ const label = (name: string): string =>
 
 let replaced: SoundFileIndex = {};
 
-function renderSounds({ knownSounds, mutedSounds }: Pick<Settings, 'knownSounds' | 'mutedSounds'>): void {
+function renderSounds({ knownSounds, mutedSounds, soundVolumes }: Pick<Settings, 'knownSounds' | 'mutedSounds' | 'soundVolumes'>): void {
   const muted = new Set(mutedSounds);
   list.replaceChildren();
 
@@ -90,9 +90,39 @@ function renderSounds({ knownSounds, mutedSounds }: Pick<Settings, 'knownSounds'
 
     row.append(box, tick, text);
     const item = document.createElement('li');
-    item.append(row);
+    item.append(row, volumeControl(name, soundVolumes[name] ?? 100));
     list.append(item);
   }
+}
+
+/** Volumen de un sonido (0 a 100 %): se guarda al soltar y se aplica al instante en Gavriel (también al reemplazo). */
+function volumeControl(name: string, value: number): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'svol';
+  const range = document.createElement('input');
+  range.type = 'range';
+  range.min = '0';
+  range.max = '100';
+  range.step = '5';
+  range.value = String(value);
+  range.setAttribute('aria-label', `Volumen de ${label(name)}`);
+  const pct = document.createElement('span');
+  const paint = (): void => {
+    pct.textContent = `${range.value}%`;
+    range.style.setProperty('--v', `${range.value}%`);
+  };
+  paint();
+  range.addEventListener('input', paint);
+  range.addEventListener('change', () => {
+    void readSetting('soundVolumes').then((current) => {
+      const next = { ...current };
+      if (Number(range.value) === 100) delete next[name]; // al 100 % no hace falta guardarlo
+      else next[name] = Number(range.value);
+      return writeSettings({ soundVolumes: next });
+    });
+  });
+  wrap.append(range, pct);
+  return wrap;
 }
 
 function loadSounds(): void {

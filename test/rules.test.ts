@@ -77,3 +77,10 @@ describe('sonidos silenciados', () => {
     expect(calls[1]!.addRules).toEqual([]);
   });
 });
+
+test('los sonidos reemplazados se bloquean siempre (no se descarga el original); con el silenciador apagado, solo ellos', () => {
+  const names = (rules: BlockRule[]): string[] => rules.map((r) => /sounds\/([\w.-]+?)\./.exec(r.condition.urlFilter)![1]!).sort();
+  expect(names(buildRules(['alarm'], true, ['siren']))).toEqual(['alarm', 'siren']);
+  expect(names(buildRules(['alarm'], false, ['siren']))).toEqual(['siren']);
+  expect(names(buildRules(['alarm'], true, ['alarm']))).toEqual(['alarm']); // sin duplicar
+});

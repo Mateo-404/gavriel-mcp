@@ -114,7 +114,7 @@ input:focus-visible + .switch { outline: 2px solid var(--mint); outline-offset: 
   background: rgba(255, 255, 255, 0.03);
   transition: opacity 0.2s;
 }
-.sounds.off { opacity: 0.45; pointer-events: none; }
+.sounds.off .sound { opacity: 0.45; pointer-events: none; } /* el volumen sigue andando con el silenciador apagado */
 .sounds h2 {
   margin: 0 0 8px;
   font-size: 12px;
@@ -123,7 +123,7 @@ input:focus-visible + .switch { outline: 2px solid var(--mint); outline-offset: 
   text-transform: uppercase;
   color: var(--muted);
 }
-.sounds ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 196px; overflow: auto; }
+.sounds ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 280px; overflow: auto; }
 .sound { display: flex; align-items: center; gap: 10px; padding: 6px 2px; cursor: pointer; }
 .sound input { position: absolute; opacity: 0; pointer-events: none; }
 .tick {
@@ -185,3 +185,13 @@ footer {
 .link { margin-top: 8px; padding: 0; border: 0; background: none; color: var(--mint); font: inherit; font-size: 12px; cursor: pointer; text-align: left; }
 .link:hover { text-decoration: underline; }
 .link:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
+/* Volumen de cada sonido, debajo de su nombre */
+.svol { display: flex; align-items: center; gap: 10px; padding: 0 2px 6px 30px; }
+.svol input[type="range"] {
+  position: static; opacity: 1; pointer-events: auto; flex: 1; min-width: 0; height: 14px; margin: 0;
+  -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer;
+}
+.svol input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, var(--mint) var(--v, 100%), var(--off) var(--v, 100%)); }
+.svol input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); }
+.svol input[type="range"]:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; border-radius: 4px; }
+.svol span { width: 36px; text-align: right; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }

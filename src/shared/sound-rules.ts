@@ -20,10 +20,12 @@ export interface BlockRule {
   condition: { urlFilter: string; initiatorDomains: string[]; resourceTypes: ('media' | 'xmlhttprequest' | 'other')[] };
 }
 
-/** Una regla por sonido silenciado; ninguna si el silenciador está apagado. Ignora nombres raros. */
-export function buildRules(mutedSounds: readonly string[], enabled: boolean): BlockRule[] {
-  if (!enabled) return [];
-  const names = [...new Set(mutedSounds.map((s) => s.toLowerCase()))].filter((s) => SOUND_NAME_PATTERN.test(s));
+/**
+ * Una regla por sonido que no hace falta descargar: los silenciados (si el silenciador está prendido) y los reemplazados
+ * por un archivo propio (siempre: suena el del usuario, así que el original no se baja). Ignora nombres raros.
+ */
+export function buildRules(mutedSounds: readonly string[], enabled: boolean, replaced: readonly string[] = []): BlockRule[] {
+  const names = [...new Set([...(enabled ? mutedSounds : []), ...replaced].map((s) => s.toLowerCase()))].filter((s) => SOUND_NAME_PATTERN.test(s));
   return names.slice(0, MAX_RULES).map((name, index) => ({
     id: RULE_ID_BASE + index,
     priority: 1,
@@ -50,8 +52,8 @@ export interface RulesApi {
 }
 
 /** Deja instaladas exactamente las reglas que corresponden a los ajustes. */
-export async function syncSoundRules(api: RulesApi, mutedSounds: readonly string[], enabled: boolean): Promise<number> {
-  const rules = buildRules(mutedSounds, enabled);
+export async function syncSoundRules(api: RulesApi, mutedSounds: readonly string[], enabled: boolean, replaced: readonly string[] = []): Promise<number> {
+  const rules = buildRules(mutedSounds, enabled, replaced);
   await api.updateDynamicRules({
     removeRuleIds: Array.from({ length: MAX_RULES }, (_, i) => RULE_ID_BASE + i),
     addRules: rules,
