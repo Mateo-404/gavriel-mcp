@@ -60,8 +60,8 @@ Música: si hay Spotify Web (`open.spotify.com`) o YouTube Music (`music.youtube
 | **Cortás vos la llamada** a mano (sin haber hablado) | Sigue con el próximo contacto |
 | La llamada falló: ocupado, rechazada, número inexistente, no contesta (lo dice el softphone) | Sigue con el siguiente |
 | Tono de **ocupado** (3 ciclos de 0,3 s sí / 0,2 s no, 425 Hz) o de «**número inexistente**» (3 tonos SIT) | Corta y sigue |
-| **Sin timbrado**: la central atendió pero la línea está en silencio total 8 s (sin tono, ruido ni voz) | Corta y sigue |
-| **Duración fija** (60 s por defecto; 35, 45, 60, 90 o 120 s en Opciones, desde que se marcó) y no hablaste vos | Corta y sigue |
+| **Sin timbrado**: la central atendió pero la línea está en silencio total 25 s (sin tono, ruido ni voz) | Corta y sigue |
+| **Duración fija** (50 s por defecto; 35, 45, 50, 60, 90 o 120 s en Opciones, desde que se marcó) y no hablaste vos | Corta y sigue |
 | Cortaron del otro lado antes de 30 s sin que hablaras | Sigue |
 | **Hablaste vos** (tu micrófono) | **No toca nada**, pase lo que pase (también si después cortás vos) |
 
