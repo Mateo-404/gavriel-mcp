@@ -15,7 +15,8 @@
 import { type CallView, type Decision, type RoundLogEntry, decide, describe, isStaleCall, parseLogLine } from '../shared/auto-round';
 import type { SipClient } from './sip';
 
-export type AutoMode = 'test' | 'live';
+/** Manual: la ronda de siempre. Automático («live»): corta y sigue sola. Prueba: no actúa, solo anota qué habría hecho. */
+export type AutoMode = 'off' | 'test' | 'live';
 
 export interface AutoRoundDeps {
   sip: Pick<SipClient, 'poll' | 'run' | 'voiceStop'>;
@@ -86,7 +87,7 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
     const d = made?.d;
     const entry: RoundLogEntry = {
       at: new Date(now()).toTimeString().slice(0, 8),
-      mode: deps.mode(),
+      mode: deps.mode() === 'live' ? 'live' : 'test',
       action: d?.action ?? 'none',
       reason: d?.reason ?? 'Sin decisión',
       decisionAtMs: made?.atMs ?? null,
@@ -203,7 +204,7 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
       if (!on) disarm();
     },
     arm() {
-      if (!enabled) return;
+      if (!enabled || deps.mode() === 'off') return;
       disarm();
       armedAt = now();
       callId = '';

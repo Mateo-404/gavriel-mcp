@@ -78,25 +78,25 @@ describe('piloto del avance automático', () => {
   test('modo prueba: avisa qué haría, no corta ni sigue, y SIGUE mirando hasta que la llamada termina', async () => {
     const t = setup('test');
     t.pilot.arm();
-    t.set({ voice: voice({ verdict: 'machine', maxBurstMs: 5200, voicedMs: 5200 }) });
+    t.set({ voice: voice({ verdict: 'busy', maxBurstMs: 0, voicedMs: 0 }) });
     await t.wait();
-    expect(t.log).toEqual(['say:Modo prueba: Contestador → cortaría y llamaría al siguiente']);
+    expect(t.log).toEqual(['say:Modo prueba: Ocupado → cortaría y llamaría al siguiente']);
     expect(t.pilot.armed()).toBe(true); // la llamada sigue: se la sigue mirando
     expect(t.entries).toEqual([]);
     // termina la llamada: la cortaste vos poco después → queda en el registro cómo terminó de verdad
     t.set({ calling: false, lines: [t.dial, `[${hhmmss(new Date())}] Llamada cortada por usuario`, `[${hhmmss(new Date())}] Llamada terminada: Terminated`] });
     await t.wait();
     expect(t.pilot.armed()).toBe(false);
-    expect(t.log).toEqual(['say:Modo prueba: Contestador → cortaría y llamaría al siguiente', 'voiceStop']);
+    expect(t.log).toEqual(['say:Modo prueba: Ocupado → cortaría y llamaría al siguiente', 'voiceStop']);
     expect(t.entries).toHaveLength(1);
-    expect(t.entries[0]).toMatchObject({ mode: 'test', action: 'hangup', reason: 'Contestador', endedBy: 'cut', operatorSpoke: false, maxBurstMs: 5200 });
+    expect(t.entries[0]).toMatchObject({ mode: 'test', action: 'hangup', reason: 'Ocupado', endedBy: 'cut', operatorSpoke: false });
     expect(judgeEntry(t.entries[0]!).grade).toBe('ok');
   });
 
   test('modo prueba: si habría cortado y luego hablaste vos, el registro lo marca como error grave', async () => {
     const t = setup('test');
     t.pilot.arm();
-    t.set({ voice: voice({ verdict: 'machine' }) });
+    t.set({ voice: voice({ verdict: 'busy' }) });
     await t.wait();
     t.set({ voice: voice({ verdict: 'human', operatorSpoke: true }), calling: false, lines: [t.dial, `[${hhmmss(new Date())}] Llamada terminada: Terminated`] });
     await t.wait();
@@ -125,20 +125,40 @@ describe('piloto del avance automático', () => {
     expect(t.entries).toEqual([]);
   });
 
-  test('si atendió una persona o hablaste vos: la ronda espera y no toca nada', async () => {
+  test('si hablaste vos: la ronda espera y no toca nada (la voz del otro lado no cuenta)', async () => {
     const t = setup();
     t.pilot.arm();
-    t.set({ voice: voice({ verdict: 'human' }) });
+    t.set({ voice: voice({ verdict: 'machine', maxBurstMs: 9000, voicedMs: 9000 }) });
     await t.wait();
-    expect(t.log).toEqual(['voiceStop', 'say:Atendió una persona: la ronda espera']);
+    expect(t.log).toEqual([]); // una voz larga del otro lado NO decide nada
+    t.set({ voice: voice({ verdict: 'human', operatorSpoke: true }) });
+    await t.wait();
+    expect(t.log).toEqual(['voiceStop', 'say:Hablaste vos: la ronda espera']);
   });
 
-  test('si cortaste vos, no decide por vos', async () => {
+  test('si cortaste vos a mano sin haber hablado: sigue con el próximo contacto (sin cortar nada más)', async () => {
     const t = setup();
     t.pilot.arm();
-    t.set({ lines: [t.dial, `[${hhmmss(new Date())}] Llamada cortada por usuario`] });
+    t.set({ calling: false, lines: [t.dial, `[${hhmmss(new Date())}] Llamada cortada por usuario`] });
     await t.wait();
-    expect(t.log).toEqual(['voiceStop']); // se desarma y nada más
+    expect(t.log).toEqual(['voiceStop', 'say:Cortaste la llamada → siguiente', 'next:Cortaste la llamada']);
+  });
+
+  test('si cortaste vos después de haber hablado, la ronda espera (hubo una conversación)', async () => {
+    const t = setup();
+    t.pilot.arm();
+    t.set({ calling: false, voice: voice({ operatorSpoke: true }), lines: [t.dial, `[${hhmmss(new Date())}] Llamada cortada por usuario`] });
+    await t.wait();
+    expect(t.log).toEqual(['voiceStop', 'say:Hablaste vos: la ronda espera']);
+  });
+
+  test('en modo Manual no se arma nunca', async () => {
+    const t = setup('off');
+    t.pilot.arm();
+    expect(t.pilot.armed()).toBe(false);
+    t.set({ voice: voice({ verdict: 'busy' }) });
+    await t.wait();
+    expect(t.log).toEqual([]);
   });
 
   test('35 s sonando sin que hable nadie: corta y sigue; antes de eso espera', async () => {
@@ -155,8 +175,8 @@ describe('piloto del avance automático', () => {
   test('una sola lectura rara no alcanza: la decisión tiene que repetirse', async () => {
     const t = setup();
     t.pilot.arm();
-    t.set({ voice: voice({ verdict: 'machine' }) });
-    await t.wait(7); // a lo sumo una consulta con «machine»
+    t.set({ voice: voice({ verdict: 'busy' }) });
+    await t.wait(7); // a lo sumo una consulta con «busy»
     t.set({ voice: voice({ verdict: 'ringing' }) });
     await t.wait();
     expect(t.log.filter((l) => l.startsWith('run:') || l.startsWith('next:'))).toEqual([]);

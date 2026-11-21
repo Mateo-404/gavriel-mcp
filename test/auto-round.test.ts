@@ -70,12 +70,14 @@ describe('medidor: tonos y voz a lo largo del tiempo', () => {
     expect(verdict([['tone', 1000], ['silence', 4000], ['tone', 1000], ['silence', 2000]])).toBe('ringing');
   });
 
-  test('ocupado (0,3 s sí, 0,2 s no) y congestión (0,3 s / 0,4 s) se reconocen en dos ciclos', () => {
-    const busy: Seg[] = [['tone', 300], ['silence', 200], ['tone', 300], ['silence', 200], ['tone', 300], ['silence', 200]];
+  test('ocupado (0,3 s sí, 0,2 s no) y congestión (0,3 s / 0,4 s) se reconocen con tres ciclos completos', () => {
+    const busy: Seg[] = [['tone', 300], ['silence', 200], ['tone', 300], ['silence', 200], ['tone', 300], ['silence', 200], ['tone', 300], ['silence', 200]];
     expect(verdict(busy)).toBe('busy');
-    const congestion: Seg[] = [['tone', 300], ['silence', 400], ['tone', 300], ['silence', 400], ['tone', 300], ['silence', 400]];
+    const congestion: Seg[] = [['tone', 300], ['silence', 400], ['tone', 300], ['silence', 400], ['tone', 300], ['silence', 400], ['tone', 300], ['silence', 400]];
     expect(verdict(congestion)).toBe('busy');
-    expect(verdict([['tone', 300], ['silence', 200]])).not.toBe('busy'); // un solo ciclo no alcanza
+    expect(verdict([['tone', 300], ['silence', 200], ['tone', 300], ['silence', 200], ['tone', 300], ['silence', 200]])).not.toBe('busy'); // dos ciclos completos no alcanzan
+    // el tono de llamada (1 s sí / 4 s no), por muchas veces que se repita, nunca es ocupado
+    expect(verdict([['tone', 1000], ['silence', 4000], ['tone', 1000], ['silence', 4000], ['tone', 1000], ['silence', 4000], ['tone', 1000], ['silence', 1000]])).toBe('ringing');
   });
 
   test('los tres tonos SIT seguidos son «número inexistente»; sueltos no', () => {
@@ -83,16 +85,17 @@ describe('medidor: tonos y voz a lo largo del tiempo', () => {
     expect(verdict([['sit1', 300], ['silence', 2500], ['sit3', 300]])).not.toBe('sit');
   });
 
-  test('una persona dice algo corto y espera: «persona»', () => {
-    expect(verdict([['tone', 1000], ['silence', 1500], ['speech', 800], ['silence', 1400]])).toBe('human');
+  test('la voz del otro lado NO se interpreta: ni «persona» ni «contestador» se adivinan por el audio', () => {
+    const saludo: Seg[] = [['tone', 1000], ['silence', 1500], ['speech', 800], ['silence', 1400]];
+    const grabacion: Seg[] = [['tone', 1000], ['silence', 1200], ['speech', 4500]];
+    const mensaje: Seg[] = [['speech', 1500], ['silence', 600], ['speech', 1500], ['silence', 600], ['speech', 1500]];
+    for (const segments of [saludo, grabacion, mensaje]) {
+      expect(['human', 'machine']).not.toContain(verdict(segments));
+    }
   });
 
-  test('una grabación habla de corrido: «contestador» (también con pausas chicas entre frases)', () => {
-    expect(verdict([['tone', 1000], ['silence', 1200], ['speech', 4500]])).toBe('machine');
-    expect(verdict([['speech', 1500], ['silence', 600], ['speech', 1500], ['silence', 600], ['speech', 1500]])).toBe('machine');
-  });
 
-  test('si hablaste vos es siempre una persona; sin tono ni voz todavía no se sabe', () => {
+  test('si hablaste vos (tu micrófono) es la única «persona» que se da por segura; sin tono ni voz todavía no se sabe', () => {
     expect(verdict([['speech', 6000]], true)).toBe('human');
     expect(verdict([['silence', 3000]])).toBe('unknown');
   });
@@ -152,22 +155,26 @@ describe('decisión sobre la llamada de la ronda', () => {
     expect(decide(view({ lines: [line('failed', 'Canceled')] })).action).toBe('none');
   });
 
-  test('ocupado, SIT, contestador y el tiempo de espera (60 s por defecto) cortan solos', () => {
+  test('ocupado, SIT y la duración fija (60 s por defecto) cortan solos; la voz grabada o hablada NO decide nada', () => {
     expect(decide(view({ verdict: 'busy' }))).toEqual({ action: 'hangup', reason: 'Ocupado' });
     expect(decide(view({ verdict: 'sit' }))).toEqual({ action: 'hangup', reason: 'Número inexistente' });
-    expect(decide(view({ verdict: 'machine' }))).toEqual({ action: 'hangup', reason: 'Contestador' });
+    expect(decide(view({ verdict: 'machine' })).action).toBe('wait'); // aunque el medidor viera una grabación, no corta por eso
+    expect(decide(view({ verdict: 'unknown', elapsedMs: 59_000 })).action).toBe('wait');
     expect(decide(view({ elapsedMs: 60_000, verdict: 'ringing' })).action).toBe('hangup');
     expect(decide(view({ elapsedMs: 59_000, verdict: 'ringing' })).action).toBe('wait');
   });
 
-  test('si atendió una persona o hablaste vos, no se toca nada (ni por los 35 s)', () => {
-    expect(decide(view({ verdict: 'human', elapsedMs: 50_000 })).action).toBe('stay');
-    expect(decide(view({ operatorSpoke: true, verdict: 'machine' })).action).toBe('stay');
+  test('si hablaste vos no se toca nada (ni por el tiempo ni por una falla); la voz del otro lado no cuenta', () => {
+    expect(decide(view({ operatorSpoke: true, elapsedMs: 200_000 }))).toEqual({ action: 'stay', reason: 'Hablaste vos' });
+    expect(decide(view({ operatorSpoke: true, verdict: 'busy' })).action).toBe('stay');
     expect(decide(view({ operatorSpoke: true, lines: [line('failed', 'Busy')] })).action).toBe('stay');
+    expect(decide(view({ verdict: 'human', elapsedMs: 10_000 })).action).toBe('wait'); // «human» sin que hables vos no existe: no es señal
   });
 
-  test('si cortaste vos, la ronda no decide por vos', () => {
-    expect(decide(view({ lines: [line('confirmed'), line('cut'), line('ended', 'Terminated')], verdict: 'machine' })).action).toBe('none');
+  test('si cortaste vos sin haber hablado, sigue con el próximo contacto; si habías hablado, se queda', () => {
+    const cut = [line('confirmed'), line('cut'), line('ended', 'Terminated')];
+    expect(decide(view({ lines: cut }))).toEqual({ action: 'next', reason: 'Cortaste la llamada' });
+    expect(decide(view({ lines: cut, operatorSpoke: true })).action).toBe('stay');
   });
 
   test('cortaron del otro lado: antes de 30 s sin hablar sigue; después se queda', () => {
@@ -176,9 +183,9 @@ describe('decisión sobre la llamada de la ronda', () => {
   });
 
   test('los avisos dicen si fue prueba o en serio', () => {
-    expect(describeDecision({ action: 'hangup', reason: 'Contestador' }, 'test')).toBe('Modo prueba: Contestador → cortaría y llamaría al siguiente');
+    expect(describeDecision({ action: 'hangup', reason: 'Sin timbrado' }, 'test')).toBe('Modo prueba: Sin timbrado → cortaría y llamaría al siguiente');
     expect(describeDecision({ action: 'next', reason: 'Ocupado' }, 'live')).toBe('Ocupado → siguiente');
-    expect(describeDecision({ action: 'stay', reason: 'Atendió una persona' }, 'live')).toBe('Atendió una persona: la ronda espera');
+    expect(describeDecision({ action: 'stay', reason: 'Hablaste vos' }, 'live')).toBe('Hablaste vos: la ronda espera');
   });
 });
 
@@ -215,8 +222,8 @@ describe('línea muerta y tiempo de espera elegido', () => {
 import { type RoundLogEntry, judgeEntry, sanitizeLog } from '../src/shared/auto-round';
 describe('registro del avance automático', () => {
   const entry = (over: Partial<RoundLogEntry> = {}): RoundLogEntry => ({
-    at: '15:02:11', mode: 'test', action: 'hangup', reason: 'Contestador', decisionAtMs: 9000, endedBy: 'cut', cause: '', elapsedMs: 14_000,
-    talkedMs: null, operatorSpoke: false, verdict: 'machine', maxBurstMs: 5000, voicedMs: 5000, energyMs: 9000, toneHz: 425, cycles: 2, sitSeen: false, ...over,
+    at: '15:02:11', mode: 'test', action: 'hangup', reason: 'Sin timbrado', decisionAtMs: 9000, endedBy: 'cut', cause: '', elapsedMs: 14_000,
+    talkedMs: null, operatorSpoke: false, verdict: 'dead', maxBurstMs: 0, voicedMs: 5000, energyMs: 9000, toneHz: 425, cycles: 2, sitSeen: false, ...over,
   });
 
   test('el veredicto compara lo que decidió con cómo terminó de verdad', () => {
@@ -224,7 +231,9 @@ describe('registro del avance automático', () => {
     expect(judgeEntry(entry({ operatorSpoke: true })).grade).toBe('error'); // habría cortado una conversación
     expect(judgeEntry(entry({ endedBy: 'ended', talkedMs: 45_000 })).grade).toBe('error');
     expect(judgeEntry(entry({ elapsedMs: 60_000 })).grade).toBe('dudoso'); // dejaste seguir mucho después
-    expect(judgeEntry(entry({ action: 'stay', reason: 'Atendió una persona', elapsedMs: 8000 })).grade).toBe('dudoso');
+    expect(judgeEntry(entry({ action: 'stay', reason: 'Hablaste vos', elapsedMs: 8000 })).grade).toBe('dudoso');
+    expect(judgeEntry(entry({ action: 'next', reason: 'Cortaste la llamada' })).grade).toBe('ok');
+    expect(judgeEntry(entry({ action: 'next', reason: 'Cortaste la llamada', operatorSpoke: true })).grade).toBe('error');
     expect(judgeEntry(entry({ action: 'stay', operatorSpoke: true })).grade).toBe('ok');
     expect(judgeEntry(entry({ action: 'none', reason: 'Sin decisión', decisionAtMs: null, elapsedMs: 40_000 })).grade).toBe('dudoso');
     expect(judgeEntry(entry({ action: 'none', reason: 'Sin decisión', decisionAtMs: null, endedBy: 'failed', elapsedMs: 4000 })).grade).toBe('ok');

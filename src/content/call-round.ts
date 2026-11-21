@@ -33,6 +33,8 @@ export interface CallRoundDeps {
   accountId: () => string | null;
   /** Para volver a dibujar enseguida (tilde, reinicio). */
   repaint: () => void;
+  /** Botón «Automático / Manual» de la barra (ver auto-round.ts): modo actual y cómo cambiarlo. Sin esto, no se dibuja. */
+  auto?: { mode: () => 'off' | 'test' | 'live'; toggle: () => void };
 }
 
 const ATTR = 'data-gv-round';
@@ -51,11 +53,26 @@ export interface CallRound {
   forget: (all?: boolean, accountId?: string | null) => void;
 }
 
-export function createCallRound({ isCalling, accountId, repaint }: CallRoundDeps): CallRound {
+/** Texto y estado del botón «Automático / Manual». */
+function paintAuto(button: HTMLButtonElement, mode: 'off' | 'test' | 'live'): void {
+  const label = mode === 'live' ? 'Automático' : mode === 'test' ? 'Prueba' : 'Manual';
+  if (button.textContent !== label) button.textContent = label;
+  button.dataset.mode = mode;
+  button.setAttribute('aria-pressed', String(mode === 'live'));
+  button.title =
+    mode === 'live'
+      ? 'Automático: la ronda sigue sola (cuando cortás vos, o cuando no conecta, no hay timbrado o se cumple el tiempo). Tocá para pasar a manual.'
+      : mode === 'test'
+        ? 'Prueba: no actúa, solo anota qué haría. Tocá para pasar a automático.'
+        : 'Manual: la ronda avanza con Alt+Enter. Tocá para que siga sola.';
+}
+
+export function createCallRound({ isCalling, accountId, repaint, auto }: CallRoundDeps): CallRound {
   const store = createRoundStore();
   let enabled = true;
   let bar: HTMLDivElement | undefined;
   let barText: HTMLSpanElement | undefined;
+  let autoBtn: HTMLButtonElement | undefined;
   let calling: { index: number; at: number; seen: boolean } | null = null;
   const checks = new WeakMap<HTMLElement, HTMLInputElement>();
   const positions = new WeakMap<HTMLInputElement, number>(); // fila a la que pertenece cada tilde
@@ -97,7 +114,15 @@ export function createCallRound({ isCalling, accountId, repaint }: CallRoundDeps
       calling = null;
       update(id, resetRound);
     });
-    bar.append(barText, keys, reset);
+    bar.append(barText, keys);
+    if (auto) {
+      autoBtn = document.createElement('button');
+      autoBtn.type = 'button';
+      autoBtn.className = 'gv-round-auto';
+      autoBtn.addEventListener('click', () => auto.toggle());
+      bar.append(autoBtn);
+    }
+    bar.append(reset);
     return bar;
   };
 
@@ -174,6 +199,7 @@ export function createCallRound({ isCalling, accountId, repaint }: CallRoundDeps
       const el = ensureBar();
       const label = progressLabel(progress(state));
       if (barText && barText.textContent !== label) barText.textContent = label;
+      if (autoBtn && auto) paintAuto(autoBtn, auto.mode());
       if (!el.isConnected || el.previousElementSibling !== heading) heading.after(el);
     },
 
