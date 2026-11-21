@@ -258,6 +258,14 @@
             <option value="120">2 minutos</option>
           </select>
         </div>
+        <div class="row row-static" id="autoround-log-row">
+          <span class="row-text">
+            <strong>Registro del avance automático</strong>
+            <small>Las últimas llamadas de la ronda: qué decidió y cómo terminó de verdad. En modo prueba, cada fila dice si habría acertado. Sin teléfonos ni nombres.</small>
+          </span>
+          <button type="button" class="btn btn-quiet" id="autoround-log-clear">Borrar registro</button>
+        </div>
+        <div class="log" id="autoround-log" aria-live="polite"></div>
         <div class="row row-static" id="autoround-mode-row">
           <span class="row-text">
             <strong>Modo del avance automático</strong>

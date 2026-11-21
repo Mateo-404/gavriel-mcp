@@ -189,3 +189,16 @@ input:focus-visible + .switch { outline: 2px solid var(--ring); outline-offset: 
 .sound-files { display: grid; gap: 8px; }
 .sound-file.is-replaced { border-color: color-mix(in srgb, var(--mint) 50%, transparent); }
 .sound-file.is-replaced .row-text small { color: var(--mint); }
+
+/* ---------- Registro del avance automático ---------- */
+.log { display: grid; gap: 6px; max-height: 340px; overflow: auto; }
+.log:empty::before { content: "Todavía no hay llamadas registradas."; color: var(--muted); font-size: 13px; padding: 4px 2px; }
+.log-row { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: 13px; }
+.log-row .when { grid-row: span 2; font: 600 12px/1.6 var(--mono); color: var(--muted); }
+.log-row .what { font-weight: 600; }
+.log-row .how { color: var(--muted); }
+.log-row .why { font-size: 12.5px; }
+.log-row.ok { border-left: 3px solid var(--mint); }
+.log-row.dudoso { border-left: 3px solid #f5a524; }
+.log-row.error { border-left: 3px solid var(--danger); }
+.log-row.error .why { color: var(--danger); }

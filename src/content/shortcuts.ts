@@ -54,6 +54,7 @@ import { guard, watchDom } from './runtime';
 import { bindSettings } from './settings-sync';
 import { createSipClient } from './sip';
 import { type AutoMode, createAutoRound } from './auto-round';
+import { ROUND_LOG_KEY, ROUND_LOG_MAX, sanitizeLog } from '../shared/auto-round';
 
 declare global {
   interface Window {
@@ -461,6 +462,14 @@ function main(): void {
     hangUp: () => hangUp(), // hangUp se declara más abajo
     next: (why) => void roundNext(why),
     say: toast,
+    record: (entry) => {
+      // Se guarda en el registro de Opciones (las últimas ROUND_LOG_MAX llamadas)
+      try {
+        void chrome.storage.local.get(ROUND_LOG_KEY).then((saved) => chrome.storage.local.set({ [ROUND_LOG_KEY]: [...sanitizeLog(saved[ROUND_LOG_KEY]), entry].slice(-ROUND_LOG_MAX) }));
+      } catch {
+        /* contexto invalidado */
+      }
+    },
   });
 
   /** Radix Tabs activa la pestaña con mousedown/foco, no con click. */

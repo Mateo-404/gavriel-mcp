@@ -211,3 +211,29 @@ describe('línea muerta y tiempo de espera elegido', () => {
     expect(decide({ ...base, elapsedMs: 100_000, ringTimeoutMs: 120_000 }).action).toBe('wait');
   });
 });
+
+import { type RoundLogEntry, judgeEntry, sanitizeLog } from '../src/shared/auto-round';
+describe('registro del avance automático', () => {
+  const entry = (over: Partial<RoundLogEntry> = {}): RoundLogEntry => ({
+    at: '15:02:11', mode: 'test', action: 'hangup', reason: 'Contestador', decisionAtMs: 9000, endedBy: 'cut', cause: '', elapsedMs: 14_000,
+    talkedMs: null, operatorSpoke: false, verdict: 'machine', maxBurstMs: 5000, voicedMs: 5000, energyMs: 9000, toneHz: 425, cycles: 2, sitSeen: false, ...over,
+  });
+
+  test('el veredicto compara lo que decidió con cómo terminó de verdad', () => {
+    expect(judgeEntry(entry()).grade).toBe('ok');
+    expect(judgeEntry(entry({ operatorSpoke: true })).grade).toBe('error'); // habría cortado una conversación
+    expect(judgeEntry(entry({ endedBy: 'ended', talkedMs: 45_000 })).grade).toBe('error');
+    expect(judgeEntry(entry({ elapsedMs: 60_000 })).grade).toBe('dudoso'); // dejaste seguir mucho después
+    expect(judgeEntry(entry({ action: 'stay', reason: 'Atendió una persona', elapsedMs: 8000 })).grade).toBe('dudoso');
+    expect(judgeEntry(entry({ action: 'stay', operatorSpoke: true })).grade).toBe('ok');
+    expect(judgeEntry(entry({ action: 'none', reason: 'Sin decisión', decisionAtMs: null, elapsedMs: 40_000 })).grade).toBe('dudoso');
+    expect(judgeEntry(entry({ action: 'none', reason: 'Sin decisión', decisionAtMs: null, endedBy: 'failed', elapsedMs: 4000 })).grade).toBe('ok');
+  });
+
+  test('sanitizeLog descarta lo que no es una entrada y limpia los campos', () => {
+    expect(sanitizeLog(null)).toEqual([]);
+    const [e] = sanitizeLog([null, 5, { at: '15:02:11extra', action: 'raro', verdict: 'otro', toneHz: 'x', operatorSpoke: 'si' }]);
+    expect(e).toMatchObject({ at: '15:02:11', action: 'none', verdict: 'unknown', toneHz: 0, operatorSpoke: false, mode: 'test', endedBy: 'open' });
+    expect(sanitizeLog(Array.from({ length: 100 }, () => ({}))).length).toBe(40);
+  });
+});

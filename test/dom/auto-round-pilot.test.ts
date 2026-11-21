@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { type AutoMode, createAutoRound } from '../../src/content/auto-round';
+import { type RoundLogEntry, judgeEntry } from '../../src/shared/auto-round';
 import type { CallPoll } from '../../src/content/sip';
 import type { VoiceReading } from '../../src/content/voice-meter';
 
@@ -11,6 +12,7 @@ function setup(mode: AutoMode = 'live') {
   const armedAt = Date.now();
   const dial = `[${hhmmss(new Date(armedAt))}] Llamando`;
   const log: string[] = [];
+  const entries: RoundLogEntry[] = [];
   let poll: CallPoll | null = { status: 'llamando…', calling: true, lines: [dial], voice: voice() };
   let clock = armedAt;
   const pilot = createAutoRound({
@@ -24,6 +26,7 @@ function setup(mode: AutoMode = 'live') {
     hangUp: async () => void log.push('hangUp-ui'),
     next: (why) => log.push(`next:${why}`),
     say: (m) => log.push(`say:${m}`),
+    record: (e) => void entries.push(e),
     now: () => clock,
     intervalMs: 5,
     settleMs: 0,
@@ -32,6 +35,7 @@ function setup(mode: AutoMode = 'live') {
   return {
     pilot,
     log,
+    entries,
     dial,
     set: (p: Partial<CallPoll> | null, advanceMs = 0) => {
       clock += advanceMs;
@@ -71,12 +75,54 @@ describe('piloto del avance automático', () => {
     expect(t.log).toEqual(['voiceStop', 'say:Rechazada → siguiente', 'next:Rechazada']);
   });
 
-  test('modo prueba: solo avisa qué haría, no corta ni sigue', async () => {
+  test('modo prueba: avisa qué haría, no corta ni sigue, y SIGUE mirando hasta que la llamada termina', async () => {
+    const t = setup('test');
+    t.pilot.arm();
+    t.set({ voice: voice({ verdict: 'machine', maxBurstMs: 5200, voicedMs: 5200 }) });
+    await t.wait();
+    expect(t.log).toEqual(['say:Modo prueba: Contestador → cortaría y llamaría al siguiente']);
+    expect(t.pilot.armed()).toBe(true); // la llamada sigue: se la sigue mirando
+    expect(t.entries).toEqual([]);
+    // termina la llamada: la cortaste vos poco después → queda en el registro cómo terminó de verdad
+    t.set({ calling: false, lines: [t.dial, `[${hhmmss(new Date())}] Llamada cortada por usuario`, `[${hhmmss(new Date())}] Llamada terminada: Terminated`] });
+    await t.wait();
+    expect(t.pilot.armed()).toBe(false);
+    expect(t.log).toEqual(['say:Modo prueba: Contestador → cortaría y llamaría al siguiente', 'voiceStop']);
+    expect(t.entries).toHaveLength(1);
+    expect(t.entries[0]).toMatchObject({ mode: 'test', action: 'hangup', reason: 'Contestador', endedBy: 'cut', operatorSpoke: false, maxBurstMs: 5200 });
+    expect(judgeEntry(t.entries[0]!).grade).toBe('ok');
+  });
+
+  test('modo prueba: si habría cortado y luego hablaste vos, el registro lo marca como error grave', async () => {
     const t = setup('test');
     t.pilot.arm();
     t.set({ voice: voice({ verdict: 'machine' }) });
     await t.wait();
-    expect(t.log).toEqual(['voiceStop', 'say:Modo prueba: Contestador → cortaría y llamaría al siguiente']);
+    t.set({ voice: voice({ verdict: 'human', operatorSpoke: true }), calling: false, lines: [t.dial, `[${hhmmss(new Date())}] Llamada terminada: Terminated`] });
+    await t.wait();
+    expect(judgeEntry(t.entries[0]!)).toEqual({ grade: 'error', why: 'Habría cortado una conversación' });
+  });
+
+  test('modo prueba: una llamada sin nada que hacer también queda en el registro', async () => {
+    const t = setup('test');
+    t.pilot.arm();
+    t.set({ voice: voice({ verdict: 'human', operatorSpoke: true }) });
+    await t.wait();
+    t.set({ calling: false, lines: [t.dial, `[${hhmmss(new Date())}] Llamada terminada: Terminated`] });
+    await t.wait();
+    expect(t.entries[0]).toMatchObject({ action: 'stay', endedBy: 'ended', operatorSpoke: true });
+    expect(judgeEntry(t.entries[0]!).grade).toBe('ok');
+  });
+
+  test('si marcás otra llamada a mano (el registro se borra y se achica), se desarma sin anotar nada', async () => {
+    const t = setup('test');
+    t.pilot.arm();
+    t.set({ lines: [t.dial, `[${hhmmss(new Date())}] Llamada confirmada`] });
+    await t.wait(20);
+    t.set({ lines: [t.dial] }); // Gavriel borró el registro y empezó otra llamada
+    await t.wait(20);
+    expect(t.pilot.armed()).toBe(false);
+    expect(t.entries).toEqual([]);
   });
 
   test('si atendió una persona o hablaste vos: la ronda espera y no toca nada', async () => {
