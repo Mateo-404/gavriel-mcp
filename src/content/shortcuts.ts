@@ -453,9 +453,11 @@ function main(): void {
 
   // Avance automático de la ronda (ver auto-round.ts): decide solo cuándo cortar y seguir; en modo prueba solo avisa
   let autoMode: AutoMode = 'test';
+  let autoSeconds = 60;
   const autoRound = createAutoRound({
     sip,
     mode: () => autoMode,
+    ringTimeoutMs: () => autoSeconds * 1000,
     hangUp: () => hangUp(), // hangUp se declara más abajo
     next: (why) => void roundNext(why),
     say: toast,
@@ -765,6 +767,9 @@ function main(): void {
     accountIndex: (value) => indexFeature.setEnabled(value),
     mascot: (value) => mascot.setEnabled(value),
     autoRound: (value) => autoRound.setEnabled(value),
+    autoRoundSeconds: (value) => {
+      autoSeconds = value;
+    },
     autoRoundMode: (value) => {
       autoMode = value;
     },
