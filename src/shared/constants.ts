@@ -55,8 +55,8 @@ export const SWITCH_KEYS = Object.keys(SWITCH_DEFAULTS) as SwitchKey[];
 export type Settings = { [K in SwitchKey]: boolean } & {
   /** Tipos que avisan: BUR, POW, PAN, MED, INC. */
   notifyTypes: string[];
-  /** Avance automático de la ronda: «test» solo avisa lo que haría; «live» corta y sigue. */
-  autoRoundMode: 'test' | 'live';
+  /** Ronda de llamadas: «off» manual (la de siempre), «live» automático (corta y sigue sola), «test» solo anota qué habría hecho. */
+  autoRoundMode: 'off' | 'test' | 'live';
   /** Segundos que la ronda espera sonando antes de cortar sola (35, 45, 60, 90 o 120). */
   autoRoundSeconds: number;
   /** Nombres (sin extensión) de los sonidos de /sounds/ que se silencian. */
@@ -77,7 +77,7 @@ export const DEFAULT_SOUNDS: readonly string[] = ['alarm', 'siren', 'beep'];
 export const DEFAULT_SETTINGS: Settings = {
   ...SWITCH_DEFAULTS,
   notifyTypes: ['BUR', 'POW', 'PAN', 'MED', 'INC'],
-  autoRoundMode: 'test',
+  autoRoundMode: 'off',
   autoRoundSeconds: 60,
   mutedSounds: [...DEFAULT_SOUNDS],
   knownSounds: [...DEFAULT_SOUNDS],

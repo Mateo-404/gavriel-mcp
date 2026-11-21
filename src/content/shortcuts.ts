@@ -21,7 +21,7 @@
 import { DEFAULT_SETTINGS } from '../shared/constants';
 import { isArrowKey } from '../shared/grid';
 import { digitFromKeyCode, filterFromLetterCode, shiftedDigit } from '../shared/labels';
-import { readSettings } from '../shared/storage';
+import { readSettings, writeSettings } from '../shared/storage';
 import { accountIdFromLocation } from '../shared/routes';
 import { createBadges, type BadgeSpec } from './badges';
 import { createEventsNav, FOCUS_ATTR } from './events-nav';
@@ -172,7 +172,13 @@ function main(): void {
   const callMute = createCallMute({ sip, toast });
   const mediaBar = createMusic();
   const indexFeature = createIndexFeature({ sip, repaint: () => schedule() });
-  const round = createCallRound({ isCalling, accountId: currentAccountId, repaint: () => schedule() });
+  const round = createCallRound({
+    isCalling,
+    accountId: currentAccountId,
+    repaint: () => schedule(),
+    // Botón «Automático / Manual» de la barra: alterna entre la ronda de siempre y la que sigue sola
+    auto: { mode: () => autoMode, toggle: () => void writeSettings({ autoRoundMode: autoMode === 'live' ? 'off' : 'live' }) },
+  });
   const badges = createBadges();
 
   // Al cerrar la intervención la ronda de esa cuenta vuelve a cero, y se vuelve a lo que sigue: cierre masivo → «Limpiar
@@ -418,6 +424,7 @@ function main(): void {
   /** `reason`: viene del avance automático («Ocupado»…); con él siempre hay cuenta regresiva, aunque la llamada ya haya terminado. */
   const roundNext = async (reason?: string): Promise<void> => {
     if (roundBusy) return;
+    autoRound.disarm(); // lo que sigue lo maneja esta función (corta, cuenta y llama); el piloto se vuelve a armar al marcar
     if (!currentAccountId()) return toast('Abrí una cuenta para llamar a sus contactos');
     if (modalOpen()) return toast('Cerrá el menú o diálogo abierto para llamar');
     roundBusy = true;
@@ -781,6 +788,8 @@ function main(): void {
     },
     autoRoundMode: (value) => {
       autoMode = value;
+      if (value === 'off') autoRound.disarm();
+      schedule(); // repinta el botón de la barra
     },
   });
 

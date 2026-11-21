@@ -114,8 +114,9 @@ function render(settings: Settings): void {
 }
 
 const AUTO_HELP: Record<Settings['autoRoundMode'], string> = {
-  test: 'Solo muestra en pantalla lo que haría («Modo prueba: Contestador → cortaría y llamaría al siguiente»). No corta ni llama nada: sirve para comprobar que acierta mientras trabajás a mano.',
-  live: 'Corta y llama al siguiente solo, con la cuenta regresiva de 5 s (Esc la cancela). Cada decisión queda en <html data-gv-autoround> para revisarla.',
+  off: 'La ronda de siempre: avanza con Alt+Enter. También se cambia con el botón «Manual / Automático» sobre los contactos.',
+  live: 'La ronda sigue sola: cuando cortás vos, cuando no conecta, no hay timbrado o se cumple la duración elegida, corta y llama al siguiente con la cuenta regresiva de 5 s (Esc la cancela). Si hablaste vos, no toca nada.',
+  test: 'No corta ni llama nada: solo anota en el registro qué habría hecho y cómo terminó la llamada, para comprobar que acierta mientras trabajás a mano.',
 };
 function renderAutoMode(settings: Settings): void {
   const select = $<HTMLSelectElement>('opt-autoround-mode');
@@ -133,7 +134,8 @@ $<HTMLSelectElement>('opt-autoround-seconds').addEventListener('change', (event)
   });
 });
 $<HTMLSelectElement>('opt-autoround-mode').addEventListener('change', (event) => {
-  const value = (event.target as HTMLSelectElement).value === 'live' ? 'live' : 'test';
+  const picked = (event.target as HTMLSelectElement).value;
+  const value = picked === 'live' ? 'live' : picked === 'test' ? 'test' : 'off';
   void writeSettings({ autoRoundMode: value }).then(async () => {
     render(await readSettings());
     flashSaved();

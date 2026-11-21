@@ -2,16 +2,16 @@
  * Avance automático de la ronda de llamadas. Lógica pura (sin DOM ni audio real): se prueba con señales sintéticas.
  *
  * Qué resuelve: la ronda a mano corta y pasa al próximo con Alt+Enter. Acá se decide, mirando la llamada, cuándo eso lo
- * podría hacer solo: si no conectó (ocupado, rechazada, número inexistente), si saltó un contestador o si sonó 35 s sin
- * que nadie atienda. Si habló una persona (o hablaste vos), no se toca nada.
- *
- * Cómo se sabe qué pasa (medido en la central real, troncal FXO):
- *  - «Llamada confirmada» llega a los ~3,4 s con el teléfono todavía sonando: NO quiere decir que atendió alguien.
- *  - Por eso se mira el audio: los tonos de la red (Argentina, UIT-T E.180: 425 Hz; llamada 1 s sí / 4 s no, ocupado
- *    0,3 s / 0,2 s, congestión 0,3 s / 0,4 s) dicen «sigue sonando», «ocupado» o «número inexistente» (SIT: 3 tonos), y
- *    la voz distingue a una persona (saludo corto y silencio) de una grabación (voz de corrido), como hacen Asterisk AMD
- *    (`greeting`, `afterGreetingSilence`) y Twilio AMD (`SpeechThreshold`, `SpeechEndThreshold`, `SilenceTimeout`).
- *  - Cortarle a una persona es peor que esperar unos segundos de más: los umbrales son conservadores.
+ * podría hacer solo. Regla de oro: **solo se actúa con señales de certeza**, y nunca se adivina si atendió una persona.
+ *  - Seguro: el softphone dice que la llamada falló (ocupado, rechazada, número inexistente) o que cortaron del otro lado.
+ *  - Seguro: cortaste vos la llamada sin haber hablado → se sigue con el próximo contacto.
+ *  - Seguro: tonos de la red de Argentina (UIT-T E.180, 425 Hz): ocupado (0,3 s sí / 0,2 s no, tres ciclos) y «número
+ *    inexistente» (tres tonos SIT). El tono de llamada (1 s sí / 4 s no) nunca se confunde con ellos.
+ *  - Seguro: línea muerta, silencio TOTAL 8 s después de atender (sin tono ni ruido ni voz).
+ *  - Duración fija: pasado el tiempo elegido, si no hablaste vos, se corta y se sigue.
+ *  - Si hablaste vos (tu micrófono), hay una conversación: no se toca nada, pase lo que pase.
+ * La voz del otro lado NO se interpreta (persona o contestador se confundían): solo se mide, para el registro.
+ * «Llamada confirmada» llega a los ~3,4 s con el teléfono todavía sonando (troncal FXO): no sirve para saber si atendieron.
  */
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -34,12 +34,6 @@ export const VOICE_RMS = 0.015;
 export const BURST_GAP_MS = 1000;
 /** Saludo de una persona («¿hola?», «sí, ¿quién habla?»): hasta esto, y después espera en silencio. */
 export const GREETING_MAX_MS = 2500;
-/** Silencio después del saludo que confirma a una persona (AMD: afterGreetingSilence; Twilio: SpeechEndThreshold 1200). */
-export const AFTER_GREETING_MS = 1000;
-/** Voz de corrido más larga que esto sin que hables vos: grabación (Twilio usa 2400; acá más conservador). */
-export const MACHINE_BURST_MS = 4000;
-/** Respaldo: voz acumulada de este tamaño en total sin saludo corto → grabación. */
-export const MACHINE_TOTAL_MS = 6000;
 /** Tonos de la red candidatos (Argentina 425 Hz; el resto cubre centrales que generan el tono ellas mismas). */
 export const NET_TONES = [350, 400, 425, 440, 450, 480] as const;
 /** Cuánto de la energía tiene que estar en la frecuencia para decir «es un tono» (1 = seno puro). */
@@ -227,20 +221,17 @@ export function push(m: MeterState, f: Frame, t: number): MeterState {
 
 /** El veredicto a este instante. `operatorSpoke`: hablaste vos (siempre gana: es una persona). */
 export function verdictOf(m: MeterState, t: number, operatorSpoke = false): Verdict {
-  if (operatorSpoke) return 'human';
+  if (operatorSpoke) return 'human'; // la única «persona» que se da por segura: hablaste vos por tu micrófono
   if (m.sitDone) return 'sit';
   const recent = m.cycles.filter((c) => c.off > 0).slice(-3); // solo ciclos completos (el último puede estar a medias)
-  if (recent.length >= 2 && recent.every(FAST)) return 'busy';
+  if (recent.length >= 3 && recent.every(FAST)) return 'busy'; // tres ciclos completos (≈1,5 a 2 s): nunca el tono de llamada, que dura 1 s y calla 4
   // Línea muerta: la central atendió pero no llegó nada (ni tono, ni ruido, ni voz) en DEAD_AIR_MS. Solo con silencio TOTAL:
   // si hay algo de energía que no se reconoce (un tono raro), no se corta por esto
   if (m.firstT > 0 && m.energyMs === 0 && t - m.firstT >= DEAD_AIR_MS) return 'dead';
   // Mientras el tono de llamada siga con su cadencia, sigue sonando (aunque la central diga «confirmada»)
   const ringingNow = m.ringSeen && (m.toneOn || m.offSince === 0 || t - m.offSince < 5500) && m.maxBurstMs < GREETING_MAX_MS && m.voicedMs === 0;
   if (ringingNow) return 'ringing';
-  // Voz
-  if (m.maxBurstMs >= MACHINE_BURST_MS || m.voicedMs >= MACHINE_TOTAL_MS) return 'machine';
-  const silentFor = m.lastVoice == null ? 0 : t - m.lastVoice;
-  if (m.maxBurstMs > 0 && m.maxBurstMs <= GREETING_MAX_MS && silentFor >= AFTER_GREETING_MS) return 'human';
+  // La voz NO se interpreta: ni «persona» ni «contestador» se adivinan por el audio (se equivocaba). Quedan las medidas, solo para el registro.
   return m.ringSeen ? 'ringing' : 'unknown';
 }
 
@@ -322,10 +313,10 @@ const WAIT: Decision = { action: 'wait', reason: '' };
  */
 export function decide(v: CallView): Decision {
   const has = (kind: LineKind): ParsedLine | undefined => v.lines.find((l) => l.kind === kind);
-  // Habló una persona (o hablaste vos): conversación. No se toca nada.
-  if (v.operatorSpoke || v.verdict === 'human') return { action: 'stay', reason: 'Atendió una persona' };
-  // Cortó el operador (o la cortamos): él decide, o ya está decidido
-  if (has('cut')) return { action: 'none', reason: 'Cortaste vos' };
+  // Hablaste vos: hay una conversación. No se toca nada, pase lo que pase.
+  if (v.operatorSpoke) return { action: 'stay', reason: 'Hablaste vos' };
+  // Cortaste la llamada a mano sin haber hablado: se sigue con el próximo contacto (es lo que se pidió en «Automático»)
+  if (has('cut')) return { action: 'next', reason: 'Cortaste la llamada' };
   const failed = has('failed');
   if (failed) return /cancel/i.test(failed.cause) ? { action: 'none', reason: 'Cancelada' } : { action: 'next', reason: failReason(failed.cause) };
   const ended = has('ended');
@@ -336,7 +327,6 @@ export function decide(v: CallView): Decision {
   if (v.verdict === 'busy') return { action: 'hangup', reason: 'Ocupado' };
   if (v.verdict === 'sit') return { action: 'hangup', reason: 'Número inexistente' };
   if (v.verdict === 'dead') return { action: 'hangup', reason: 'Sin timbrado' };
-  if (v.verdict === 'machine') return { action: 'hangup', reason: 'Contestador' };
   const limit = v.ringTimeoutMs ?? RING_TIMEOUT_MS;
   if (v.elapsedMs >= limit) return { action: 'hangup', reason: `Sonó ${Math.round(limit / 1000)} s sin respuesta` };
   return WAIT;
@@ -374,6 +364,7 @@ export type Judgement = { grade: 'ok' | 'dudoso' | 'error'; why: string };
  * qué habría pasado). Un corte a una conversación es el error grave; lo demás son dudas para mirar.
  */
 export function judgeEntry(e: RoundLogEntry): Judgement {
+  if (e.reason === 'Cortaste la llamada') return e.operatorSpoke ? { grade: 'error', why: 'Siguió después de que hablaste vos' } : { grade: 'ok', why: 'Cortaste vos y siguió con el próximo' };
   const cuts = e.action === 'hangup' || e.action === 'next';
   if (cuts && (e.operatorSpoke || (e.talkedMs ?? 0) >= MIN_TALK_REMOTE_MS)) return { grade: 'error', why: 'Habría cortado una conversación' };
   if (cuts) {

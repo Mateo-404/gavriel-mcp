@@ -483,3 +483,13 @@ html[data-gv-noanim] .gv-mutebtn { animation: none !important; transition: none 
 .gv-scene .gv-clouds { animation: gv-drift 120s linear infinite alternate; }
 @keyframes gv-drift { to { transform: translateX(60px); } }
 @media (prefers-reduced-motion: reduce) { .gv-scene * { animation: none !important; } }
+
+/* Botón «Automático / Manual» de la barra de la ronda */
+.gv-round-auto {
+  padding: 2px 10px; border: 1px solid var(--border, rgba(255, 255, 255, 0.18)); border-radius: 9999px;
+  background: transparent; color: inherit; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.gv-round-auto:hover { background: var(--muted, rgba(255, 255, 255, 0.08)); }
+.gv-round-auto:focus-visible { outline: 2px solid var(--ring, #a9e6bd); outline-offset: 1px; }
+.gv-round-auto[data-mode="live"] { background: var(--primary, #a9e6bd); border-color: var(--primary, #a9e6bd); color: var(--primary-foreground, #00170e); }
+.gv-round-auto[data-mode="test"] { border-style: dashed; }

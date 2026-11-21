@@ -236,7 +236,7 @@
           <span class="switch" aria-hidden="true"></span>
         </label>
 
-        <p class="lead">Además, la ronda puede <strong>seguir sola</strong> cuando la llamada no prosperó: mira el estado del softphone y el audio de la llamada y, si está ocupado, rechazó, el número no existe, saltó un contestador o sonó 35 segundos sin que atienda nadie, corta y llama al siguiente con la misma cuenta regresiva de 5 s de siempre. <kbd>Esc</kbd> cancela esa cuenta. Si atendió una persona, o hablaste vos, <strong>no toca nada</strong>: la ronda espera, como hoy. Solo actúa en las llamadas que arranca <kbd>Alt</kbd>+<kbd>Enter</kbd>; <kbd>Alt</kbd>+<kbd>N</kbd>, el marcador y las llamadas entrantes no se tocan.</p>
+        <p class="lead">Además, la ronda puede <strong>seguir sola</strong>: sobre los contactos de emergencia, al lado de «Reiniciar ronda», hay un botón <strong>Manual / Automático</strong>. En <strong>Automático</strong> la ronda sigue sola con la misma cuenta regresiva de 5 s (<kbd>Esc</kbd> la cancela) cuando <strong>cortás vos la llamada</strong>, cuando no conecta, cuando no hay timbrado o cuando se cumple la duración elegida. <strong>Nunca adivina si atendió una persona</strong>: si hablaste vos por el micrófono, no toca nada. Solo actúa en las llamadas que arranca <kbd>Alt</kbd>+<kbd>Enter</kbd>; <kbd>Alt</kbd>+<kbd>N</kbd>, el marcador y las llamadas entrantes no se tocan.</p>
         <label class="row" for="opt-autoround">
           <span class="row-text">
             <strong>Avance automático de la ronda</strong>
@@ -247,8 +247,8 @@
         </label>
         <div class="row row-static">
           <span class="row-text">
-            <strong>Cuánto esperar sonando</strong>
-            <small>Si nadie atiende en este tiempo desde que se marca, corta y sigue. Una llamada sin timbrado (la central atiende pero no llega ningún tono ni ruido, 8 s) se corta antes, sin esperar este tiempo.</small>
+            <strong>Duración de cada llamada</strong>
+            <small>Tiempo fijo desde que se marca: si pasa y no hablaste vos, corta y sigue con el siguiente. Antes se corta solo cuando es seguro: no conectó (ocupado, rechazada, número inexistente), tono de ocupado, o la central atendió pero la línea está en silencio total 8 s (sin timbrado).</small>
           </span>
           <select id="opt-autoround-seconds" class="btn" aria-label="Cuánto esperar sonando">
             <option value="35">35 segundos</option>
@@ -268,12 +268,13 @@
         <div class="log" id="autoround-log" aria-live="polite"></div>
         <div class="row row-static" id="autoround-mode-row">
           <span class="row-text">
-            <strong>Modo del avance automático</strong>
+            <strong>Modo de la ronda</strong>
             <small id="autoround-mode-help"></small>
           </span>
           <select id="opt-autoround-mode" class="btn" aria-label="Modo del avance automático">
-            <option value="test">Modo prueba (solo avisa)</option>
-            <option value="live">Activo (corta y sigue)</option>
+            <option value="off">Manual (Alt+Enter)</option>
+            <option value="live">Automático (sigue sola)</option>
+            <option value="test">Prueba (solo anota)</option>
           </select>
         </div>
       </section>
