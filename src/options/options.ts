@@ -19,6 +19,7 @@ const SWITCH_IDS: Record<Exclude<SwitchKey, 'muteEnabled'>, string> = {
   revealSecrets: 'opt-secrets',
   showCallCard: 'opt-callcard',
   hideSoundBanner: 'opt-banner',
+  hideToasts: 'opt-toasts',
   plainEvents: 'opt-plain',
   hideGridView: 'opt-grid',
   liteMode: 'opt-lite',

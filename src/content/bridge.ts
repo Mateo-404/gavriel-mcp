@@ -22,13 +22,14 @@ const root = document.documentElement;
 
 /** Interruptores visuales: el CSS (shortcuts.css) actúa según estos atributos de <html>. */
 function applyLook(
-  settings: Pick<Settings, 'hideSoundBanner' | 'plainEvents' | 'hideGridView' | 'liteMode' | 'localFonts' | 'dedupeAccount' | 'disableAnimations' | 'blockPush'>,
+  settings: Pick<Settings, 'hideSoundBanner' | 'hideToasts' | 'plainEvents' | 'hideGridView' | 'liteMode' | 'localFonts' | 'dedupeAccount' | 'disableAnimations' | 'blockPush'>,
 ): void {
   setLocalFonts(settings.localFonts);
   root.toggleAttribute('data-gv-dedupe', settings.dedupeAccount);
   root.toggleAttribute('data-gv-noanim', settings.disableAnimations);
   root.toggleAttribute('data-gv-nopush', settings.blockPush);
   root.toggleAttribute('data-gv-nobanner', settings.hideSoundBanner);
+  root.toggleAttribute('data-gv-notoast', settings.hideToasts);
   root.toggleAttribute('data-gv-plain', settings.plainEvents);
   root.toggleAttribute('data-gv-nogrid', settings.hideGridView);
   root.toggleAttribute('data-gv-lite', settings.liteMode);
@@ -63,7 +64,7 @@ void load();
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && 'netStatus' in changes) void showNetStatus();
-  if (touches(changes, area, 'muteEnabled', 'mutedSounds', 'soundVolumes', 'hideSoundBanner', 'plainEvents', 'hideGridView', 'liteMode', 'localFonts', 'dedupeAccount', 'disableAnimations', 'blockPush')) void load();
+  if (touches(changes, area, 'muteEnabled', 'mutedSounds', 'soundVolumes', 'hideSoundBanner', 'hideToasts', 'plainEvents', 'hideGridView', 'liteMode', 'localFonts', 'dedupeAccount', 'disableAnimations', 'blockPush')) void load();
 });
 
 // Sonidos de reemplazo: se leen del almacenamiento y se le pasan a mute.ts como JSON {nombre: dataURL}

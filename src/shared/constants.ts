@@ -16,6 +16,8 @@ export const SWITCH_DEFAULTS = {
   showCallCard: true,
   /** Oculta el aviso naranja "Alerta sonora · N pendientes" del panel de monitoreo. */
   hideSoundBanner: true,
+  /** Oculta los avisos de éxito, carga e información de Gavriel («Se procesaron 1 cuenta(s)…»); quedan los de advertencia y error. */
+  hideToasts: true,
   /** Quita el fondo de color de las tarjetas de eventos (queda la franja de color a la izquierda). */
   plainEvents: true,
   /** Oculta el botón de la vista Grilla del panel (quedan Kanban y Mapa). */
