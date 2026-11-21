@@ -8,6 +8,7 @@ import { SCOPE_TITLES, shortcutsFor, type Shortcut, type ShortcutScope } from '.
 import { ALERT_LABELS, ALERT_TYPES } from '../shared/event-alerts';
 import { readSettings, touches, writeSettings } from '../shared/storage';
 import './sound-files-ui'; // reemplazar sonidos por archivos propios
+import './auto-round-log-ui'; // registro del avance automático de la ronda
 
 /**
  * Id del <input> de cada interruptor en options.html. Es exhaustivo: si se agrega un ajuste en SWITCH_DEFAULTS y falta acá,

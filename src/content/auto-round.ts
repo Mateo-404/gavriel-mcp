@@ -9,9 +9,10 @@
  *    regresiva de 5 s (Esc la cancela);
  *  - si atendió una persona o hablaste vos → no hace nada: la ronda espera, como siempre;
  *  - si cortaste vos → no hace nada.
- * En «modo prueba» no actúa: solo avisa qué haría. Con la ronda quieta no hay temporizador ni medidor.
+ * En «modo prueba» no actúa: avisa qué haría y SIGUE MIRANDO hasta que la llamada termina, para dejar en el registro de
+ * Opciones qué habría hecho y cómo terminó de verdad (así se ve si acertaba). Con la ronda quieta no hay temporizador ni medidor.
  */
-import { type CallView, type Decision, decide, describe, isStaleCall, parseLogLine } from '../shared/auto-round';
+import { type CallView, type Decision, type RoundLogEntry, decide, describe, isStaleCall, parseLogLine } from '../shared/auto-round';
 import type { SipClient } from './sip';
 
 export type AutoMode = 'test' | 'live';
@@ -26,6 +27,8 @@ export interface AutoRoundDeps {
   /** Sigue con el próximo contacto de la ronda (el mismo camino de Alt+Enter). */
   next: (reason: string) => void;
   say: (message: string) => void;
+  /** Guarda una llamada terminada en el registro de Opciones. */
+  record?: (entry: RoundLogEntry) => void;
   now?: () => number;
   intervalMs?: number;
   /** Pausa después de cortar, para que la pantalla registre el corte antes de seguir (por defecto 600 ms). */
@@ -47,6 +50,10 @@ const STABLE = 2;
 const MAX_MISSED_MS = 3000;
 /** Si en este tiempo el registro no muestra ninguna llamada, no era una llamada de la ronda. */
 const NO_CALL_MS = 4000;
+/** En modo prueba no se sigue mirando una llamada más de esto (una conversación larga). */
+const MAX_WATCH_MS = 10 * 60_000;
+
+type Voice = { maxBurstMs: number; voicedMs: number; energyMs: number; toneHz: number; cycles: number; sitSeen: boolean };
 
 export function createAutoRound(deps: AutoRoundDeps): AutoRound {
   const now = deps.now ?? Date.now;
@@ -58,11 +65,14 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
   let busy = false;
   let armedAt = 0;
   let callId = '';
+  let lineCount = 0;
   let confirmedAt: number | null = null;
   let endedAt: number | null = null;
   let lastKey = '';
   let stable = 0;
   let missedSince: number | null = null;
+  /** La decisión que tomó (en modo prueba se la sigue hasta el final de la llamada). */
+  let made: { d: Decision; atMs: number } | null = null;
 
   const disarm = (): void => {
     clearInterval(timer);
@@ -71,24 +81,42 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
     armedAt = 0;
   };
 
-  /** Deja la última decisión en <html data-gv-autoround> para afinar los umbrales (sin números ni nombres). */
-  const publish = (d: Decision, view: CallView, voice: { maxBurstMs: number; voicedMs: number; toneHz: number; cycles: number; sitSeen: boolean }): void => {
+  /** Arma la entrada del registro y la deja también en <html data-gv-autoround> (sin números ni nombres). */
+  const record = (view: CallView, voice: Voice, endedBy: RoundLogEntry['endedBy'], cause: string): void => {
+    const d = made?.d;
+    const entry: RoundLogEntry = {
+      at: new Date(now()).toTimeString().slice(0, 8),
+      mode: deps.mode(),
+      action: d?.action ?? 'none',
+      reason: d?.reason ?? 'Sin decisión',
+      decisionAtMs: made?.atMs ?? null,
+      endedBy,
+      cause,
+      elapsedMs: view.elapsedMs,
+      talkedMs: view.talkedMs,
+      operatorSpoke: view.operatorSpoke,
+      verdict: view.verdict,
+      maxBurstMs: voice.maxBurstMs,
+      voicedMs: voice.voicedMs,
+      energyMs: voice.energyMs,
+      toneHz: voice.toneHz,
+      cycles: voice.cycles,
+      sitSeen: voice.sitSeen,
+    };
     try {
-      root.setAttribute(
-        'data-gv-autoround',
-        JSON.stringify({ at: new Date(now()).toISOString().slice(11, 19), mode: deps.mode(), action: d.action, reason: d.reason, verdict: view.verdict, elapsedMs: view.elapsedMs, talkedMs: view.talkedMs, operatorSpoke: view.operatorSpoke, lines: view.lines.map((l) => l.kind), ...voice }),
-      );
+      root.setAttribute('data-gv-autoround', JSON.stringify(entry));
+      deps.record?.(entry);
     } catch {
       /* solo diagnóstico */
     }
   };
 
-  const act = async (d: Decision): Promise<void> => {
-    const mode = deps.mode();
+  const act = async (d: Decision, view: CallView, voice: Voice): Promise<void> => {
+    made = { d, atMs: view.elapsedMs };
     disarm();
-    if (d.action === 'none') return;
-    deps.say(describe(d, mode));
-    if (mode === 'test' || d.action === 'stay') return;
+    deps.say(describe(d, 'live'));
+    record(view, voice, 'open', '');
+    if (d.action === 'stay') return;
     if (d.action === 'hangup') {
       if (!(await deps.sip.run('hangup'))) await deps.hangUp();
       await new Promise((resolve) => setTimeout(resolve, deps.settleMs ?? 600));
@@ -116,9 +144,10 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
         if (t - armedAt > NO_CALL_MS) disarm(); // nunca apareció una llamada: no era de la ronda
         return;
       }
-      // Otra llamada distinta a la que armó la ronda (marcaste a mano): la ronda no se mete
+      // Gavriel borra el registro al marcar: si se achica (o cambia la primera línea) es otra llamada, marcada a mano
       if (!callId) callId = first;
-      else if (first !== callId) return disarm();
+      else if (first !== callId || poll.lines.length < lineCount) return disarm();
+      lineCount = poll.lines.length;
 
       const lines = poll.lines.map(parseLogLine);
       if (confirmedAt == null && lines.some((l) => l.kind === 'confirmed')) confirmedAt = t;
@@ -132,18 +161,35 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
         ringTimeoutMs: deps.ringTimeoutMs(),
       };
       const d = decide(view);
-      if (d.action === 'wait') {
+
+      if (!made && d.action !== 'wait' && d.action !== 'none') {
+        const key = `${d.action}|${d.reason}`;
+        stable = key === lastKey ? stable + 1 : 1;
+        lastKey = key;
+        if (stable >= STABLE) {
+          if (deps.mode() === 'live') return void (await act(d, view, poll.voice));
+          made = { d, atMs: view.elapsedMs };
+          deps.say(describe(d, 'test'));
+        }
+      } else if (!made) {
         lastKey = '';
         stable = 0;
-        return;
       }
-      const key = `${d.action}|${d.reason}`;
-      stable = key === lastKey ? stable + 1 : 1;
-      lastKey = key;
-      // «No hacer nada» porque cortaste vos no necesita confirmación; lo demás sí
-      if (d.action !== 'none' && stable < STABLE) return;
-      publish(d, view, poll.voice);
-      await act(d);
+
+      // Cómo terminó la llamada de verdad: se anota (en modo prueba ahí se ve si la decisión era buena)
+      const ended = lines.find((l) => l.kind === 'ended');
+      const failed = lines.find((l) => l.kind === 'failed');
+      const cut = lines.find((l) => l.kind === 'cut');
+      // (si hay una decisión por confirmar con la segunda lectura, se espera: no se cierra antes de decidir)
+      const pending = !made && d.action !== 'wait' && d.action !== 'none' && stable < STABLE;
+      if ((cut || ended || failed) && !pending) {
+        record(view, poll.voice, cut ? 'cut' : failed ? 'failed' : 'ended', (cut ?? failed ?? ended)?.cause ?? '');
+        return disarm();
+      }
+      if (view.elapsedMs > MAX_WATCH_MS) {
+        record(view, poll.voice, 'open', '');
+        disarm();
+      }
     } finally {
       busy = false;
     }
@@ -161,13 +207,14 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
       disarm();
       armedAt = now();
       callId = '';
+      lineCount = 0;
       confirmedAt = null;
       endedAt = null;
       lastKey = '';
       stable = 0;
       missedSince = null;
+      made = null;
       timer = setInterval(() => void tick(), every);
     },
   };
 }
-

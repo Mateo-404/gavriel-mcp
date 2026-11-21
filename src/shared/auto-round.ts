@@ -342,9 +342,87 @@ export function decide(v: CallView): Decision {
   return WAIT;
 }
 
+/** Una llamada de la ronda ya terminada, para el registro de Opciones (sin teléfonos ni nombres). */
+export interface RoundLogEntry {
+  /** Hora local (HH:MM:SS) en que terminó de mirarse. */
+  at: string;
+  mode: 'test' | 'live';
+  /** Qué decidió el avance automático («none» si no decidió nada). */
+  action: Action;
+  reason: string;
+  /** Ms desde que se marcó hasta que decidió, o null. */
+  decisionAtMs: number | null;
+  /** Cómo terminó la llamada: la cortaste vos, terminó sola, falló, o seguía abierta al dejar de mirar. */
+  endedBy: 'cut' | 'ended' | 'failed' | 'open';
+  cause: string;
+  elapsedMs: number;
+  talkedMs: number | null;
+  operatorSpoke: boolean;
+  verdict: Verdict;
+  maxBurstMs: number;
+  voicedMs: number;
+  energyMs: number;
+  toneHz: number;
+  cycles: number;
+  sitSeen: boolean;
+}
+
+export type Judgement = { grade: 'ok' | 'dudoso' | 'error'; why: string };
+
+/**
+ * ¿Habría acertado? Se compara lo que decidió con cómo terminó la llamada de verdad (en modo prueba no actúa, así que se ve
+ * qué habría pasado). Un corte a una conversación es el error grave; lo demás son dudas para mirar.
+ */
+export function judgeEntry(e: RoundLogEntry): Judgement {
+  const cuts = e.action === 'hangup' || e.action === 'next';
+  if (cuts && (e.operatorSpoke || (e.talkedMs ?? 0) >= MIN_TALK_REMOTE_MS)) return { grade: 'error', why: 'Habría cortado una conversación' };
+  if (cuts) {
+    if (e.endedBy === 'cut' && e.decisionAtMs != null && e.elapsedMs - e.decisionAtMs > 25_000) return { grade: 'dudoso', why: 'Dejaste seguir la llamada mucho después de que decidiera cortar' };
+    return { grade: 'ok', why: 'Habría cortado bien' };
+  }
+  if (e.action === 'stay') return e.endedBy === 'cut' && !e.operatorSpoke && e.elapsedMs < 20_000 ? { grade: 'dudoso', why: 'Dijo que atendió una persona y la cortaste enseguida' } : { grade: 'ok', why: 'Dejó la llamada en paz' };
+  if (e.endedBy === 'cut' && !e.operatorSpoke && e.elapsedMs >= 20_000) return { grade: 'dudoso', why: 'No decidió nada y la cortaste vos' };
+  return { grade: 'ok', why: 'No tuvo nada que hacer' };
+}
+
 /** Texto de una decisión para el aviso en pantalla. */
 export function describe(d: Decision, mode: 'test' | 'live'): string {
   if (d.action === 'stay') return `${d.reason}: la ronda espera`;
   if (d.action === 'hangup' || d.action === 'next') return mode === 'test' ? `Modo prueba: ${d.reason} → cortaría y llamaría al siguiente` : `${d.reason} → siguiente`;
   return d.reason;
+}
+
+/** Dónde se guarda el registro de llamadas del avance automático (chrome.storage.local) y cuántas se conservan. */
+export const ROUND_LOG_KEY = 'autoRoundLog';
+export const ROUND_LOG_MAX = 40;
+
+/** Registro guardado, validado campo por campo (es de la propia extensión, pero se trata como dato). */
+export function sanitizeLog(value: unknown): RoundLogEntry[] {
+  if (!Array.isArray(value)) return [];
+  const num = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
+  const out: RoundLogEntry[] = [];
+  for (const raw of value.slice(-ROUND_LOG_MAX)) {
+    if (!raw || typeof raw !== 'object') continue;
+    const e = raw as Record<string, unknown>;
+    out.push({
+      at: typeof e.at === 'string' ? e.at.slice(0, 8) : '',
+      mode: e.mode === 'live' ? 'live' : 'test',
+      action: (['wait', 'hangup', 'next', 'stay', 'none'] as const).find((a) => a === e.action) ?? 'none',
+      reason: typeof e.reason === 'string' ? e.reason.slice(0, 60) : '',
+      decisionAtMs: typeof e.decisionAtMs === 'number' ? e.decisionAtMs : null,
+      endedBy: (['cut', 'ended', 'failed', 'open'] as const).find((a) => a === e.endedBy) ?? 'open',
+      cause: typeof e.cause === 'string' ? e.cause.slice(0, 40) : '',
+      elapsedMs: num(e.elapsedMs),
+      talkedMs: typeof e.talkedMs === 'number' ? e.talkedMs : null,
+      operatorSpoke: e.operatorSpoke === true,
+      verdict: (['unknown', 'ringing', 'busy', 'sit', 'human', 'machine', 'dead'] as const).find((v) => v === e.verdict) ?? 'unknown',
+      maxBurstMs: num(e.maxBurstMs),
+      voicedMs: num(e.voicedMs),
+      energyMs: num(e.energyMs),
+      toneHz: num(e.toneHz),
+      cycles: num(e.cycles),
+      sitSeen: e.sitSeen === true,
+    });
+  }
+  return out;
 }
