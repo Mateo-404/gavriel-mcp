@@ -31,7 +31,7 @@ Extensión de Chrome (Manifest V3, TypeScript, compilada con [Bun](https://bun.s
 
 **Tarjeta de llamada.** Al llamar a un contacto (con atajo, mouse, menú del teléfono o marcador) flota sobre el botón del teléfono una tarjeta chica con su nombre y descripción. No recibe clics, se va sola al cortar y vuelve con el siguiente contacto. Se apaga en Ajustes.
 
-**Panel más tranquilo.** En Ajustes, «Panel de monitoreo»: oculta la barra naranja «Alerta sonora · N pendientes» quita el tinte de color de las tarjetas de eventos (queda la franja izquierda con el color del tipo) y oculta el botón de la vista Grilla (Kanban y Mapa quedan). Es solo CSS activado por atributos de <html>; no toca datos ni sonidos.
+**Panel más tranquilo.** En Ajustes, «Panel de monitoreo»: oculta la barra naranja «Alerta sonora · N pendientes», oculta los avisos de «listo» de Gavriel (los carteles de éxito, de carga e informativos, como «Se procesaron 1 cuenta(s) correctamente»; son los toasts Sonner `[data-sonner-toast]` y quedan visibles los de advertencia y error), quita el tinte de color de las tarjetas de eventos (queda la franja izquierda con el color del tipo) y oculta el botón de la vista Grilla (Kanban y Mapa quedan). Es solo CSS activado por atributos de <html>; no toca datos ni sonidos.
 
 **Ajustes.** Todo lo que no es sonido se maneja en una página propia: botón **Ajustes** del popup, o clic derecho en el ícono → *Opciones*. Ahí se activan o desactivan los atajos (con la lista completa y en qué pantalla funciona cada uno), las opciones de cuenta y un botón para restablecer. Se guarda al instante.
 

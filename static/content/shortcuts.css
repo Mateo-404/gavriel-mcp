@@ -131,6 +131,10 @@ html[data-gv-alt] .gv-kbd[data-gv-altonly] {
 html[data-gv-nobanner] div[role="status"]:has(> button[aria-label="Cerrar alerta sonora"]) {
   display: none !important;
 }
+/* Avisos de Gavriel (Sonner): fuera los de éxito, carga e información («Se procesaron 1 cuenta(s)…»); quedan advertencias y errores */
+html[data-gv-notoast] [data-sonner-toast]:not([data-type="error"]):not([data-type="warning"]) {
+  display: none !important;
+}
 html[data-gv-plain] .monitoring-panel-event-card {
   background-color: var(--card) !important;
   border-top-color: var(--border) !important;
