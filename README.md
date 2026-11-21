@@ -53,6 +53,22 @@ Avisos por tipo: notificaciones del sistema para BUR (robo), POW (corte de energ
 
 Música: si hay Spotify Web (`open.spotify.com`) o YouTube Music (`music.youtube.com`) abiertos en otra pestaña, aparece un reproductor en la barra, junto a «Tiempo real» (en el resto de las pantallas, solo en la barra de arriba) (anterior, pausa, siguiente, volumen, silencio, progreso, cambiar de reproductor). Lee `navigator.mediaSession` y el elemento de audio. No controla la app de escritorio de Spotify. Los selectores de los botones pueden romperse si los sitios cambian.
 
+**Avance automático de la ronda** (Opciones › Ronda de llamadas; interruptor y modo). Complementa la ronda a mano, no la reemplaza: `Alt+Enter` sigue igual, con su cuenta regresiva de 5 s. Cuando una llamada que arrancó `Alt+Enter` **no prospera**, la ronda hace sola lo que harías vos: corta y sigue con el próximo contacto con la misma cuenta de 5 s (`Esc` la cancela y la ronda queda donde estaba). Qué mira y cuándo decide:
+
+| Situación | Qué hace |
+|---|---|
+| `Llamada fallida` sin haber cortado nadie (ocupado, rechazada, número inexistente, no contesta) | Sigue con el siguiente |
+| Tono de ocupado o congestión en el audio (2 ciclos, ≈1,5 s) o el tono de «número inexistente» (SIT) | Corta y sigue |
+| Contestador: voz grabada de corrido 4 s o más (o 6 s en total) sin saludo corto, sin que hables vos | Corta y sigue |
+| 35 s sin que atienda una persona | Corta y sigue |
+| Cortaron del otro lado antes de 30 s sin que hablaras | Sigue |
+| **Atendió una persona** (saludo corto y silencio) **o hablaste vos** | **No toca nada**: la ronda espera, como siempre |
+| Cortaste vos, marcaste a mano o entró una llamada | No decide: sigue vos con `Alt+Enter` |
+
+Por qué se mira el audio: con la central (troncal FXO) «Llamada confirmada» llega a los 3,4 s con el teléfono todavía sonando, así que no sirve para saber si atendió alguien. El medidor (`voice-meter.ts`, mundo de la página) toma 1024 muestras cada 50 ms de la pista remota con un `AnalyserNode` sin conectar a la salida y las clasifica (`shared/auto-round.ts`, lógica pura probada con señales sintéticas): tonos de la red con filtro de Goertzel en 425 Hz (Argentina, UIT-T E.180: llamada 1 s sí / 4 s no, ocupado 0,3 / 0,2 s, congestión 0,3 / 0,4 s), tres tonos SIT y voz (umbral de energía y ráfagas, con ideas de Asterisk AMD y Twilio AMD: saludo corto + silencio = persona; voz de corrido = grabación). Lo que cruza al otro mundo son etiquetas y tiempos, nunca audio ni teléfonos; las líneas del registro del softphone (`Llamando…`, `Llamada fallida: Busy`…) se leen sin el número. Cada decisión necesita dos lecturas seguidas iguales (≈1 s), y el medidor solo existe durante una llamada de la ronda.
+
+**Modo prueba (el que viene por defecto).** El avance automático solo muestra en pantalla qué haría («Modo prueba: Contestador → cortaría y llamaría al siguiente») y no corta ni llama nada; la última decisión queda en `<html data-gv-autoround>` (motivo, veredicto, tiempos, ráfaga más larga, tono que se oyó; sin números ni nombres) para comprobar que acierta y afinar los umbrales. Cuando acierte, se pasa a «Activo» en Opciones.
+
 Fin de la ronda: la ronda se conserva hasta que la intervención se cierra de verdad (aplicada la resolución y la categoría y cerrado el diálogo de «Cerrar intervención»); recién ahí vuelve a cero para esa cuenta. «Dejar en observación» no la reinicia. En el cierre masivo se reinician todas las cuentas cuando termina.
 
 **Búsqueda a fondo y llamadas entrantes (índice de cuentas).** La extensión arma un índice local de cuentas y contactos con lecturas `GET` a Gavriel (`/api/accounts` y `/api/account-contacts`), usando la misma sesión que la página: la cabecera de autorización se toma de los pedidos que Gavriel ya hace y vive solo en la memoria de la página (nunca se guarda ni sale al mundo aislado; ver `src/content/gavriel-api.ts`). Son ~1.700 pedidos la primera vez, de a 3 y con pausa, y se refresca cada 24 h; lo arma una sola pestaña a la vez. Con él: en «Cuentas», el buscador general muestra un desplegable con resultados por abonado (con o sin ceros), teléfono (últimos dígitos, sin importar 0/15/código de país), nombre de la cuenta y nombre de contacto, con el motivo de cada coincidencia (misma lógica que la App operador); y una llamada entrante muestra a qué cuenta pertenece el número. Se apaga en Opciones («Activar el índice de cuentas»). El número de quien llama se lee de la sesión del softphone de forma defensiva (no verificado con una llamada entrante real).

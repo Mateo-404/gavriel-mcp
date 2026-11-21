@@ -24,13 +24,19 @@ export function sanitizeSdp(sdp: string): string {
 
 interface PeerLike {
   setRemoteDescription: (description: RTCSessionDescriptionInit, ...rest: never[]) => Promise<void>;
-  addEventListener: (type: string, listener: () => void) => void;
+  addEventListener: (type: string, listener: (event?: unknown) => void) => void;
 }
 export interface RtcEnv {
   proto?: PeerLike;
   /** Los <audio> de la página (para reanudar el de la llamada). */
   audios?: () => Iterable<HTMLMediaElement>;
 }
+
+/** Quien quiera mirar el audio remoto de una llamada (el medidor de la ronda automática) se anota acá. */
+let onRemoteTrack: ((track: MediaStreamTrack) => void) | null = null;
+export const setRemoteTrackHandler = (handler: ((track: MediaStreamTrack) => void) | null): void => {
+  onRemoteTrack = handler;
+};
 
 declare global {
   interface Window {
@@ -56,13 +62,21 @@ export function installRtcFix(
     // Cuando llega la pista de audio remota se asegura de que se esté reproduciendo
     if (!(this as { __gvTrack?: boolean }).__gvTrack) {
       (this as { __gvTrack?: boolean }).__gvTrack = true;
-      this.addEventListener('track', () =>
+      this.addEventListener('track', (event?: unknown) => {
+        const track = (event as { track?: MediaStreamTrack } | undefined)?.track;
+        if (track && track.kind === 'audio') {
+          try {
+            onRemoteTrack?.(track);
+          } catch {
+            /* el medidor nunca debe romper la llamada */
+          }
+        }
         setTimeout(() => {
           for (const audio of env.audios?.() ?? []) {
             if (audio.srcObject && audio.paused) void audio.play().catch(() => {});
           }
-        }, 50),
-      );
+        }, 50);
+      });
     }
     return original.call(this, next, ...rest);
   };

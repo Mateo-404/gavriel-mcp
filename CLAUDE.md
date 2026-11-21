@@ -13,6 +13,7 @@ La arquitectura vigente está en el README (sección «Arquitectura») y los nú
 2. 4.2 de la guía (filtrar mutaciones propias del panel en `runtime.ts hasForeignChange`): solo si la medición lo justifica.
 3. `main.js` sigue en ~65 KB (meta 55 KB): partir el desplegable y el índice de «Cuentas» a un script aparte, y poda de tests restante (meta ~150) sin perder los puentes de seguridad.
 4. Probar con una llamada entrante real el cartel de cuenta (el número se lee de forma defensiva de la sesión SIP).
+5. **Avance automático de la ronda** (v0.38.0, `shared/auto-round.ts`, `content/auto-round.ts`, `content/voice-meter.ts`): viene en **modo prueba** (solo avisa). Falta verlo con las llamadas normales del operador: revisar `<html data-gv-autoround>` (veredicto, tono que se oyó, ráfaga más larga) y afinar los umbrales (35 s, 4 s de ráfaga, 425 Hz y cadencias, 2 lecturas). Lo que NO está verificado: que la troncal FXO deje pasar al navegador los tonos de ocupado/llamada con la cadencia UIT-T de Argentina. Pasarlo a «Activo» solo después, y probarlo únicamente con el 342-537-0985 desde el marcador.
 
 ## Reglas permanentes
 - **Bun primero, si no pnpm.** Nunca npm ni yarn.

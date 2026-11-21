@@ -64,6 +64,8 @@ describe('botón de silencio (DOM)', () => {
     const sip: SipClient = {
       run: async () => true,
       caller: async () => null,
+      poll: async () => null,
+      voiceStop: async () => {},
       toggleMute: async () => {
         calls.push('mute');
         if (state.muted === null) return null;

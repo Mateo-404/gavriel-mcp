@@ -33,6 +33,7 @@ const SWITCH_IDS: Record<Exclude<SwitchKey, 'muteEnabled'>, string> = {
   callRound: 'opt-round',
   accountIndex: 'opt-index',
   mascot: 'opt-mascot',
+  autoRound: 'opt-autoround',
 };
 const SWITCHES = (Object.entries(SWITCH_IDS) as [keyof typeof SWITCH_IDS, string][]).map(([key, id]) => ({ key, id }));
 
@@ -108,7 +109,26 @@ function render(settings: Settings): void {
     box.checked = settings.notifyTypes.includes(type);
     box.disabled = !settings.notifyEnabled;
   }
+  renderAutoMode(settings);
 }
+
+const AUTO_HELP: Record<Settings['autoRoundMode'], string> = {
+  test: 'Solo muestra en pantalla lo que haría («Modo prueba: Contestador → cortaría y llamaría al siguiente»). No corta ni llama nada: sirve para comprobar que acierta mientras trabajás a mano.',
+  live: 'Corta y llama al siguiente solo, con la cuenta regresiva de 5 s (Esc la cancela). Cada decisión queda en <html data-gv-autoround> para revisarla.',
+};
+function renderAutoMode(settings: Settings): void {
+  const select = $<HTMLSelectElement>('opt-autoround-mode');
+  select.value = settings.autoRoundMode;
+  select.disabled = !settings.autoRound || !settings.callRound;
+  $('autoround-mode-help').textContent = AUTO_HELP[settings.autoRoundMode];
+}
+$<HTMLSelectElement>('opt-autoround-mode').addEventListener('change', (event) => {
+  const value = (event.target as HTMLSelectElement).value === 'live' ? 'live' : 'test';
+  void writeSettings({ autoRoundMode: value }).then(async () => {
+    render(await readSettings());
+    flashSaved();
+  });
+});
 
 function renderSoundSummary(settings: Settings): void {
   const summary = $('sounds-summary');

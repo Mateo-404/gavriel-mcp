@@ -15,6 +15,8 @@ const liveTracks = (): MediaStreamTrack[] => {
 };
 
 export const micTrackCount = (): number => liveTracks().length;
+/** Las pistas vivas del micrófono (el medidor de la ronda mira si hablaste vos; solo lee la energía, no el audio). */
+export const micTracks = (): MediaStreamTrack[] => liveTracks();
 export const isMicMuted = (): boolean => muted && liveTracks().some((t) => !t.enabled);
 
 /** Silencia o reactiva. Devuelve el estado final, o null si no hay micrófono en uso. */

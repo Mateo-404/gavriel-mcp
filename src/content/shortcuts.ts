@@ -53,6 +53,7 @@ import { createPanelActions } from './panel-actions';
 import { guard, watchDom } from './runtime';
 import { bindSettings } from './settings-sync';
 import { createSipClient } from './sip';
+import { type AutoMode, createAutoRound } from './auto-round';
 
 declare global {
   interface Window {
@@ -410,30 +411,55 @@ function main(): void {
    * verdad arrancó (si Gavriel no dejó llamar, el contacto sigue pendiente).
    */
   let roundBusy = false;
-  const roundNext = async (): Promise<void> => {
+  /** Cuenta regresiva de la ronda en marcha: Esc la cancela (la ronda queda donde estaba; seguís con Alt+Enter). */
+  let countdownActive = false;
+  let countdownCancelled = false;
+  /** `reason`: viene del avance automático («Ocupado»…); con él siempre hay cuenta regresiva, aunque la llamada ya haya terminado. */
+  const roundNext = async (reason?: string): Promise<void> => {
     if (roundBusy) return;
     if (!currentAccountId()) return toast('Abrí una cuenta para llamar a sus contactos');
     if (modalOpen()) return toast('Cerrá el menú o diálogo abierto para llamar');
     roundBusy = true;
+    countdownCancelled = false;
     try {
-      if (isCalling()) {
+      const wasCalling = isCalling();
+      if (wasCalling) {
         toast('Cortando la llamada…');
         if (!(await sip.run('hangup'))) await hangUp();
         if (!(await waitFor(() => (isCalling() ? null : true), 3000))) return toast('No se pudo cortar la llamada');
+      }
+      if (wasCalling || reason) {
+        countdownActive = true;
         for (let left = Math.ceil(ROUND_PAUSE_MS / 1000); left > 0; left--) {
-          toast(`Llamo al siguiente en ${left} s…`);
+          toast(`${reason ? `${reason}: llamo` : 'Llamo'} al siguiente en ${left} s… (Esc cancela)`);
           await sleep(1000);
+          if (countdownCancelled) return toast('Ronda en pausa: Alt+Enter para seguir');
         }
+        countdownActive = false;
       }
       const pick = round.peek(findContacts().map((c) => ({ name: c.name, button: c.button, card: c.card })));
       if ('message' in pick) return toast(pick.message);
       lastCallAt = 0; // el bloqueo de llamadas dobles no aplica: la ronda ya cortó la anterior
-      if (await callContact(pick.position)) round.commit(pick.position, pick.round);
+      if (await callContact(pick.position)) {
+        round.commit(pick.position, pick.round);
+        autoRound.arm(); // desde acá mira la llamada para saber si hay que cortar y seguir solo
+      }
     } finally {
+      countdownActive = false;
       roundBusy = false;
       schedule();
     }
   };
+
+  // Avance automático de la ronda (ver auto-round.ts): decide solo cuándo cortar y seguir; en modo prueba solo avisa
+  let autoMode: AutoMode = 'test';
+  const autoRound = createAutoRound({
+    sip,
+    mode: () => autoMode,
+    hangUp: () => hangUp(), // hangUp se declara más abajo
+    next: (why) => void roundNext(why),
+    say: toast,
+  });
 
   /** Radix Tabs activa la pestaña con mousedown/foco, no con click. */
   const activateTab = (tab: HTMLElement): void => {
@@ -663,6 +689,12 @@ function main(): void {
 
     // Enter y Escape sobre los eventos del panel (sin ningún modificador)
     if (!event.altKey && !event.ctrlKey) {
+      // Esc durante la cuenta regresiva de la ronda: la cancela (y no vuelve al panel ni hace nada más)
+      if (event.key === 'Escape' && countdownActive) {
+        countdownCancelled = true;
+        consume(event);
+        return;
+      }
       // Enter solo abre si el foco está en la tarjeta marcada (no si estás en un botón o campo)
       const onMarkedCard = event.target === document.body || (event.target instanceof Element && event.target.hasAttribute(FOCUS_ATTR));
       if (event.key === 'Enter' && events.active() && !modalOpen() && events.hasFocus() && onMarkedCard && events.openFocused()) {
@@ -732,6 +764,10 @@ function main(): void {
     mediaPlayer: (value) => mediaBar.setEnabled(value),
     accountIndex: (value) => indexFeature.setEnabled(value),
     mascot: (value) => mascot.setEnabled(value),
+    autoRound: (value) => autoRound.setEnabled(value),
+    autoRoundMode: (value) => {
+      autoMode = value;
+    },
   });
 
   installArrowPaste(); // pegar el nombre del último contacto en la resolución agrega « →»

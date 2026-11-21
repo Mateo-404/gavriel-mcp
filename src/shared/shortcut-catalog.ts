@@ -74,7 +74,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
     scope: 'cuenta',
     keys: ['Alt', 'Enter'],
     chord: true,
-    description: 'Ronda de llamadas: llama al siguiente contacto tildado (si hay una llamada en curso, la corta y llama al siguiente). Dos rondas como máximo; Alt+N reintenta a mano sin mover la ronda.',
+    description: 'Ronda de llamadas: llama al siguiente contacto tildado (si hay una llamada en curso, la corta y llama al siguiente). Dos rondas como máximo; Alt+N reintenta a mano sin mover la ronda. Si la llamada no prospera (ocupado, rechazada, contestador, 35 s sin respuesta) la ronda puede seguir sola con la misma cuenta de 5 s.',
   },
   {
     scope: 'cuenta',
@@ -86,7 +86,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
     scope: 'cuenta',
     keys: ['Esc'],
     chord: false,
-    description: 'Vuelve al panel («Volver a panel»). No actúa mientras escribís, con un menú o diálogo abierto ni en pantalla completa.',
+    description: 'Vuelve al panel («Volver a panel»). No actúa mientras escribís, con un menú o diálogo abierto ni en pantalla completa. Durante la cuenta regresiva de la ronda («Llamo al siguiente en 5 s…») la cancela en vez de volver.',
   },
   {
     scope: 'cuenta',

@@ -235,6 +235,26 @@
           <input type="checkbox" id="opt-round" role="switch">
           <span class="switch" aria-hidden="true"></span>
         </label>
+
+        <p class="lead">Además, la ronda puede <strong>seguir sola</strong> cuando la llamada no prosperó: mira el estado del softphone y el audio de la llamada y, si está ocupado, rechazó, el número no existe, saltó un contestador o sonó 35 segundos sin que atienda nadie, corta y llama al siguiente con la misma cuenta regresiva de 5 s de siempre. <kbd>Esc</kbd> cancela esa cuenta. Si atendió una persona, o hablaste vos, <strong>no toca nada</strong>: la ronda espera, como hoy. Solo actúa en las llamadas que arranca <kbd>Alt</kbd>+<kbd>Enter</kbd>; <kbd>Alt</kbd>+<kbd>N</kbd>, el marcador y las llamadas entrantes no se tocan.</p>
+        <label class="row" for="opt-autoround">
+          <span class="row-text">
+            <strong>Avance automático de la ronda</strong>
+            <small>Corta y sigue solo cuando la llamada no prosperó. Se apaga acá cuando quieras.</small>
+          </span>
+          <input type="checkbox" id="opt-autoround" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <div class="row row-static" id="autoround-mode-row">
+          <span class="row-text">
+            <strong>Modo del avance automático</strong>
+            <small id="autoround-mode-help"></small>
+          </span>
+          <select id="opt-autoround-mode" class="btn" aria-label="Modo del avance automático">
+            <option value="test">Modo prueba (solo avisa)</option>
+            <option value="live">Activo (corta y sigue)</option>
+          </select>
+        </div>
       </section>
 
       <section id="indice" class="block" aria-labelledby="h-indice">

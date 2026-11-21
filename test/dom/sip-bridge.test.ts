@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { findSipContext, installSipBridge, runSipAction } from '../../src/content/sip-bridge';
+import { callInfo, findSipContext, installSipBridge, runSipAction } from '../../src/content/sip-bridge';
 import { createSipClient } from '../../src/content/sip';
 
 interface FakeSip {
@@ -138,5 +138,32 @@ describe('silencio del micrófono por el puente', () => {
     mountProvider(fakeSip({ calling: true, incoming: null }));
     expect(runSipAction('mute')).toMatchObject({ ok: false, reason: 'error' });
     expect(runSipAction('unmute')).toMatchObject({ ok: false, reason: 'error' });
+  });
+});
+
+describe('callInfo (avance automático de la ronda)', () => {
+  test('devuelve estado y solo las líneas de llamada desde el último «Llamando», sin el número', () => {
+    mountProvider({
+      ...fakeSip({ calling: true }),
+      status: 'llamando…',
+      logs: [
+        '[07:30:00] SIP registrado',
+        '[07:31:00] Llamando a 3425370985…',
+        '[07:31:05] Llamada fallida: Busy',
+        '[07:35:47] Llamando a 3425370985…',
+        '[07:35:48] SDP answer (remote)',
+        '[07:35:51] Llamada confirmada',
+        '[07:36:10] ICE: ready() JsSIP tras 1s',
+      ],
+    });
+    const info = callInfo();
+    expect(info).toEqual({ ok: true, status: 'llamando…', calling: true, lines: ['[07:35:47] Llamando', '[07:35:51] Llamada confirmada'] });
+    expect(JSON.stringify(info)).not.toMatch(/\d{6,}/); // ningún teléfono sale del mundo de la página
+  });
+
+  test('sin softphone o sin llamada en el registro, no inventa nada', () => {
+    expect(callInfo().ok).toBe(false);
+    mountProvider({ ...fakeSip(), status: 'registrado', logs: ['[07:30:00] SIP registrado'] });
+    expect(callInfo()).toMatchObject({ ok: true, calling: false, lines: [] });
   });
 });

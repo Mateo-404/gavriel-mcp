@@ -19,6 +19,7 @@
 import { SIP_REQUEST_EVENT, SIP_RESULT_EVENT } from '../shared/constants';
 import { serveRpc } from '../shared/page-rpc';
 import { isMicMuted, setMicMuted, toggleMic } from './mic';
+import { readVoice, stopVoice } from './voice-meter';
 
 type SipAction = 'hangup' | 'answer' | 'reject' | 'state' | 'mute' | 'unmute' | 'caller';
 
@@ -136,12 +137,38 @@ declare global {
   }
 }
 
+/**
+ * Lo que el avance automático de la ronda necesita saber de la llamada: el estado del softphone y las líneas de su registro
+ * desde la última «Llamando…» (así no importa si Gavriel recorta el registro). Los números de teléfono nunca salen: la línea
+ * «Llamando a <número>…» se reduce a «Llamando». Solo se devuelven las líneas de llamadas, no el resto del registro.
+ */
+export function callInfo(root: ParentNode = document): { ok: boolean; status: string; calling: boolean; lines: string[] } {
+  const sip = findSipContext(root) as (SipContext & { status?: unknown; logs?: unknown }) | null;
+  if (!sip) return { ok: false, status: '', calling: false, lines: [] };
+  const all = Array.isArray(sip.logs) ? sip.logs.filter((l): l is string => typeof l === 'string') : [];
+  let from = -1;
+  all.forEach((line, i) => {
+    if (/Llamando a/i.test(line)) from = i;
+  });
+  const lines = (from >= 0 ? all.slice(from) : [])
+    .filter((l) => /Llamando a|Llamada (confirmada|fallida|terminada|cortada)/i.test(l))
+    .map((l) => l.replace(/Llamando a .*/i, 'Llamando').slice(0, 120));
+  return { ok: true, status: typeof sip.status === 'string' ? sip.status.slice(0, 40) : '', calling: !!sip.calling, lines };
+}
+
 export function installSipBridge(): void {
   // Una sola vez por página: si el script se inyectara dos veces, un pedido de colgar no debe ejecutarse dos veces
   if (window.__gvSipBridge) return;
   window.__gvSipBridge = true;
-  const actions: readonly string[] = ['hangup', 'answer', 'reject', 'state', 'mute', 'unmute', 'caller'];
-  serveRpc({ request: SIP_REQUEST_EVENT, result: SIP_RESULT_EVENT }, ({ action }) =>
-    typeof action === 'string' && actions.includes(action) ? { ...runSipAction(action as SipAction) } : undefined,
-  );
+  const actions: readonly string[] = ['hangup', 'answer', 'reject', 'state', 'mute', 'unmute', 'caller', 'poll', 'voiceStop'];
+  serveRpc({ request: SIP_REQUEST_EVENT, result: SIP_RESULT_EVENT }, ({ action }) => {
+    if (typeof action !== 'string' || !actions.includes(action)) return undefined;
+    // Un solo pedido por vuelta para el piloto: registro de la llamada + lo que midió el audio
+    if (action === 'poll') return { ...callInfo(), voice: readVoice() };
+    if (action === 'voiceStop') {
+      stopVoice();
+      return { ok: true };
+    }
+    return { ...runSipAction(action as SipAction) };
+  });
 }
