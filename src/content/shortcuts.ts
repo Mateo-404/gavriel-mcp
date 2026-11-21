@@ -461,7 +461,7 @@ function main(): void {
 
   // Avance automático de la ronda (ver auto-round.ts): decide solo cuándo cortar y seguir; en modo prueba solo avisa
   let autoMode: AutoMode = 'test';
-  let autoSeconds = 60;
+  let autoSeconds = 50;
   const autoRound = createAutoRound({
     sip,
     mode: () => autoMode,

@@ -7,7 +7,7 @@
  *  - Seguro: cortaste vos la llamada sin haber hablado → se sigue con el próximo contacto.
  *  - Seguro: tonos de la red de Argentina (UIT-T E.180, 425 Hz): ocupado (0,3 s sí / 0,2 s no, tres ciclos) y «número
  *    inexistente» (tres tonos SIT). El tono de llamada (1 s sí / 4 s no) nunca se confunde con ellos.
- *  - Seguro: línea muerta, silencio TOTAL 8 s después de atender (sin tono ni ruido ni voz).
+ *  - Seguro: línea muerta, silencio TOTAL 25 s después de atender (sin tono ni ruido ni voz).
  *  - Duración fija: pasado el tiempo elegido, si no hablaste vos, se corta y se sigue.
  *  - Si hablaste vos (tu micrófono), hay una conversación: no se toca nada, pase lo que pase.
  * La voz del otro lado NO se interpreta (persona o contestador se confundían): solo se mide, para el registro.
@@ -18,12 +18,12 @@
 // Constantes (las de tiempo vienen de la App operador y de AMD de Asterisk y Twilio; ver el plan)
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** Sin que hable nadie desde que se marcó: se corta y se sigue (por defecto; se elige en Opciones entre 35 y 120 s). */
-export const RING_TIMEOUT_MS = 60_000;
+/** Sin que hable nadie desde que se marcó: se corta y se sigue (50 s por defecto; se elige en Opciones entre 35 y 120 s). */
+export const RING_TIMEOUT_MS = 50_000;
 /** Tiempos entre los que se puede elegir (segundos). */
-export const RING_TIMEOUT_CHOICES = [35, 45, 60, 90, 120] as const;
-/** Línea muerta: la central atendió pero no llegó ni un tono ni ruido en este tiempo (AMD: initialSilence 2,5 s; Twilio: SilenceTimeout 5 s). */
-export const DEAD_AIR_MS = 8000;
+export const RING_TIMEOUT_CHOICES = [35, 45, 50, 60, 90, 120] as const;
+/** Línea muerta: la central atendió pero no llegó ni un tono ni ruido en este tiempo (más paciente que AMD de Asterisk, 2,5 s, y que Twilio, 5 s: el silencio total es raro y cortar por error es peor que esperar). */
+export const DEAD_AIR_MS = 25_000;
 /** Energía mínima que cuenta como «hay algo en la línea» (ruido, un tono, voz). */
 export const LINE_ENERGY = 0.004;
 /** Cortaron del otro lado antes de esto sin que hables vos: no fue una conversación. */

@@ -155,13 +155,13 @@ describe('decisión sobre la llamada de la ronda', () => {
     expect(decide(view({ lines: [line('failed', 'Canceled')] })).action).toBe('none');
   });
 
-  test('ocupado, SIT y la duración fija (60 s por defecto) cortan solos; la voz grabada o hablada NO decide nada', () => {
+  test('ocupado, SIT y la duración fija (50 s por defecto) cortan solos; la voz grabada o hablada NO decide nada', () => {
     expect(decide(view({ verdict: 'busy' }))).toEqual({ action: 'hangup', reason: 'Ocupado' });
     expect(decide(view({ verdict: 'sit' }))).toEqual({ action: 'hangup', reason: 'Número inexistente' });
     expect(decide(view({ verdict: 'machine' })).action).toBe('wait'); // aunque el medidor viera una grabación, no corta por eso
-    expect(decide(view({ verdict: 'unknown', elapsedMs: 59_000 })).action).toBe('wait');
-    expect(decide(view({ elapsedMs: 60_000, verdict: 'ringing' })).action).toBe('hangup');
-    expect(decide(view({ elapsedMs: 59_000, verdict: 'ringing' })).action).toBe('wait');
+    expect(decide(view({ verdict: 'unknown', elapsedMs: 49_000 })).action).toBe('wait');
+    expect(decide(view({ elapsedMs: 50_000, verdict: 'ringing' })).action).toBe('hangup');
+    expect(decide(view({ elapsedMs: 49_000, verdict: 'ringing' })).action).toBe('wait');
   });
 
   test('si hablaste vos no se toca nada (ni por el tiempo ni por una falla); la voz del otro lado no cuenta', () => {
@@ -190,30 +190,31 @@ describe('decisión sobre la llamada de la ronda', () => {
 });
 
 describe('línea muerta y tiempo de espera elegido', () => {
-  test('silencio total 8 s después de atender: «dead» (sin timbrado); con ruido o tono, no', () => {
-    expect(verdict([['silence', 9000]])).toBe('dead'); // el silencio de prueba está bajo el umbral de energía de la línea
+  test('silencio total 25 s después de atender: «dead» (sin timbrado); con ruido o tono, no', () => {
+    expect(verdict([['silence', 26_000]])).toBe('dead'); // el silencio de prueba está bajo el umbral de energía de la línea
     const quiet = Array.from({ length: N }, () => 0);
     let m = newMeter();
     let t = 1000;
-    for (let at = 0; at < 9000; at += 50) {
+    for (let at = 0; at < 26_000; at += 50) {
       m = push(m, classifyFrame(quiet, RATE), t);
       t += 50;
     }
     expect(verdictOf(m, t)).toBe('dead');
-    expect(verdictOf(m, 1000 + 7000)).not.toBe('dead'); // a los 7 s todavía no
+    expect(verdictOf(m, 1000 + 24_000)).not.toBe('dead'); // a los 24 s todavía no
+    expect(verdictOf(m, 1000 + 25_000)).toBe('dead');
     // un tono raro (energía que no se reconoce) NO es línea muerta
-    expect(verdict([['tone', 500], ['silence', 8500]])).not.toBe('dead');
-    expect(verdict([['speech', 300], ['silence', 8700]])).not.toBe('dead');
+    expect(verdict([['tone', 500], ['silence', 26_000]])).not.toBe('dead');
+    expect(verdict([['speech', 300], ['silence', 26_000]])).not.toBe('dead');
   });
 
   test('«dead» corta y sigue con el motivo «Sin timbrado»', () => {
     expect(decide({ lines: [{ kind: 'dial', cause: '' }], elapsedMs: 10_000, talkedMs: null, verdict: 'dead', operatorSpoke: false })).toEqual({ action: 'hangup', reason: 'Sin timbrado' });
   });
 
-  test('el tiempo de espera es el elegido (60 s por defecto)', () => {
+  test('el tiempo de espera es el elegido (50 s por defecto)', () => {
     const base = { lines: [{ kind: 'dial' as const, cause: '' }], talkedMs: null, verdict: 'ringing' as const, operatorSpoke: false };
     expect(decide({ ...base, elapsedMs: 40_000 }).action).toBe('wait'); // antes cortaba a los 35 s
-    expect(decide({ ...base, elapsedMs: 60_000 })).toEqual({ action: 'hangup', reason: 'Sonó 60 s sin respuesta' });
+    expect(decide({ ...base, elapsedMs: 50_000 })).toEqual({ action: 'hangup', reason: 'Sonó 50 s sin respuesta' });
     expect(decide({ ...base, elapsedMs: 40_000, ringTimeoutMs: 35_000 }).action).toBe('hangup');
     expect(decide({ ...base, elapsedMs: 100_000, ringTimeoutMs: 120_000 }).action).toBe('wait');
   });
