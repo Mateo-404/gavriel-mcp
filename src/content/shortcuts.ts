@@ -35,7 +35,7 @@ import { createDataStore } from './data-store';
 import { createMascot } from './mascot';
 import { createDialogConfirm, runAfterEnd, watchInterventionEnd } from './dialog-confirm';
 import { createIndexFeature } from './index-feature';
-import { createLastContact } from './last-contact';
+import { createLastContact, installArrowPaste } from './last-contact';
 import { createMusic } from './music-feature';
 import {
   type Contact,
@@ -734,6 +734,7 @@ function main(): void {
     mascot: (value) => mascot.setEnabled(value),
   });
 
+  installArrowPaste(); // pegar el nombre del último contacto en la resolución agrega « →»
   const start = (): void => {
     watchDom(decorate, { delayMs: 150, fallbackMs: 1500 });
     document.addEventListener('focusin', (event) => {

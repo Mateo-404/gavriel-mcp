@@ -98,7 +98,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
     scope: 'cuenta',
     keys: ['Alt', 'Shift'],
     chord: true,
-    description: 'Copia el nombre de la última persona a la que llamaste, con un espacio y una flecha al final («Nombre →»), al instante.',
+    description: 'Copia el nombre de la última persona a la que llamaste, al instante. Al pegarlo en la resolución queda «Nombre →».',
   },
   {
     scope: 'llamadas',
