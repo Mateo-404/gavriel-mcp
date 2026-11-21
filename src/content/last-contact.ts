@@ -29,8 +29,41 @@ export interface LastContactDeps {
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Lo que se copia: el nombre, un espacio y una flecha, listo para pegar en la resolución y seguir escribiendo. */
+/** Lo que se agrega al pegar el nombre en la resolución: un espacio y una flecha, para seguir escribiendo. */
 export const withArrow = (name: string): string => `${name} →`;
+
+/** Último nombre que se copió con Alt+Shift (al portapapeles va SOLO el nombre; la flecha se agrega al pegarlo acá). */
+let copiedName: string | null = null;
+export const lastCopiedName = (): string | null => copiedName;
+
+/**
+ * Al pegar en la resolución de un diálogo (cerrar intervención, observación…) el nombre que se copió con Alt+Shift,
+ * se pega «Nombre →». En cualquier otro lugar, o con otro texto, el pegado es el de siempre. Devuelve cómo se saca.
+ */
+export function installArrowPaste(doc: Document = document): () => void {
+  const onPaste = (event: ClipboardEvent): void => {
+    const name = copiedName;
+    const target = event.target;
+    if (!name || !(target instanceof HTMLTextAreaElement) || !target.closest('[data-slot="dialog-content"], [role="alertdialog"]')) return;
+    if (target.disabled || target.readOnly) return;
+    if ((event.clipboardData?.getData('text/plain') ?? '').trim() !== name) return;
+    event.preventDefault();
+    const text = withArrow(name);
+    // insertText dispara los eventos de entrada que React espera (y se puede deshacer con Ctrl+Z)
+    let done = false;
+    try {
+      done = doc.execCommand('insertText', false, text);
+    } catch {
+      done = false;
+    }
+    if (!done) {
+      target.setRangeText(text, target.selectionStart, target.selectionEnd, 'end');
+      target.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  };
+  doc.addEventListener('paste', onPaste, true);
+  return () => doc.removeEventListener('paste', onPaste, true);
+}
 
 async function waitFor<T>(read: () => T | null | undefined, ms: number): Promise<T | null> {
   for (let waited = 0; waited < ms; waited += 50) {
@@ -156,16 +189,18 @@ export function createLastContact({ visible, toast, known }: LastContactDeps): (
       // 1) Instantáneo: del historial de llamadas y los contactos que la página ya recibió
       const quick = known?.();
       if (quick) {
-        const copiedQuick = await copyText(withArrow(quick));
-        return toast(copiedQuick ? `Copiado: ${withArrow(quick)}` : `No pude copiar (${quick})`);
+        const copiedQuick = await copyText(quick);
+        if (copiedQuick) copiedName = quick.trim();
+        return toast(copiedQuick ? `Copiado: ${quick}` : `No pude copiar (${quick})`);
       }
       // 2) Respaldo: leerlo de la pantalla (Historial de eventos)
       toast('Buscando la última llamada…');
       await showHistory();
       const name = await findLastName();
       if (!name) return toast('No encontré llamadas con nombre en esta cuenta');
-      const copied = await copyText(withArrow(name));
-      toast(copied ? `Copiado: ${withArrow(name)}` : `No pude copiar (${name})`);
+      const copied = await copyText(name);
+      if (copied) copiedName = name.trim();
+      toast(copied ? `Copiado: ${name}` : `No pude copiar (${name})`);
     } finally {
       running = false;
     }
