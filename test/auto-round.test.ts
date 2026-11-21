@@ -1,0 +1,183 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  type Frame,
+  type MeterState,
+  type Verdict,
+  classifyFrame,
+  decide,
+  describe as describeDecision,
+  failReason,
+  goertzel,
+  isStaleCall,
+  newMeter,
+  parseLogLine,
+  push,
+  rmsOf,
+  verdictOf,
+} from '../src/shared/auto-round';
+
+const RATE = 48_000;
+const N = 1024;
+const sine = (freq: number, amp = 0.2): number[] => Array.from({ length: N }, (_, i) => amp * Math.sin((2 * Math.PI * freq * i) / RATE));
+/** Ruido con energía de voz (varias frecuencias mezcladas, sin un tono dominante). */
+const speech = (amp = 0.08): number[] =>
+  Array.from({ length: N }, (_, i) => amp * (Math.sin(i * 0.31) + Math.sin(i * 0.77 + 1) + Math.sin(i * 1.9 + 2) + Math.sin(i * 0.13)) * 0.25);
+const silence = (): number[] => Array.from({ length: N }, () => 0.0005);
+
+type Seg = [kind: 'tone' | 'speech' | 'silence' | 'sit1' | 'sit2' | 'sit3', ms: number];
+/** Corre una secuencia de segmentos por el medidor (un cuadro cada 50 ms) y devuelve el estado y el instante final. */
+function run(segments: Seg[], start = 0): { m: MeterState; t: number; frames: Frame[] } {
+  let m = newMeter();
+  let t = start;
+  const frames: Frame[] = [];
+  for (const [kind, ms] of segments) {
+    for (let at = 0; at < ms; at += 50) {
+      const samples =
+        kind === 'tone' ? sine(425) : kind === 'speech' ? speech() : kind === 'sit1' ? sine(913) : kind === 'sit2' ? sine(1370) : kind === 'sit3' ? sine(1776) : silence();
+      const f = classifyFrame(samples, RATE);
+      frames.push(f);
+      m = push(m, f, t);
+      t += 50;
+    }
+  }
+  return { m, t, frames };
+}
+const verdict = (segments: Seg[], op = false): Verdict => {
+  const { m, t } = run(segments);
+  return verdictOf(m, t, op);
+};
+
+describe('audio: de muestras a cuadros', () => {
+  test('goertzel mide la amplitud de un seno y casi nada en otra frecuencia', () => {
+    expect(goertzel(sine(425, 0.3), 425, RATE)).toBeCloseTo(0.3, 1);
+    expect(goertzel(sine(425, 0.3), 1370, RATE)).toBeLessThan(0.03);
+    expect(goertzel([], 425, RATE)).toBe(0);
+    expect(rmsOf(sine(425, 0.2))).toBeCloseTo(0.2 / Math.SQRT2, 2);
+  });
+
+  test('classifyFrame distingue silencio, tono de la red, SIT y voz', () => {
+    expect(classifyFrame(silence(), RATE)).toMatchObject({ tone: 0, sit: 0, voice: false });
+    expect(classifyFrame(sine(425), RATE)).toMatchObject({ tone: 425, voice: false });
+    expect(classifyFrame(sine(913), RATE)).toMatchObject({ sit: 1, voice: false });
+    expect(classifyFrame(sine(1776), RATE)).toMatchObject({ sit: 3 });
+    expect(classifyFrame(speech(), RATE)).toMatchObject({ tone: 0, sit: 0, voice: true });
+    expect(classifyFrame(speech(0.002), RATE).voice).toBe(false); // ruido de línea: no es voz
+  });
+});
+
+describe('medidor: tonos y voz a lo largo del tiempo', () => {
+  test('el tono de llamada (1 s sí, 4 s no) es «sigue sonando», aunque la central ya haya confirmado', () => {
+    expect(verdict([['tone', 1000], ['silence', 4000], ['tone', 1000], ['silence', 2000]])).toBe('ringing');
+  });
+
+  test('ocupado (0,3 s sí, 0,2 s no) y congestión (0,3 s / 0,4 s) se reconocen en dos ciclos', () => {
+    const busy: Seg[] = [['tone', 300], ['silence', 200], ['tone', 300], ['silence', 200], ['tone', 300], ['silence', 200]];
+    expect(verdict(busy)).toBe('busy');
+    const congestion: Seg[] = [['tone', 300], ['silence', 400], ['tone', 300], ['silence', 400], ['tone', 300], ['silence', 400]];
+    expect(verdict(congestion)).toBe('busy');
+    expect(verdict([['tone', 300], ['silence', 200]])).not.toBe('busy'); // un solo ciclo no alcanza
+  });
+
+  test('los tres tonos SIT seguidos son «número inexistente»; sueltos no', () => {
+    expect(verdict([['sit1', 300], ['sit2', 300], ['sit3', 300], ['silence', 500]])).toBe('sit');
+    expect(verdict([['sit1', 300], ['silence', 2500], ['sit3', 300]])).not.toBe('sit');
+  });
+
+  test('una persona dice algo corto y espera: «persona»', () => {
+    expect(verdict([['tone', 1000], ['silence', 1500], ['speech', 800], ['silence', 1400]])).toBe('human');
+  });
+
+  test('una grabación habla de corrido: «contestador» (también con pausas chicas entre frases)', () => {
+    expect(verdict([['tone', 1000], ['silence', 1200], ['speech', 4500]])).toBe('machine');
+    expect(verdict([['speech', 1500], ['silence', 600], ['speech', 1500], ['silence', 600], ['speech', 1500]])).toBe('machine');
+  });
+
+  test('si hablaste vos es siempre una persona; sin tono ni voz todavía no se sabe', () => {
+    expect(verdict([['speech', 6000]], true)).toBe('human');
+    expect(verdict([['silence', 3000]])).toBe('unknown');
+  });
+});
+
+describe('registro del softphone', () => {
+  test('interpreta las líneas de Gavriel con y sin hora', () => {
+    expect(parseLogLine('[07:35:47] Llamando')).toEqual({ kind: 'dial', cause: '' });
+    expect(parseLogLine('[07:36:01] Llamada confirmada')).toEqual({ kind: 'confirmed', cause: '' });
+    expect(parseLogLine('[07:36:09] Llamada fallida: Busy')).toEqual({ kind: 'failed', cause: 'Busy' });
+    expect(parseLogLine('Llamada terminada: Terminated')).toEqual({ kind: 'ended', cause: 'Terminated' });
+    expect(parseLogLine('[07:36:12] Llamada cortada por usuario').kind).toBe('cut');
+    expect(parseLogLine('[07:35:47] SIP registrado').kind).toBe('other');
+  });
+
+  test('los motivos de falla salen en español', () => {
+    expect([['Busy'], ['No Answer'], ['Rejected'], ['Not Found'], ['Connection Error']].map(([c]) => failReason(c!))).toEqual([
+      'Ocupado',
+      'No contesta',
+      'Rechazada',
+      'Número inexistente',
+      'La llamada falló',
+    ]);
+  });
+});
+
+describe('registro viejo', () => {
+  const at = (h: number, m: number, s: number): Date => new Date(2026, 10, 21, h, m, s);
+  test('una llamada anterior al armado es vieja; la del mismo instante o recién marcada, no', () => {
+    expect(isStaleCall('[07:31:00] Llamando', at(7, 35, 47))).toBe(true);
+    expect(isStaleCall('[07:35:46] Llamando', at(7, 35, 47))).toBe(false); // 1 s antes: es la de esta llamada
+    expect(isStaleCall('[07:35:48] Llamando', at(7, 35, 47))).toBe(false); // 1 s después: el reloj de la página difiere
+    expect(isStaleCall('Llamando', at(7, 35, 47))).toBe(false); // sin hora legible no se puede saber
+    expect(isStaleCall('[23:59:58] Llamando', at(0, 0, 1))).toBe(false); // cruzó la medianoche
+  });
+});
+
+describe('decisión sobre la llamada de la ronda', () => {
+  const view = (over: Partial<Parameters<typeof decide>[0]> = {}): Parameters<typeof decide>[0] => ({
+    lines: [{ kind: 'dial', cause: '' }],
+    elapsedMs: 5000,
+    talkedMs: null,
+    verdict: 'ringing',
+    operatorSpoke: false,
+    ...over,
+  });
+  const line = (kind: 'confirmed' | 'failed' | 'ended' | 'cut', cause = ''): { kind: typeof kind; cause: string } => ({ kind, cause });
+
+  test('sonando y con tiempo: espera', () => {
+    expect(decide(view()).action).toBe('wait');
+    expect(decide(view({ lines: [{ kind: 'dial', cause: '' }, line('confirmed')], verdict: 'ringing', elapsedMs: 20_000 })).action).toBe('wait');
+  });
+
+  test('fallida sin haber cortado: sigue con el siguiente y dice por qué', () => {
+    expect(decide(view({ lines: [line('failed', 'Busy')] }))).toEqual({ action: 'next', reason: 'Ocupado' });
+    expect(decide(view({ lines: [line('failed', 'Not Found')] }))).toEqual({ action: 'next', reason: 'Número inexistente' });
+    expect(decide(view({ lines: [line('failed', 'Canceled')] })).action).toBe('none');
+  });
+
+  test('ocupado, SIT, contestador y 35 s cortan solos', () => {
+    expect(decide(view({ verdict: 'busy' }))).toEqual({ action: 'hangup', reason: 'Ocupado' });
+    expect(decide(view({ verdict: 'sit' }))).toEqual({ action: 'hangup', reason: 'Número inexistente' });
+    expect(decide(view({ verdict: 'machine' }))).toEqual({ action: 'hangup', reason: 'Contestador' });
+    expect(decide(view({ elapsedMs: 35_000, verdict: 'ringing' })).action).toBe('hangup');
+    expect(decide(view({ elapsedMs: 34_000, verdict: 'ringing' })).action).toBe('wait');
+  });
+
+  test('si atendió una persona o hablaste vos, no se toca nada (ni por los 35 s)', () => {
+    expect(decide(view({ verdict: 'human', elapsedMs: 50_000 })).action).toBe('stay');
+    expect(decide(view({ operatorSpoke: true, verdict: 'machine' })).action).toBe('stay');
+    expect(decide(view({ operatorSpoke: true, lines: [line('failed', 'Busy')] })).action).toBe('stay');
+  });
+
+  test('si cortaste vos, la ronda no decide por vos', () => {
+    expect(decide(view({ lines: [line('confirmed'), line('cut'), line('ended', 'Terminated')], verdict: 'machine' })).action).toBe('none');
+  });
+
+  test('cortaron del otro lado: antes de 30 s sin hablar sigue; después se queda', () => {
+    expect(decide(view({ lines: [line('confirmed'), line('ended', 'Terminated')], talkedMs: 8000, verdict: 'unknown' }))).toEqual({ action: 'next', reason: 'Cortaron sin hablar' });
+    expect(decide(view({ lines: [line('confirmed'), line('ended', 'Terminated')], talkedMs: 45_000, verdict: 'unknown' })).action).toBe('stay');
+  });
+
+  test('los avisos dicen si fue prueba o en serio', () => {
+    expect(describeDecision({ action: 'hangup', reason: 'Contestador' }, 'test')).toBe('Modo prueba: Contestador → cortaría y llamaría al siguiente');
+    expect(describeDecision({ action: 'next', reason: 'Ocupado' }, 'live')).toBe('Ocupado → siguiente');
+    expect(describeDecision({ action: 'stay', reason: 'Atendió una persona' }, 'live')).toBe('Atendió una persona: la ronda espera');
+  });
+});

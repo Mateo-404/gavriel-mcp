@@ -22,6 +22,7 @@ import { getAuthHeader, installNetTap } from './net-tap';
 import { installMicTracker } from './mic';
 import { installPushGuard } from './push-guard';
 import { installRtcFix } from './rtc-fix';
+import { installVoiceMeter } from './voice-meter';
 import { installSipBridge } from './sip-bridge';
 import { soundNameFromUrl } from '../shared/sounds';
 import { SOUND_REPLACE_EVENT, SOUND_REPLACE_REQUEST, dataUrlToBlob, parseReplacements } from '../shared/sound-files';
@@ -57,6 +58,8 @@ function main(): void {
   installPushGuard(root);
   // Audio de las llamadas entrantes con la central: limpia la oferta SDP (ver rtc-fix.ts)
   installRtcFix();
+  // Mide el audio de la llamada de la ronda para el avance automático (solo etiquetas y tiempos; ver voice-meter.ts)
+  installVoiceMeter();
   // Lecturas propias para el índice de cuentas, con la sesión de la página (ver gavriel-api.ts)
   installGavrielApi(getAuthHeader);
 

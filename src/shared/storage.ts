@@ -14,6 +14,7 @@ export function sanitizeSettings(raw: Record<string, unknown>): Settings {
   return {
     ...switches,
     notifyTypes: Array.isArray(raw.notifyTypes) ? [...new Set(raw.notifyTypes.filter(isAlertType))] : [...DEFAULT_SETTINGS.notifyTypes],
+    autoRoundMode: raw.autoRoundMode === 'live' ? 'live' : 'test',
     mutedSounds: isNames(raw.mutedSounds) ? raw.mutedSounds : [...DEFAULT_SETTINGS.mutedSounds],
     knownSounds: isNames(raw.knownSounds) ? raw.knownSounds : [...DEFAULT_SETTINGS.knownSounds],
     soundVolumes: sanitizeVolumes(raw.soundVolumes),

@@ -44,6 +44,8 @@ export const SWITCH_DEFAULTS = {
   accountIndex: true,
   /** «Vigía», la mascota que acompaña en una esquina y reacciona a llamadas, música y eventos (ver mascot.ts). */
   mascot: true,
+  /** Avance automático de la ronda: corta y sigue solo si la llamada no prosperó (ver auto-round.ts). Su modo se elige aparte. */
+  autoRound: true,
 } as const;
 
 export type SwitchKey = keyof typeof SWITCH_DEFAULTS;
@@ -53,6 +55,8 @@ export const SWITCH_KEYS = Object.keys(SWITCH_DEFAULTS) as SwitchKey[];
 export type Settings = { [K in SwitchKey]: boolean } & {
   /** Tipos que avisan: BUR, POW, PAN, MED, INC. */
   notifyTypes: string[];
+  /** Avance automático de la ronda: «test» solo avisa lo que haría; «live» corta y sigue. */
+  autoRoundMode: 'test' | 'live';
   /** Nombres (sin extensión) de los sonidos de /sounds/ que se silencian. */
   mutedSounds: string[];
   /** Sonidos que Gavriel ya reprodujo (lista que muestra el popup). */
@@ -71,6 +75,7 @@ export const DEFAULT_SOUNDS: readonly string[] = ['alarm', 'siren', 'beep'];
 export const DEFAULT_SETTINGS: Settings = {
   ...SWITCH_DEFAULTS,
   notifyTypes: ['BUR', 'POW', 'PAN', 'MED', 'INC'],
+  autoRoundMode: 'test',
   mutedSounds: [...DEFAULT_SOUNDS],
   knownSounds: [...DEFAULT_SOUNDS],
   soundVolumes: {},
