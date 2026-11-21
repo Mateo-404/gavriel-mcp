@@ -19,6 +19,8 @@ export type AutoMode = 'test' | 'live';
 export interface AutoRoundDeps {
   sip: Pick<SipClient, 'poll' | 'run' | 'voiceStop'>;
   mode: () => AutoMode;
+  /** Cuánto esperar sonando antes de cortar (ms). */
+  ringTimeoutMs: () => number;
   /** Corta por la interfaz si el puente no pudo. */
   hangUp: () => Promise<void>;
   /** Sigue con el próximo contacto de la ronda (el mismo camino de Alt+Enter). */
@@ -127,6 +129,7 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
         talkedMs: confirmedAt != null && endedAt != null ? endedAt - confirmedAt : null,
         verdict: poll.voice.verdict,
         operatorSpoke: poll.voice.operatorSpoke,
+        ringTimeoutMs: deps.ringTimeoutMs(),
       };
       const d = decide(view);
       if (d.action === 'wait') {

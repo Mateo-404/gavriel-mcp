@@ -60,7 +60,8 @@ Música: si hay Spotify Web (`open.spotify.com`) o YouTube Music (`music.youtube
 | `Llamada fallida` sin haber cortado nadie (ocupado, rechazada, número inexistente, no contesta) | Sigue con el siguiente |
 | Tono de ocupado o congestión en el audio (2 ciclos, ≈1,5 s) o el tono de «número inexistente» (SIT) | Corta y sigue |
 | Contestador: voz grabada de corrido 4 s o más (o 6 s en total) sin saludo corto, sin que hables vos | Corta y sigue |
-| 35 s sin que atienda una persona | Corta y sigue |
+| Sin timbrado: la central atendió pero no llegó nada (ni tono, ni ruido, ni voz) en 8 s | Corta y sigue |
+| Nadie atiende en el tiempo elegido (60 s por defecto; 35, 45, 60, 90 o 120 s en Opciones, contado desde que se marcó) | Corta y sigue |
 | Cortaron del otro lado antes de 30 s sin que hablaras | Sigue |
 | **Atendió una persona** (saludo corto y silencio) **o hablaste vos** | **No toca nada**: la ronda espera, como siempre |
 | Cortaste vos, marcaste a mano o entró una llamada | No decide: sigue vos con `Alt+Enter` |

@@ -18,8 +18,14 @@
 // Constantes (las de tiempo vienen de la App operador y de AMD de Asterisk y Twilio; ver el plan)
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** Sin que hable nadie desde que se marcó: se corta y se sigue. */
-export const RING_TIMEOUT_MS = 35_000;
+/** Sin que hable nadie desde que se marcó: se corta y se sigue (por defecto; se elige en Opciones entre 35 y 120 s). */
+export const RING_TIMEOUT_MS = 60_000;
+/** Tiempos entre los que se puede elegir (segundos). */
+export const RING_TIMEOUT_CHOICES = [35, 45, 60, 90, 120] as const;
+/** Línea muerta: la central atendió pero no llegó ni un tono ni ruido en este tiempo (AMD: initialSilence 2,5 s; Twilio: SilenceTimeout 5 s). */
+export const DEAD_AIR_MS = 8000;
+/** Energía mínima que cuenta como «hay algo en la línea» (ruido, un tono, voz). */
+export const LINE_ENERGY = 0.004;
 /** Cortaron del otro lado antes de esto sin que hables vos: no fue una conversación. */
 export const MIN_TALK_REMOTE_MS = 30_000;
 /** Energía (RMS) por encima de la cual hay voz; por debajo es silencio o ruido de línea. */
@@ -81,7 +87,7 @@ export interface Frame {
 /** Clasifica un bloque de audio remoto: tono de la red, tono SIT, voz o silencio. */
 export function classifyFrame(samples: ArrayLike<number>, rate: number): Frame {
   const rms = rmsOf(samples);
-  if (rms < 0.004) return { rms, tone: 0, sit: 0, voice: false };
+  if (rms < LINE_ENERGY) return { rms, tone: 0, sit: 0, voice: false };
   const pure = rms * Math.SQRT2; // amplitud de un seno puro con esa energía
   let tone = 0;
   let best = 0;
@@ -104,7 +110,7 @@ export function classifyFrame(samples: ArrayLike<number>, rate: number): Frame {
 // Medidor: de cuadros a un veredicto sobre la llamada (tonos y voz a lo largo del tiempo)
 // ---------------------------------------------------------------------------------------------------------------------
 
-export type Verdict = 'unknown' | 'ringing' | 'busy' | 'sit' | 'human' | 'machine';
+export type Verdict = 'unknown' | 'ringing' | 'busy' | 'sit' | 'human' | 'machine' | 'dead';
 
 export interface MeterState {
   /** Tono de la red: encendido ahora, desde cuándo, y duración de los últimos tramos (encendido, apagado). */
@@ -128,6 +134,9 @@ export interface MeterState {
   lastT: number | null;
   /** Primera voz después de que dejó de sonar el tono de llamada (o desde el comienzo si nunca hubo). */
   humanSeen: boolean;
+  /** Primer cuadro recibido y cuánto tiempo hubo algo de energía en la línea (silencio total = línea muerta). */
+  firstT: number;
+  energyMs: number;
 }
 
 export const newMeter = (): MeterState => ({
@@ -147,6 +156,8 @@ export const newMeter = (): MeterState => ({
   lastVoice: null,
   lastT: null,
   humanSeen: false,
+  firstT: 0,
+  energyMs: 0,
 });
 
 /** ¿Es una cadencia rápida de ocupado o congestión? (encendido 0,15 a 0,5 s; apagado 0,1 a 0,6 s) */
@@ -159,6 +170,8 @@ export function push(m: MeterState, f: Frame, t: number): MeterState {
   const n: MeterState = { ...m, cycles: m.cycles };
   const dt = m.lastT == null ? 0 : Math.max(0, t - m.lastT);
   n.lastT = t;
+  if (m.firstT === 0) n.firstT = t;
+  if (f.rms >= LINE_ENERGY) n.energyMs = m.energyMs + dt;
 
   // --- tono de la red ---
   const toneNow = f.tone > 0;
@@ -218,6 +231,9 @@ export function verdictOf(m: MeterState, t: number, operatorSpoke = false): Verd
   if (m.sitDone) return 'sit';
   const recent = m.cycles.filter((c) => c.off > 0).slice(-3); // solo ciclos completos (el último puede estar a medias)
   if (recent.length >= 2 && recent.every(FAST)) return 'busy';
+  // Línea muerta: la central atendió pero no llegó nada (ni tono, ni ruido, ni voz) en DEAD_AIR_MS. Solo con silencio TOTAL:
+  // si hay algo de energía que no se reconoce (un tono raro), no se corta por esto
+  if (m.firstT > 0 && m.energyMs === 0 && t - m.firstT >= DEAD_AIR_MS) return 'dead';
   // Mientras el tono de llamada siga con su cadencia, sigue sonando (aunque la central diga «confirmada»)
   const ringingNow = m.ringSeen && (m.toneOn || m.offSince === 0 || t - m.offSince < 5500) && m.maxBurstMs < GREETING_MAX_MS && m.voicedMs === 0;
   if (ringingNow) return 'ringing';
@@ -286,6 +302,8 @@ export interface CallView {
   talkedMs: number | null;
   verdict: Verdict;
   operatorSpoke: boolean;
+  /** Cuánto esperar sonando antes de cortar (ms); por defecto RING_TIMEOUT_MS. */
+  ringTimeoutMs?: number;
 }
 
 const FAIL_REASONS: [RegExp, string][] = [
@@ -317,8 +335,10 @@ export function decide(v: CallView): Decision {
   }
   if (v.verdict === 'busy') return { action: 'hangup', reason: 'Ocupado' };
   if (v.verdict === 'sit') return { action: 'hangup', reason: 'Número inexistente' };
+  if (v.verdict === 'dead') return { action: 'hangup', reason: 'Sin timbrado' };
   if (v.verdict === 'machine') return { action: 'hangup', reason: 'Contestador' };
-  if (v.elapsedMs >= RING_TIMEOUT_MS) return { action: 'hangup', reason: 'Sonó 35 s sin respuesta' };
+  const limit = v.ringTimeoutMs ?? RING_TIMEOUT_MS;
+  if (v.elapsedMs >= limit) return { action: 'hangup', reason: `Sonó ${Math.round(limit / 1000)} s sin respuesta` };
   return WAIT;
 }
 

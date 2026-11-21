@@ -57,6 +57,8 @@ export type Settings = { [K in SwitchKey]: boolean } & {
   notifyTypes: string[];
   /** Avance automático de la ronda: «test» solo avisa lo que haría; «live» corta y sigue. */
   autoRoundMode: 'test' | 'live';
+  /** Segundos que la ronda espera sonando antes de cortar sola (35, 45, 60, 90 o 120). */
+  autoRoundSeconds: number;
   /** Nombres (sin extensión) de los sonidos de /sounds/ que se silencian. */
   mutedSounds: string[];
   /** Sonidos que Gavriel ya reprodujo (lista que muestra el popup). */
@@ -76,6 +78,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ...SWITCH_DEFAULTS,
   notifyTypes: ['BUR', 'POW', 'PAN', 'MED', 'INC'],
   autoRoundMode: 'test',
+  autoRoundSeconds: 60,
   mutedSounds: [...DEFAULT_SOUNDS],
   knownSounds: [...DEFAULT_SOUNDS],
   soundVolumes: {},

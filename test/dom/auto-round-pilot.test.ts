@@ -3,7 +3,7 @@ import { type AutoMode, createAutoRound } from '../../src/content/auto-round';
 import type { CallPoll } from '../../src/content/sip';
 import type { VoiceReading } from '../../src/content/voice-meter';
 
-const voice = (over: Partial<VoiceReading> = {}): VoiceReading => ({ active: true, verdict: 'ringing', operatorSpoke: false, maxBurstMs: 0, voicedMs: 0, toneHz: 425, cycles: 1, sitSeen: false, ms: 0, ...over });
+const voice = (over: Partial<VoiceReading> = {}): VoiceReading => ({ active: true, verdict: 'ringing', operatorSpoke: false, maxBurstMs: 0, voicedMs: 0, energyMs: 1000, running: true, toneHz: 425, cycles: 1, sitSeen: false, ms: 0, ...over });
 const hhmmss = (d: Date): string => d.toTimeString().slice(0, 8);
 
 /** Piloto con un softphone de mentira: `set` dice qué devuelve la próxima consulta. */
@@ -20,6 +20,7 @@ function setup(mode: AutoMode = 'live') {
       voiceStop: async () => void log.push('voiceStop'),
     },
     mode: () => mode,
+    ringTimeoutMs: () => 35_000,
     hangUp: async () => void log.push('hangUp-ui'),
     next: (why) => log.push(`next:${why}`),
     say: (m) => log.push(`say:${m}`),

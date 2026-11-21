@@ -29,13 +29,16 @@ export interface VoiceReading {
   /** Para afinar los umbrales (sin audio ni números): ráfaga más larga, voz total, tono que se oyó y ciclos de tono. */
   maxBurstMs: number;
   voicedMs: number;
+  /** Cuánto tiempo hubo algo de energía en la línea (0 con silencio total) y si el AudioContext está corriendo. */
+  energyMs: number;
+  running: boolean;
   toneHz: number;
   cycles: number;
   sitSeen: boolean;
   ms: number;
 }
 
-const IDLE: VoiceReading = { active: false, verdict: 'unknown', operatorSpoke: false, maxBurstMs: 0, voicedMs: 0, toneHz: 0, cycles: 0, sitSeen: false, ms: 0 };
+const IDLE: VoiceReading = { active: false, verdict: 'unknown', operatorSpoke: false, maxBurstMs: 0, voicedMs: 0, energyMs: 0, running: false, toneHz: 0, cycles: 0, sitSeen: false, ms: 0 };
 
 interface Session {
   ctx: AudioContext;
@@ -67,6 +70,8 @@ export function readVoice(): VoiceReading {
     operatorSpoke: session.operatorSpoke,
     maxBurstMs: Math.round(m.maxBurstMs),
     voicedMs: Math.round(m.voicedMs),
+    energyMs: Math.round(m.energyMs),
+    running: session.ctx.state === 'running',
     toneHz: m.toneHz,
     cycles: m.cycles.length,
     sitSeen: m.sitStep > 0,
@@ -104,6 +109,11 @@ function start(remote: MediaStreamTrack): void {
     if (!s) return;
     const t = performance.now();
     if (remote.readyState === 'ended' || t - startedAt > MAX_MS) return stopVoice();
+    // Un AudioContext suspendido (el navegador todavía no dejó sonar el audio) da ceros: no se mide, para que no parezca línea muerta
+    if (ctx.state !== 'running') {
+      void ctx.resume().catch(() => {});
+      return;
+    }
     far.read(buf);
     s.meter = push(s.meter, classifyFrame(buf, ctx.sampleRate), t);
     if (near) {

@@ -245,6 +245,19 @@
           <input type="checkbox" id="opt-autoround" role="switch">
           <span class="switch" aria-hidden="true"></span>
         </label>
+        <div class="row row-static">
+          <span class="row-text">
+            <strong>Cuánto esperar sonando</strong>
+            <small>Si nadie atiende en este tiempo desde que se marca, corta y sigue. Una llamada sin timbrado (la central atiende pero no llega ningún tono ni ruido, 8 s) se corta antes, sin esperar este tiempo.</small>
+          </span>
+          <select id="opt-autoround-seconds" class="btn" aria-label="Cuánto esperar sonando">
+            <option value="35">35 segundos</option>
+            <option value="45">45 segundos</option>
+            <option value="60">60 segundos</option>
+            <option value="90">90 segundos</option>
+            <option value="120">2 minutos</option>
+          </select>
+        </div>
         <div class="row row-static" id="autoround-mode-row">
           <span class="row-text">
             <strong>Modo del avance automático</strong>

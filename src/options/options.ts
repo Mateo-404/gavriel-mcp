@@ -120,8 +120,17 @@ function renderAutoMode(settings: Settings): void {
   const select = $<HTMLSelectElement>('opt-autoround-mode');
   select.value = settings.autoRoundMode;
   select.disabled = !settings.autoRound || !settings.callRound;
+  const seconds = $<HTMLSelectElement>('opt-autoround-seconds');
+  seconds.value = String(settings.autoRoundSeconds);
+  seconds.disabled = select.disabled;
   $('autoround-mode-help').textContent = AUTO_HELP[settings.autoRoundMode];
 }
+$<HTMLSelectElement>('opt-autoround-seconds').addEventListener('change', (event) => {
+  void writeSettings({ autoRoundSeconds: Number((event.target as HTMLSelectElement).value) }).then(async () => {
+    render(await readSettings());
+    flashSaved();
+  });
+});
 $<HTMLSelectElement>('opt-autoround-mode').addEventListener('change', (event) => {
   const value = (event.target as HTMLSelectElement).value === 'live' ? 'live' : 'test';
   void writeSettings({ autoRoundMode: value }).then(async () => {

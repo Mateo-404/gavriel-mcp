@@ -1,3 +1,4 @@
+import { RING_TIMEOUT_CHOICES } from './auto-round';
 import { isAlertType } from './event-alerts';
 import { DEFAULT_SETTINGS, SOUND_NAME_PATTERN, SWITCH_DEFAULTS, SWITCH_KEYS, type Settings, type SwitchKey } from './constants';
 
@@ -15,6 +16,7 @@ export function sanitizeSettings(raw: Record<string, unknown>): Settings {
     ...switches,
     notifyTypes: Array.isArray(raw.notifyTypes) ? [...new Set(raw.notifyTypes.filter(isAlertType))] : [...DEFAULT_SETTINGS.notifyTypes],
     autoRoundMode: raw.autoRoundMode === 'live' ? 'live' : 'test',
+    autoRoundSeconds: (RING_TIMEOUT_CHOICES as readonly unknown[]).includes(raw.autoRoundSeconds) ? (raw.autoRoundSeconds as number) : 60,
     mutedSounds: isNames(raw.mutedSounds) ? raw.mutedSounds : [...DEFAULT_SETTINGS.mutedSounds],
     knownSounds: isNames(raw.knownSounds) ? raw.knownSounds : [...DEFAULT_SETTINGS.knownSounds],
     soundVolumes: sanitizeVolumes(raw.soundVolumes),
