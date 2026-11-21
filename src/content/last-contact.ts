@@ -29,6 +29,9 @@ export interface LastContactDeps {
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Lo que se copia: el nombre, un espacio y una flecha, listo para pegar en la resolución y seguir escribiendo. */
+export const withArrow = (name: string): string => `${name} →`;
+
 async function waitFor<T>(read: () => T | null | undefined, ms: number): Promise<T | null> {
   for (let waited = 0; waited < ms; waited += 50) {
     const value = read();
@@ -153,16 +156,16 @@ export function createLastContact({ visible, toast, known }: LastContactDeps): (
       // 1) Instantáneo: del historial de llamadas y los contactos que la página ya recibió
       const quick = known?.();
       if (quick) {
-        const copiedQuick = await copyText(quick);
-        return toast(copiedQuick ? `Copiado: ${quick}` : `No pude copiar (${quick})`);
+        const copiedQuick = await copyText(withArrow(quick));
+        return toast(copiedQuick ? `Copiado: ${withArrow(quick)}` : `No pude copiar (${quick})`);
       }
       // 2) Respaldo: leerlo de la pantalla (Historial de eventos)
       toast('Buscando la última llamada…');
       await showHistory();
       const name = await findLastName();
       if (!name) return toast('No encontré llamadas con nombre en esta cuenta');
-      const copied = await copyText(name);
-      toast(copied ? `Copiado: ${name}` : `No pude copiar (${name})`);
+      const copied = await copyText(withArrow(name));
+      toast(copied ? `Copiado: ${withArrow(name)}` : `No pude copiar (${name})`);
     } finally {
       running = false;
     }
