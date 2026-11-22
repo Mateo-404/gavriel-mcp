@@ -1,0 +1,33 @@
+import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { SWITCH_DEFAULTS } from '../../src/shared/constants';
+import { sanitizeSettings } from '../../src/shared/storage';
+
+const css = readFileSync('static/content/shortcuts.css', 'utf8');
+const start = css.indexOf('Resaltar dirección, Clave y Contraclave');
+const block = css.slice(start, css.indexOf('Estilo «Comodidad»'));
+
+describe('resaltar dirección, Clave y Contraclave', () => {
+  test('todas las reglas actúan solo con html[data-gv-keys] (apagado, no cambia nada)', () => {
+    const rules = block.slice(block.indexOf('*/') + 2).replace(/\/\*[\s\S]*?\*\//g, '');
+    const selectors = [...rules.matchAll(/(^|\})\s*([^{}]+)\{/g)].map((m) => m[2]!.trim());
+    expect(selectors.length).toBeGreaterThan(5);
+    for (const one of selectors.flatMap((s) => s.split(','))) expect(one.trim(), one).toMatch(/^html\[data-gv-keys\] /);
+  });
+
+  test('apunta a la estructura verificada de Gavriel', () => {
+    expect(block).toContain('.account-analysis-text-wrap');
+    expect(block).toContain('.account-analysis-contacts-grid');
+  });
+
+  test('el ajuste viene prendido y se puede apagar', () => {
+    expect(SWITCH_DEFAULTS.accountHighlight).toBe(true);
+    expect(sanitizeSettings({}).accountHighlight).toBe(true);
+    expect(sanitizeSettings({ accountHighlight: false }).accountHighlight).toBe(false);
+  });
+
+  test('la página de Opciones tiene el interruptor y el puente lo aplica', () => {
+    expect(readFileSync('static/options/options.html', 'utf8')).toContain('id="opt-keys"');
+    expect(readFileSync('src/content/bridge.ts', 'utf8')).toContain("'data-gv-keys'");
+  });
+});

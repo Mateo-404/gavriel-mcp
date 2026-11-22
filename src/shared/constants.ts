@@ -48,6 +48,8 @@ export const SWITCH_DEFAULTS = {
   autoRound: true,
   /** Estilo «Comodidad»: IBM Plex Sans, blanco suave, letra de las tarjetas más grande y números de ancho fijo (ver shortcuts.css). */
   comfortUi: true,
+  /** Resalta en la cuenta la dirección, la Clave y la Contraclave (ver shortcuts.css, html[data-gv-keys]). */
+  accountHighlight: true,
 } as const;
 
 export type SwitchKey = keyof typeof SWITCH_DEFAULTS;

@@ -494,6 +494,62 @@ html[data-gv-noanim] .gv-mutebtn { animation: none !important; transition: none 
 .gv-round-auto[data-mode="live"] { background: var(--primary, #a9e6bd); border-color: var(--primary, #a9e6bd); color: var(--primary-foreground, #00170e); }
 .gv-round-auto[data-mode="test"] { border-style: dashed; }
 
+/* ===== Resaltar dirección, Clave y Contraclave (Opciones › Panel de monitoreo) =====
+   Solo actúa con html[data-gv-keys]. Estructura de Gavriel verificada: la dirección es el span.account-analysis-text-wrap de la tarjeta
+   «Localización y contacto»; Clave y Contraclave son los dos hijos de .account-analysis-contacts-grid (la Clave lleva el ojito). */
+html[data-gv-keys] .account-analysis-detail-card div:has(> svg + .account-analysis-text-wrap) {
+  position: relative;
+  overflow: hidden;
+  align-items: center;
+  padding: 0.55rem 0.75rem 0.55rem 1rem;
+  border: 1px solid rgb(134 239 172 / 0.28);
+  border-radius: 0.5rem;
+  background: rgb(134 239 172 / 0.09);
+}
+html[data-gv-keys] .account-analysis-detail-card div:has(> svg + .account-analysis-text-wrap)::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: #86efac;
+}
+html[data-gv-keys] .account-analysis-detail-card div:has(> svg + .account-analysis-text-wrap) > svg { color: #86efac; }
+html[data-gv-keys] .account-analysis-detail-card .account-analysis-text-wrap {
+  color: var(--foreground, #f7f7f7);
+  font-size: 1.15rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+html[data-gv-keys] .account-analysis-contacts-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+html[data-gv-keys] .account-analysis-contacts-grid > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid rgb(245 195 106 / 0.4);
+  border-radius: 0.5rem;
+  background: rgb(245 195 106 / 0.1);
+}
+html[data-gv-keys] .account-analysis-contacts-grid > div:nth-child(2) {
+  border: 1px dashed rgb(255 255 255 / 0.28);
+  background: rgb(255 255 255 / 0.04);
+}
+html[data-gv-keys] .account-analysis-contacts-grid > div > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--foreground, #f7f7f7);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 1.15rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
 /* ===== Estilo «Comodidad» (Opciones › Panel de monitoreo): para muchas horas seguidas =====
    Se apaga con el interruptor: el atributo data-gv-comfort deja de estar y todo vuelve a como era. */
 /* Tipografía Atkinson Hyperlegible Next (o Inter o IBM Plex Sans, a elección; la hoja @font-face se inyecta solo con el ajuste prendido; ver fonts.ts) y blanco suave:
