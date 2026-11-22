@@ -21,7 +21,7 @@ describe('resaltar dirección, Clave y Contraclave', () => {
   });
 
   test('Clave y Contraclave se pintan igual (sin regla aparte por posición) y el texto no pasa de 1 rem', () => {
-    expect(block).not.toContain('nth-child');
+    expect(block).not.toMatch(/contacts-grid[^{]*nth-child/);
     expect(block).not.toContain('dashed');
     const sizes = [...block.matchAll(/font-size:\s*([\d.]+)rem/g)].map((m) => Number(m[1]));
     expect(sizes.length).toBeGreaterThan(1);
@@ -32,6 +32,11 @@ describe('resaltar dirección, Clave y Contraclave', () => {
     expect(block).toContain('span.whitespace-pre-wrap');
     expect(block).toContain('color: #fff');
     expect(block).not.toContain('lucide-clock'); // la fija no lleva reloj: no depender del ícono
+  });
+
+  test('de la tarjeta de localización solo se pinta el nombre de la instaladora (primera columna, segundo span)', () => {
+    expect(block).toContain('> div:first-child > div:first-child > span:nth-child(2)');
+    expect(block).not.toContain('Monitoreo {'); // nada más: ni etiquetas ni monitoreo ni jurisdicción
   });
 
   test('el ajuste viene prendido y se puede apagar', () => {
