@@ -7,10 +7,12 @@
  * la página dibuje, y se apaga desde Ajustes junto con la regla.
  */
 import fontFaces from '../../static/fonts/gavriel-fonts.css' with { type: 'text' };
+import interFaces from '../../static/fonts/inter-fonts.css' with { type: 'text' };
 import plexFaces from '../../static/fonts/plex-fonts.css' with { type: 'text' };
 
 const STYLE_ID = 'gv-fonts';
-const PLEX_ID = 'gv-plex';
+const COMFORT_FONT_ID = 'gv-comfort-font';
+export type ComfortFont = 'inter' | 'plex';
 
 /** `url(archivo.woff2)` -> `url("<URL de la extensión>/fonts/archivo.woff2")` (sirve en Chrome y Firefox). */
 export function localFontCss(css: string, resolve: (path: string) => string): string {
@@ -74,16 +76,19 @@ export function setLocalFonts(enabled: boolean): void {
 }
 
 /**
- * IBM Plex Sans para el estilo «Comodidad» (ver shortcuts.css, html[data-gv-comfort]): se inyecta solo cuando ese ajuste está
- * activo, desde los archivos de la extensión (nada de Google). Las letras se piden recién cuando la página las usa.
+ * Tipografía del estilo «Comodidad» (ver shortcuts.css, html[data-gv-comfort]): Inter o IBM Plex Sans. Se inyecta solo la que
+ * está elegida y solo con el ajuste prendido, desde los archivos de la extensión (nada de Google). Las letras se piden recién
+ * cuando la página las usa.
  */
-export function setComfortFont(enabled: boolean): void {
-  const existing = document.getElementById(PLEX_ID);
+export function setComfortFont(enabled: boolean, font: ComfortFont = 'inter'): void {
+  const existing = document.getElementById(COMFORT_FONT_ID);
   if (!enabled) return existing?.remove();
-  if (existing) return;
+  if (existing?.getAttribute('data-font') === font) return;
+  existing?.remove();
   const style = document.createElement('style');
-  style.id = PLEX_ID;
+  style.id = COMFORT_FONT_ID;
+  style.setAttribute('data-font', font);
   style.setAttribute('data-gv-hint', '');
-  style.textContent = localFontCss(plexFaces, (path) => chrome.runtime.getURL(path));
+  style.textContent = localFontCss(font === 'plex' ? plexFaces : interFaces, (path) => chrome.runtime.getURL(path));
   document.documentElement.append(style);
 }

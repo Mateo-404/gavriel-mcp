@@ -16,6 +16,7 @@ export function sanitizeSettings(raw: Record<string, unknown>): Settings {
     ...switches,
     notifyTypes: Array.isArray(raw.notifyTypes) ? [...new Set(raw.notifyTypes.filter(isAlertType))] : [...DEFAULT_SETTINGS.notifyTypes],
     autoRoundMode: raw.autoRoundMode === 'live' ? 'live' : raw.autoRoundMode === 'test' ? 'test' : 'off',
+    comfortFont: raw.comfortFont === 'plex' ? 'plex' : 'inter',
     comfortSize: raw.comfortSize === 'm' || raw.comfortSize === 'xl' ? raw.comfortSize : 'l',
     autoRoundSeconds: (RING_TIMEOUT_CHOICES as readonly unknown[]).includes(raw.autoRoundSeconds) ? (raw.autoRoundSeconds as number) : 50,
     mutedSounds: isNames(raw.mutedSounds) ? raw.mutedSounds : [...DEFAULT_SETTINGS.mutedSounds],

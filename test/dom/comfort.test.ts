@@ -6,26 +6,32 @@ import { sanitizeSettings } from '../../src/shared/storage';
 const css = readFileSync('static/content/shortcuts.css', 'utf8');
 const block = css.slice(css.indexOf('Estilo «Comodidad»'));
 
-afterEach(() => document.getElementById('gv-plex')?.remove());
+afterEach(() => document.getElementById('gv-comfort-font')?.remove());
 
 describe('estilo Comodidad', () => {
-  test('la fuente se inyecta desde la extensión al prender el ajuste y se retira al apagarlo', () => {
+  test('la tipografía se inyecta desde la extensión (Inter por defecto), se cambia sin duplicarse y se retira al apagar', () => {
     setComfortFont(true);
-    const style = document.getElementById('gv-plex')!;
-    expect(style.textContent).toContain("font-family: 'IBM Plex Sans'");
-    expect(style.textContent).toMatch(/url\("chrome-extension:\/\/[^/]+\/fonts\/plex-sans-latin\.woff2"\)/);
-    expect(style.textContent).not.toContain('googleapis'); // nada de Google
-    setComfortFont(true);
-    expect(document.querySelectorAll('#gv-plex')).toHaveLength(1); // no se duplica
+    const inter = document.getElementById('gv-comfort-font')!;
+    expect(inter.textContent).toContain("font-family: 'Inter'");
+    expect(inter.textContent).toMatch(/url\("chrome-extension:\/\/[^/]+\/fonts\/inter-latin\.woff2"\)/);
+    expect(inter.textContent).not.toContain('googleapis'); // nada de Google
+    setComfortFont(true, 'inter');
+    expect(document.querySelectorAll('#gv-comfort-font')).toHaveLength(1); // no se duplica
+    setComfortFont(true, 'plex'); // cambiar de tipografía reemplaza la hoja
+    expect(document.querySelectorAll('#gv-comfort-font')).toHaveLength(1);
+    expect(document.getElementById('gv-comfort-font')!.textContent).toContain("font-family: 'IBM Plex Sans'");
+    expect(document.getElementById('gv-comfort-font')!.textContent).not.toContain("font-family: 'Inter'");
     setComfortFont(false);
-    expect(document.getElementById('gv-plex')).toBeNull();
+    expect(document.getElementById('gv-comfort-font')).toBeNull();
   });
 
-  test('los archivos de la fuente y su licencia están en el paquete', () => {
-    for (const file of ['plex-sans-latin.woff2', 'plex-sans-latin-ext.woff2', 'plex-fonts.css', 'IBM-Plex-LICENSE.txt']) {
+  test('los archivos de las dos tipografías y sus licencias están en el paquete', () => {
+    for (const file of ['inter-latin.woff2', 'inter-latin-ext.woff2', 'inter-fonts.css', 'Inter-LICENSE.txt', 'plex-sans-latin.woff2', 'plex-sans-latin-ext.woff2', 'plex-fonts.css', 'IBM-Plex-LICENSE.txt']) {
       expect(existsSync(`static/fonts/${file}`)).toBe(true);
     }
-    expect(readFileSync('static/fonts/plex-sans-latin.woff2').subarray(0, 4).toString()).toBe('wOF2');
+    for (const woff of ['inter-latin.woff2', 'inter-latin-ext.woff2', 'plex-sans-latin.woff2', 'plex-sans-latin-ext.woff2']) {
+      expect(readFileSync(`static/fonts/${woff}`).subarray(0, 4).toString()).toBe('wOF2');
+    }
   });
 
   test('todas las reglas del estilo actúan solo con data-gv-comfort (apagado, no cambia nada)', () => {
@@ -58,4 +64,12 @@ describe('estilo Comodidad', () => {
     expect(sanitizeSettings({ comfortSize: 'enorme' }).comfortSize).toBe('l');
     expect(sanitizeSettings({ comfortUi: false }).comfortUi).toBe(false);
   });
+});
+
+test('la tipografía elegida: Inter por defecto, IBM Plex como alternativa, y un valor raro vuelve a Inter', () => {
+  expect(sanitizeSettings({}).comfortFont).toBe('inter');
+  expect(sanitizeSettings({ comfortFont: 'plex' }).comfortFont).toBe('plex');
+  expect(sanitizeSettings({ comfortFont: 'comic' }).comfortFont).toBe('inter');
+  expect(block).toContain("--font-sans: 'Inter'");
+  expect(block).toContain('[data-gv-comfort-font="plex"]');
 });

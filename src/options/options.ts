@@ -112,6 +112,9 @@ function render(settings: Settings): void {
     box.disabled = !settings.notifyEnabled;
   }
   renderAutoMode(settings);
+  const font = $<HTMLSelectElement>('opt-comfort-font');
+  font.value = settings.comfortFont;
+  font.disabled = !settings.comfortUi;
   const size = $<HTMLSelectElement>('opt-comfort-size');
   size.value = settings.comfortSize;
   size.disabled = !settings.comfortUi;
@@ -131,6 +134,12 @@ function renderAutoMode(settings: Settings): void {
   seconds.disabled = select.disabled;
   $('autoround-mode-help').textContent = AUTO_HELP[settings.autoRoundMode];
 }
+$<HTMLSelectElement>('opt-comfort-font').addEventListener('change', (event) => {
+  void writeSettings({ comfortFont: (event.target as HTMLSelectElement).value === 'plex' ? 'plex' : 'inter' }).then(async () => {
+    render(await readSettings());
+    flashSaved();
+  });
+});
 $<HTMLSelectElement>('opt-comfort-size').addEventListener('change', (event) => {
   const picked = (event.target as HTMLSelectElement).value;
   void writeSettings({ comfortSize: picked === 'm' || picked === 'xl' ? picked : 'l' }).then(async () => {

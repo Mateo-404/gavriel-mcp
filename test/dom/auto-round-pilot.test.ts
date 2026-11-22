@@ -41,7 +41,7 @@ function setup(mode: AutoMode = 'live') {
       clock += advanceMs;
       poll = p === null ? null : { ...poll!, ...p };
     },
-    wait: (ms = 40) => new Promise((r) => setTimeout(r, ms)),
+    wait: (ms = 150) => new Promise((r) => setTimeout(r, ms)),
   };
 }
 
