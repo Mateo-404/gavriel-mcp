@@ -28,6 +28,12 @@ describe('resaltar dirección, Clave y Contraclave', () => {
     for (const size of sizes) expect(size).toBeLessThanOrEqual(1);
   });
 
+  test('las notas (fijas y temporales) se pintan en blanco puro por su estructura, no por el ícono', () => {
+    expect(block).toContain('span.whitespace-pre-wrap');
+    expect(block).toContain('color: #fff');
+    expect(block).not.toContain('lucide-clock'); // la fija no lleva reloj: no depender del ícono
+  });
+
   test('el ajuste viene prendido y se puede apagar', () => {
     expect(SWITCH_DEFAULTS.accountHighlight).toBe(true);
     expect(sanitizeSettings({}).accountHighlight).toBe(true);

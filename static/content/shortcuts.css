@@ -520,6 +520,12 @@ html[data-gv-keys] .account-analysis-detail-card .account-analysis-text-wrap {
   font-weight: 600;
   line-height: 1.3;
 }
+/* Notas de la cuenta, fijas y temporales: caja con ícono + <span class="whitespace-pre-wrap"> (la temporal lleva reloj ámbar). Texto en blanco puro y algo más grueso. */
+html[data-gv-keys] .gv-scope > div:has(> svg + span.whitespace-pre-wrap) > span.whitespace-pre-wrap {
+  color: #fff;
+  font-weight: 500;
+  line-height: 1.45;
+}
 html[data-gv-keys] .account-analysis-contacts-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
