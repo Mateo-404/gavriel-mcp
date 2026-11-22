@@ -9,14 +9,16 @@ const block = css.slice(css.indexOf('Estilo «Comodidad»'));
 afterEach(() => document.getElementById('gv-comfort-font')?.remove());
 
 describe('estilo Comodidad', () => {
-  test('la tipografía se inyecta desde la extensión (Inter por defecto), se cambia sin duplicarse y se retira al apagar', () => {
+  test('la tipografía se inyecta desde la extensión (Atkinson por defecto), se cambia sin duplicarse y se retira al apagar', () => {
     setComfortFont(true);
-    const inter = document.getElementById('gv-comfort-font')!;
-    expect(inter.textContent).toContain("font-family: 'Inter'");
-    expect(inter.textContent).toMatch(/url\("chrome-extension:\/\/[^/]+\/fonts\/inter-latin\.woff2"\)/);
-    expect(inter.textContent).not.toContain('googleapis'); // nada de Google
-    setComfortFont(true, 'inter');
+    const atkinson = document.getElementById('gv-comfort-font')!;
+    expect(atkinson.textContent).toContain("font-family: 'Atkinson Hyperlegible Next'");
+    expect(atkinson.textContent).toMatch(/url\("chrome-extension:\/\/[^/]+\/fonts\/atkinson-latin\.woff2"\)/);
+    expect(atkinson.textContent).not.toContain('googleapis'); // nada de Google
+    setComfortFont(true, 'atkinson');
     expect(document.querySelectorAll('#gv-comfort-font')).toHaveLength(1); // no se duplica
+    setComfortFont(true, 'inter');
+    expect(document.getElementById('gv-comfort-font')!.textContent).toContain("font-family: 'Inter'");
     setComfortFont(true, 'plex'); // cambiar de tipografía reemplaza la hoja
     expect(document.querySelectorAll('#gv-comfort-font')).toHaveLength(1);
     expect(document.getElementById('gv-comfort-font')!.textContent).toContain("font-family: 'IBM Plex Sans'");
@@ -25,11 +27,14 @@ describe('estilo Comodidad', () => {
     expect(document.getElementById('gv-comfort-font')).toBeNull();
   });
 
-  test('los archivos de las dos tipografías y sus licencias están en el paquete', () => {
-    for (const file of ['inter-latin.woff2', 'inter-latin-ext.woff2', 'inter-fonts.css', 'Inter-LICENSE.txt', 'plex-sans-latin.woff2', 'plex-sans-latin-ext.woff2', 'plex-fonts.css', 'IBM-Plex-LICENSE.txt']) {
+  test('los archivos de las tres tipografías y sus licencias están en el paquete', () => {
+    const css = ['atkinson-fonts.css', 'inter-fonts.css', 'plex-fonts.css'];
+    const licenses = ['Atkinson-LICENSE.txt', 'Inter-LICENSE.txt', 'IBM-Plex-LICENSE.txt'];
+    const woffs = ['atkinson-latin.woff2', 'atkinson-latin-ext.woff2', 'inter-latin.woff2', 'inter-latin-ext.woff2', 'plex-sans-latin.woff2', 'plex-sans-latin-ext.woff2'];
+    for (const file of [...css, ...licenses, ...woffs]) {
       expect(existsSync(`static/fonts/${file}`)).toBe(true);
     }
-    for (const woff of ['inter-latin.woff2', 'inter-latin-ext.woff2', 'plex-sans-latin.woff2', 'plex-sans-latin-ext.woff2']) {
+    for (const woff of woffs) {
       expect(readFileSync(`static/fonts/${woff}`).subarray(0, 4).toString()).toBe('wOF2');
     }
   });
@@ -66,10 +71,12 @@ describe('estilo Comodidad', () => {
   });
 });
 
-test('la tipografía elegida: Inter por defecto, IBM Plex como alternativa, y un valor raro vuelve a Inter', () => {
-  expect(sanitizeSettings({}).comfortFont).toBe('inter');
+test('la tipografía elegida: Atkinson por defecto, Inter o IBM Plex a elección, y un valor raro vuelve a Atkinson', () => {
+  expect(sanitizeSettings({}).comfortFont).toBe('atkinson');
   expect(sanitizeSettings({ comfortFont: 'plex' }).comfortFont).toBe('plex');
-  expect(sanitizeSettings({ comfortFont: 'comic' }).comfortFont).toBe('inter');
-  expect(block).toContain("--font-sans: 'Inter'");
+  expect(sanitizeSettings({ comfortFont: 'inter' }).comfortFont).toBe('inter');
+  expect(sanitizeSettings({ comfortFont: 'comic' }).comfortFont).toBe('atkinson');
+  expect(block).toContain("--font-sans: 'Atkinson Hyperlegible Next'");
+  expect(block).toContain('[data-gv-comfort-font="inter"]');
   expect(block).toContain('[data-gv-comfort-font="plex"]');
 });

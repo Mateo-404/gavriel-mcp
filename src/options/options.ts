@@ -135,7 +135,8 @@ function renderAutoMode(settings: Settings): void {
   $('autoround-mode-help').textContent = AUTO_HELP[settings.autoRoundMode];
 }
 $<HTMLSelectElement>('opt-comfort-font').addEventListener('change', (event) => {
-  void writeSettings({ comfortFont: (event.target as HTMLSelectElement).value === 'plex' ? 'plex' : 'inter' }).then(async () => {
+  const picked = (event.target as HTMLSelectElement).value;
+  void writeSettings({ comfortFont: picked === 'plex' || picked === 'inter' ? picked : 'atkinson' }).then(async () => {
     render(await readSettings());
     flashSaved();
   });

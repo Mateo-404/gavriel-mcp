@@ -496,11 +496,14 @@ html[data-gv-noanim] .gv-mutebtn { animation: none !important; transition: none 
 
 /* ===== Estilo «Comodidad» (Opciones › Panel de monitoreo): para muchas horas seguidas =====
    Se apaga con el interruptor: el atributo data-gv-comfort deja de estar y todo vuelve a como era. */
-/* Tipografía Inter (o IBM Plex Sans, a elección; la hoja @font-face se inyecta solo con el ajuste prendido; ver fonts.ts) y blanco suave:
+/* Tipografía Atkinson Hyperlegible Next (o Inter o IBM Plex Sans, a elección; la hoja @font-face se inyecta solo con el ajuste prendido; ver fonts.ts) y blanco suave:
    #e6e6e6 en vez de #f7f7f7 baja el contraste de 15:1 a ≈13:1 sin perder legibilidad ni dejar de pasar AAA */
 html.dark[data-gv-comfort] {
   --foreground: #e6e6e6;
   --card-foreground: #e6e6e6;
+  --font-sans: 'Atkinson Hyperlegible Next', 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+html.dark[data-gv-comfort][data-gv-comfort-font="inter"] {
   --font-sans: 'Inter', 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 html.dark[data-gv-comfort][data-gv-comfort-font="plex"] {

@@ -7,12 +7,14 @@
  * la página dibuje, y se apaga desde Ajustes junto con la regla.
  */
 import fontFaces from '../../static/fonts/gavriel-fonts.css' with { type: 'text' };
+import atkinsonFaces from '../../static/fonts/atkinson-fonts.css' with { type: 'text' };
 import interFaces from '../../static/fonts/inter-fonts.css' with { type: 'text' };
 import plexFaces from '../../static/fonts/plex-fonts.css' with { type: 'text' };
 
 const STYLE_ID = 'gv-fonts';
 const COMFORT_FONT_ID = 'gv-comfort-font';
-export type ComfortFont = 'inter' | 'plex';
+export type ComfortFont = 'atkinson' | 'inter' | 'plex';
+const COMFORT_FACES: Record<ComfortFont, string> = { atkinson: atkinsonFaces, inter: interFaces, plex: plexFaces };
 
 /** `url(archivo.woff2)` -> `url("<URL de la extensión>/fonts/archivo.woff2")` (sirve en Chrome y Firefox). */
 export function localFontCss(css: string, resolve: (path: string) => string): string {
@@ -76,11 +78,11 @@ export function setLocalFonts(enabled: boolean): void {
 }
 
 /**
- * Tipografía del estilo «Comodidad» (ver shortcuts.css, html[data-gv-comfort]): Inter o IBM Plex Sans. Se inyecta solo la que
+ * Tipografía del estilo «Comodidad» (ver shortcuts.css, html[data-gv-comfort]): Atkinson Hyperlegible Next, Inter o IBM Plex Sans. Se inyecta solo la que
  * está elegida y solo con el ajuste prendido, desde los archivos de la extensión (nada de Google). Las letras se piden recién
  * cuando la página las usa.
  */
-export function setComfortFont(enabled: boolean, font: ComfortFont = 'inter'): void {
+export function setComfortFont(enabled: boolean, font: ComfortFont = 'atkinson'): void {
   const existing = document.getElementById(COMFORT_FONT_ID);
   if (!enabled) return existing?.remove();
   if (existing?.getAttribute('data-font') === font) return;
@@ -89,6 +91,6 @@ export function setComfortFont(enabled: boolean, font: ComfortFont = 'inter'): v
   style.id = COMFORT_FONT_ID;
   style.setAttribute('data-font', font);
   style.setAttribute('data-gv-hint', '');
-  style.textContent = localFontCss(font === 'plex' ? plexFaces : interFaces, (path) => chrome.runtime.getURL(path));
+  style.textContent = localFontCss(COMFORT_FACES[font], (path) => chrome.runtime.getURL(path));
   document.documentElement.append(style);
 }
