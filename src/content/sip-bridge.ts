@@ -142,9 +142,9 @@ declare global {
  * desde la última «Llamando…» (así no importa si Gavriel recorta el registro). Los números de teléfono nunca salen: la línea
  * «Llamando a <número>…» se reduce a «Llamando». Solo se devuelven las líneas de llamadas, no el resto del registro.
  */
-export function callInfo(root: ParentNode = document): { ok: boolean; status: string; calling: boolean; lines: string[] } {
+export function callInfo(root: ParentNode = document): { ok: boolean; status: string; calling: boolean; incoming: boolean; lines: string[] } {
   const sip = findSipContext(root) as (SipContext & { status?: unknown; logs?: unknown }) | null;
-  if (!sip) return { ok: false, status: '', calling: false, lines: [] };
+  if (!sip) return { ok: false, status: '', calling: false, incoming: false, lines: [] };
   const all = Array.isArray(sip.logs) ? sip.logs.filter((l): l is string => typeof l === 'string') : [];
   let from = -1;
   all.forEach((line, i) => {
@@ -153,7 +153,7 @@ export function callInfo(root: ParentNode = document): { ok: boolean; status: st
   const lines = (from >= 0 ? all.slice(from) : [])
     .filter((l) => /Llamando a|Llamada (confirmada|fallida|terminada|cortada)/i.test(l))
     .map((l) => l.replace(/Llamando a .*/i, 'Llamando').slice(0, 120));
-  return { ok: true, status: typeof sip.status === 'string' ? sip.status.slice(0, 40) : '', calling: !!sip.calling, lines };
+  return { ok: true, status: typeof sip.status === 'string' ? sip.status.slice(0, 40) : '', calling: !!sip.calling, incoming: !!sip.incoming, lines };
 }
 
 export function installSipBridge(): void {

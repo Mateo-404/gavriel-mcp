@@ -13,8 +13,9 @@ function setup(mode: AutoMode = 'live') {
   const dial = `[${hhmmss(new Date(armedAt))}] Llamando`;
   const log: string[] = [];
   const entries: RoundLogEntry[] = [];
-  let poll: CallPoll | null = { status: 'llamando…', calling: true, lines: [dial], voice: voice() };
+  let poll: CallPoll | null = { status: 'llamando…', calling: true, incoming: false, lines: [dial], voice: voice() };
   let clock = armedAt;
+  let account: string | null = 'cuenta-a';
   const pilot = createAutoRound({
     sip: {
       poll: async () => poll,
@@ -27,6 +28,7 @@ function setup(mode: AutoMode = 'live') {
     next: (why) => log.push(`next:${why}`),
     say: (m) => log.push(`say:${m}`),
     record: (e) => void entries.push(e),
+    accountId: () => account,
     now: () => clock,
     intervalMs: 5,
     settleMs: 0,
@@ -42,6 +44,7 @@ function setup(mode: AutoMode = 'live') {
       poll = p === null ? null : { ...poll!, ...p };
     },
     wait: (ms = 150) => new Promise((r) => setTimeout(r, ms)),
+    openAccount: (id: string | null) => void (account = id),
   };
 }
 
@@ -194,6 +197,53 @@ describe('piloto del avance automático', () => {
     await t.wait();
     expect(t.log.filter((l) => l.startsWith('next:'))).toEqual([]);
     expect(t.pilot.armed()).toBe(false);
+  });
+
+  test('si abrís otra cuenta mientras suena, se desarma y nunca corta ni llama en la otra', async () => {
+    const t = setup();
+    t.pilot.arm();
+    t.openAccount('cuenta-b');
+    t.set({ voice: voice({ verdict: 'busy' }) });
+    await t.wait();
+    expect(t.pilot.armed()).toBe(false);
+    expect(t.log).toEqual(['voiceStop', 'say:Cambiaste de cuenta: ronda automática detenida']);
+  });
+
+  test('si entra una llamada, se desarma sin cortar nada (el corte le caería a esa)', async () => {
+    const t = setup();
+    t.pilot.arm();
+    t.set({ incoming: true, voice: voice({ verdict: 'busy' }) });
+    await t.wait();
+    expect(t.pilot.armed()).toBe(false);
+    expect(t.log.filter((l) => l.startsWith('run:') || l.startsWith('next:'))).toEqual([]);
+  });
+
+  test('si justo antes de cortar la llamada ya es otra (o entró una), no corta ni sigue', async () => {
+    for (const change of ['otra', 'entrante'] as const) {
+      const dial = `[${hhmmss(new Date())}] Llamando`;
+      const busy: CallPoll = { status: 'en llamada', calling: true, incoming: false, lines: [dial], voice: voice({ verdict: 'busy' }) };
+      const changed: CallPoll =
+        change === 'otra' ? { ...busy, lines: [`[${hhmmss(new Date(Date.now() + 4000))}] Llamando`] } : { ...busy, incoming: true };
+      let polls = 0;
+      const log: string[] = [];
+      const pilot = createAutoRound({
+        // 1.ª y 2.ª consulta: ocupado (decide con dos lecturas); 3.ª, la de justo antes de cortar: cambió
+        sip: { poll: async () => (++polls <= 2 ? busy : changed), run: async (a) => (log.push(`run:${a}`), true), voiceStop: async () => {} },
+        mode: () => 'live',
+        ringTimeoutMs: () => 50_000,
+        hangUp: async () => void log.push('hangUp-ui'),
+        next: (why) => log.push(`next:${why}`),
+        say: (m) => log.push(`say:${m}`),
+        intervalMs: 5,
+        settleMs: 0,
+      });
+      pilot.setEnabled(true);
+      pilot.arm();
+      await new Promise((r) => setTimeout(r, 120));
+      expect(polls).toBeGreaterThanOrEqual(3);
+      expect(log.filter((l) => /^(run|next|hangUp)/.test(l))).toEqual([]);
+      expect(log).toContain('say:La llamada cambió: la ronda automática no cortó nada');
+    }
   });
 
   test('si el puente no contesta, se desarma solo', async () => {

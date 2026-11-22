@@ -157,7 +157,7 @@ describe('callInfo (avance automático de la ronda)', () => {
       ],
     });
     const info = callInfo();
-    expect(info).toEqual({ ok: true, status: 'llamando…', calling: true, lines: ['[07:35:47] Llamando', '[07:35:51] Llamada confirmada'] });
+    expect(info).toEqual({ ok: true, status: 'llamando…', calling: true, incoming: false, lines: ['[07:35:47] Llamando', '[07:35:51] Llamada confirmada'] });
     expect(JSON.stringify(info)).not.toMatch(/\d{6,}/); // ningún teléfono sale del mundo de la página
   });
 

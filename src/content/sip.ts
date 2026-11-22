@@ -28,6 +28,8 @@ export interface SipClient {
 export interface CallPoll {
   status: string;
   calling: boolean;
+  /** Está sonando una llamada entrante (la ronda automática se desarma: un corte podría caerle a esa). */
+  incoming: boolean;
   lines: string[];
   voice: VoiceReading;
 }
@@ -38,6 +40,7 @@ interface Result {
   caller?: string;
   status?: string;
   calling?: boolean;
+  incoming?: boolean;
   lines?: string[];
   voice?: VoiceReading;
 }
@@ -62,7 +65,7 @@ export function createSipClient(): SipClient {
     poll: async () => {
       const r = await request('poll');
       if (!r || r.ok !== true || !Array.isArray(r.lines) || !r.voice) return null;
-      return { status: String(r.status ?? ''), calling: r.calling === true, lines: r.lines.filter((l) => typeof l === 'string'), voice: r.voice };
+      return { status: String(r.status ?? ''), calling: r.calling === true, incoming: r.incoming === true, lines: r.lines.filter((l) => typeof l === 'string'), voice: r.voice };
     },
     voiceStop: async () => void (await request('voiceStop')),
   };
