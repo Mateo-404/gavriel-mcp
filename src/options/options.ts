@@ -7,6 +7,7 @@ import { DEFAULT_SETTINGS, FRIENDLY_SOUND_NAMES, SWITCH_DEFAULTS, type Settings,
 import { SCOPE_TITLES, shortcutsFor, type Shortcut, type ShortcutScope } from '../shared/shortcut-catalog';
 import { ALERT_LABELS, ALERT_TYPES } from '../shared/event-alerts';
 import { readSettings, touches, writeSettings } from '../shared/storage';
+import { installSearch } from './search';
 import './sound-files-ui'; // reemplazar sonidos por archivos propios
 import './auto-round-log-ui'; // registro del avance automático de la ronda
 
@@ -136,7 +137,7 @@ function renderAutoMode(settings: Settings): void {
 }
 $<HTMLSelectElement>('opt-comfort-font').addEventListener('change', (event) => {
   const picked = (event.target as HTMLSelectElement).value;
-  void writeSettings({ comfortFont: picked === 'plex' || picked === 'inter' ? picked : 'atkinson' }).then(async () => {
+  void writeSettings({ comfortFont: picked === 'plex' || picked === 'inter' || picked === 'segoe' ? picked : 'atkinson' }).then(async () => {
     render(await readSettings());
     flashSaved();
   });
@@ -252,6 +253,7 @@ async function showNetStatus(): Promise<void> {
 
 $('version').textContent = `Gavriel Tools v${chrome.runtime.getManifest().version}`;
 renderCatalog();
+installSearch(); // buscador de ajustes (arriba)
 void readSettings().then(render);
 void showNetStatus();
 

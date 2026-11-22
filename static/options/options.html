@@ -12,8 +12,14 @@
       <img class="logo" src="../logo.svg" alt="Gavriel">
       <span class="tag">Tools</span>
       <h1>Ajustes</h1>
+      <div class="search">
+        <i class="search-icon" aria-hidden="true">⌕</i>
+        <input type="search" id="q" placeholder="Buscar un ajuste: tipografía, sonido, ronda…" aria-label="Buscar un ajuste" autocomplete="off" spellcheck="false">
+        <kbd class="search-key" aria-hidden="true">/</kbd>
+      </div>
       <p class="saved" id="saved" role="status" aria-live="polite"></p>
     </div>
+    <div class="wrap"><p class="q-count" id="q-count" role="status" aria-live="polite"></p></div>
   </header>
 
   <div class="wrap layout">
@@ -100,7 +106,7 @@
         <label class="row" for="opt-comfort">
           <span class="row-text">
             <strong>Estilo Comodidad (para muchas horas seguidas)</strong>
-            <small>Tipografía a elección (Atkinson Hyperlegible Next, Inter o IBM Plex Sans), blanco suave en vez de casi blanco puro, números de ancho fijo (las horas y los contadores no «bailan») y letra más grande en las tarjetas de eventos. Al apagarlo vuelve todo a como era.</small>
+            <small>Tipografía a elección (Atkinson Hyperlegible Next, Inter, IBM Plex Sans o Segoe UI), blanco suave en vez de casi blanco puro, números de ancho fijo (las horas y los contadores no «bailan») y letra más grande en las tarjetas de eventos. Al apagarlo vuelve todo a como era.</small>
           </span>
           <input type="checkbox" id="opt-comfort" role="switch">
           <span class="switch" aria-hidden="true"></span>
@@ -108,12 +114,13 @@
         <div class="row row-static" id="comfort-font-row">
           <span class="row-text">
             <strong>Tipografía</strong>
-            <small>Atkinson Hyperlegible Next: diseñada para que no se confundan letras y números parecidos (0/O, 1/l/I). Inter: pensada para pantallas. IBM Plex Sans: muy clara en códigos. Las tres van dentro de la extensión.</small>
+            <small>Atkinson Hyperlegible Next: diseñada para que no se confundan letras y números parecidos (0/O, 1/l/I). Inter: pensada para pantallas. IBM Plex Sans: muy clara en códigos. Segoe UI: la de Windows, la que ya ves en el sistema (solo existe en Windows; en otro sistema se ve otra parecida). Las tres primeras van dentro de la extensión; Segoe UI no pesa nada.</small>
           </span>
           <select id="opt-comfort-font" class="btn" aria-label="Tipografía">
             <option value="atkinson">Atkinson Hyperlegible Next</option>
             <option value="inter">Inter</option>
             <option value="plex">IBM Plex Sans</option>
+            <option value="segoe">Segoe UI (la de Windows)</option>
           </select>
         </div>
         <div class="row row-static" id="comfort-size-row">
