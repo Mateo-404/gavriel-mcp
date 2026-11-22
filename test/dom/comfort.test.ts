@@ -23,6 +23,8 @@ describe('estilo Comodidad', () => {
     expect(document.querySelectorAll('#gv-comfort-font')).toHaveLength(1);
     expect(document.getElementById('gv-comfort-font')!.textContent).toContain("font-family: 'IBM Plex Sans'");
     expect(document.getElementById('gv-comfort-font')!.textContent).not.toContain("font-family: 'Inter'");
+    setComfortFont(true, 'segoe'); // la de Windows no lleva archivos: se retira la hoja anterior y no se agrega otra
+    expect(document.getElementById('gv-comfort-font')).toBeNull();
     setComfortFont(false);
     expect(document.getElementById('gv-comfort-font')).toBeNull();
   });
@@ -75,7 +77,9 @@ test('la tipografía elegida: Atkinson por defecto, Inter o IBM Plex a elección
   expect(sanitizeSettings({}).comfortFont).toBe('atkinson');
   expect(sanitizeSettings({ comfortFont: 'plex' }).comfortFont).toBe('plex');
   expect(sanitizeSettings({ comfortFont: 'inter' }).comfortFont).toBe('inter');
+  expect(sanitizeSettings({ comfortFont: 'segoe' }).comfortFont).toBe('segoe');
   expect(sanitizeSettings({ comfortFont: 'comic' }).comfortFont).toBe('atkinson');
+  expect(block).toContain('[data-gv-comfort-font="segoe"]');
   expect(block).toContain("--font-sans: 'Atkinson Hyperlegible Next'");
   expect(block).toContain('[data-gv-comfort-font="inter"]');
   expect(block).toContain('[data-gv-comfort-font="plex"]');
