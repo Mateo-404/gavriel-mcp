@@ -36,6 +36,7 @@ import { createMascot } from './mascot';
 import { createDialogConfirm, runAfterEnd, watchInterventionEnd } from './dialog-confirm';
 import { createIndexFeature } from './index-feature';
 import { installKeyHighlight } from './key-highlight';
+import { createToast } from './toast';
 import { createLastContact, installArrowPaste } from './last-contact';
 import { createMusic } from './music-feature';
 import {
@@ -114,21 +115,7 @@ function main(): void {
 
   // ---------- Aviso breve ----------
 
-  let toastEl: HTMLDivElement | undefined;
-  let toastTimer: number | undefined;
-  const toast = (message: string): void => {
-    if (!toastEl) {
-      toastEl = document.createElement('div');
-      toastEl.className = 'gv-toast';
-      toastEl.setAttribute('role', 'status');
-      toastEl.setAttribute('aria-live', 'polite');
-      document.body.appendChild(toastEl);
-    }
-    toastEl.textContent = message;
-    toastEl.classList.add('gv-show');
-    clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => toastEl?.classList.remove('gv-show'), 1800);
-  };
+  const toast = createToast();
 
   // ---------- Las partes ----------
 
