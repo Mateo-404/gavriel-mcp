@@ -557,11 +557,12 @@ html[data-gv-keys] .account-analysis-contacts-grid > div {
 html[data-gv-keys] .account-analysis-contacts-grid > div > span {
   min-width: 0;
   overflow-wrap: anywhere;
-  color: var(--foreground, #f7f7f7);
+  color: var(--muted-foreground, #9a9a9a) !important; /* la etiqueta «Clave:» en gris; el valor en blanco (key-highlight.ts) */
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
   font-size: 0.95rem;
   font-weight: 500;
 }
+html[data-gv-keys]::highlight(gv-key-value) { color: #fff; }
 
 /* ===== Estilo «Comodidad» (Opciones › Panel de monitoreo): para muchas horas seguidas =====
    Se apaga con el interruptor: el atributo data-gv-comfort deja de estar y todo vuelve a como era. */
