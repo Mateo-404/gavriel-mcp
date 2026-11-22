@@ -72,6 +72,8 @@ const ALT_ATTR = 'data-gv-alt';
 const LOCK_MS = 1500;
 /** Pausa entre cortar una llamada y marcar al siguiente de la ronda. */
 const ROUND_PAUSE_MS = 5000;
+/** Si Ctrl+Enter significaba «cortar» hace menos de esto, la primera pulsación no atiende una entrante (era para cortar). */
+const ANSWER_GUARD_MS = 2000;
 /** Cuánto hay que mantener Alt (sin otra tecla) para que se abra el menú de contactos. */
 const PEEK_DELAY_MS = 350;
 const MAX_SHORTCUT_DIGIT = 9;
@@ -82,6 +84,8 @@ function main(): void {
   let lastCallAt = 0;
   let lastOpenAt = 0;
   let hangingUp = false;
+  /** Última vez que Ctrl+Enter significaba «cortar» (ver ANSWER_GUARD_MS). */
+  let lastHangupShownAt = 0;
   let closing = false;
   let callingFromMenu = false;
   let peekTimer: number | undefined;
@@ -201,7 +205,10 @@ function main(): void {
   const plan = (): Action | null => {
     // Con un diálogo abierto, Ctrl+Enter es de ese diálogo (confirmar), antes que cualquier otra cosa
     if (dialogConfirm.primary()) return 'confirm';
-    if (isCalling()) return 'hangup';
+    if (isCalling()) {
+      lastHangupShownAt = Date.now();
+      return 'hangup';
+    }
     if (findAnswer()) return 'answer';
     const input = dialInput();
     if (input && document.activeElement === input && input.value.trim() && dialButtonFor(input)) return 'dial';
@@ -426,17 +433,25 @@ function main(): void {
   const roundNext = async (reason?: string): Promise<void> => {
     if (roundBusy) return;
     autoRound.disarm(); // lo que sigue lo maneja esta función (corta, cuenta y llama); el piloto se vuelve a armar al marcar
-    if (!currentAccountId()) return toast('Abrí una cuenta para llamar a sus contactos');
+    const startedIn = currentAccountId();
+    if (!startedIn) return toast('Abrí una cuenta para llamar a sus contactos');
     if (modalOpen()) return toast('Cerrá el menú o diálogo abierto para llamar');
+    /** La ronda es de la cuenta donde arrancó: si abriste otra mientras cortaba o contaba, no se llama a nadie. */
+    const sameAccount = (): boolean => {
+      if (currentAccountId() === startedIn) return true;
+      toast('Cambiaste de cuenta: ronda detenida (Alt+Enter para seguir en esta)');
+      return false;
+    };
     roundBusy = true;
     countdownCancelled = false;
     try {
       const wasCalling = isCalling();
       if (wasCalling) {
         toast('Cortando la llamada…');
-        if (!(await sip.run('hangup'))) await hangUp();
+        if (!(await sip.run('hangup')) && isCalling()) await hangUp();
         if (!(await waitFor(() => (isCalling() ? null : true), 3000))) return toast('No se pudo cortar la llamada');
       }
+      if (!sameAccount()) return;
       if (wasCalling || reason) {
         countdownActive = true;
         for (let left = Math.ceil(ROUND_PAUSE_MS / 1000); left > 0; left--) {
@@ -446,6 +461,7 @@ function main(): void {
         }
         countdownActive = false;
       }
+      if (!sameAccount()) return;
       const pick = round.peek(findContacts().map((c) => ({ name: c.name, button: c.button, card: c.card })));
       if ('message' in pick) return toast(pick.message);
       lastCallAt = 0; // el bloqueo de llamadas dobles no aplica: la ronda ya cortó la anterior
@@ -467,7 +483,10 @@ function main(): void {
     sip,
     mode: () => autoMode,
     ringTimeoutMs: () => autoSeconds * 1000,
-    hangUp: () => hangUp(), // hangUp se declara más abajo
+    accountId: currentAccountId,
+    hangUp: async () => {
+      if (isCalling()) await hangUp(); // hangUp se declara más abajo; si la llamada ya terminó, no se toca la interfaz
+    },
     next: (why) => void roundNext(why),
     say: toast,
     record: (entry) => {
@@ -566,8 +585,8 @@ function main(): void {
         if (direct) {
           toast('Llamada cortada');
           schedule();
-        } else {
-          void hangUp();
+        } else if (isCalling()) {
+          void hangUp(); // respaldo por la interfaz, solo si sigue habiendo llamada
         }
       });
     } else if (action === 'bulk') {
@@ -576,6 +595,11 @@ function main(): void {
     } else if (action === 'close') {
       if (!closing) void openCloseIntervention();
     } else if (action === 'answer') {
+      // Si hace un instante Ctrl+Enter era «cortar», la tecla era para eso: no se atiende la que entra justo ahora
+      if (Date.now() - lastHangupShownAt < ANSWER_GUARD_MS) {
+        lastHangupShownAt = 0; // una sola vez: la próxima pulsación sí atiende
+        return toast('Entró una llamada: Ctrl+Enter de nuevo para atender');
+      }
       void sip.run('answer').then((direct) => {
         toast('Atendiendo llamada…');
         if (!direct) findAnswer()?.click();

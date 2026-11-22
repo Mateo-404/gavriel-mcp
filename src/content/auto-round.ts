@@ -28,6 +28,8 @@ export interface AutoRoundDeps {
   /** Sigue con el próximo contacto de la ronda (el mismo camino de Alt+Enter). */
   next: (reason: string) => void;
   say: (message: string) => void;
+  /** Cuenta abierta ahora (id de la URL). Si cambia mientras la ronda mira una llamada, se desarma: nunca sigue en otra cuenta. */
+  accountId?: () => string | null;
   /** Guarda una llamada terminada en el registro de Opciones. */
   record?: (entry: RoundLogEntry) => void;
   now?: () => number;
@@ -65,6 +67,7 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
   let timer: ReturnType<typeof setInterval> | undefined;
   let busy = false;
   let armedAt = 0;
+  let account: string | null = null;
   let callId = '';
   let lineCount = 0;
   let confirmedAt: number | null = null;
@@ -119,6 +122,9 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
     record(view, voice, 'open', '');
     if (d.action === 'stay') return;
     if (d.action === 'hangup') {
+      // Justo antes de cortar se vuelve a mirar: si entró otra llamada o el registro ya es de otra, no se corta nada
+      const fresh = await deps.sip.poll();
+      if (!fresh || fresh.incoming || (fresh.lines[0] ?? '') !== callId) return deps.say('La llamada cambió: la ronda automática no cortó nada');
       if (!(await deps.sip.run('hangup'))) await deps.hangUp();
       await new Promise((resolve) => setTimeout(resolve, deps.settleMs ?? 600));
     }
@@ -138,6 +144,15 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
         return;
       }
       missedSince = null;
+      // Cambiaste de cuenta, o entró una llamada: la ronda automática se aparta (el corte podría caerle a otra cosa)
+      if (deps.accountId && deps.accountId() !== account) {
+        disarm();
+        return deps.say('Cambiaste de cuenta: ronda automática detenida');
+      }
+      if (poll.incoming) {
+        disarm();
+        return deps.say('Entró una llamada: ronda automática detenida');
+      }
       const first = poll.lines[0] ?? '';
       // Justo al marcar el registro puede mostrar todavía la llamada anterior: no vale para esta
       if (first && isStaleCall(first, new Date(armedAt))) return;
@@ -207,6 +222,7 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
       if (!enabled || deps.mode() === 'off') return;
       disarm();
       armedAt = now();
+      account = deps.accountId?.() ?? null;
       callId = '';
       lineCount = 0;
       confirmedAt = null;
