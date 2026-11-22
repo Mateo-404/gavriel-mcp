@@ -63,8 +63,8 @@ export type Settings = { [K in SwitchKey]: boolean } & {
   autoRoundSeconds: number;
   /** Tamaño del texto de los eventos en el estilo Comodidad: normal, grande o extra grande. */
   comfortSize: 'm' | 'l' | 'xl';
-  /** Tipografía del estilo Comodidad: Inter o IBM Plex Sans. */
-  comfortFont: 'inter' | 'plex';
+  /** Tipografía del estilo Comodidad: Atkinson Hyperlegible Next (por defecto), Inter o IBM Plex Sans. */
+  comfortFont: 'atkinson' | 'inter' | 'plex';
   /** Nombres (sin extensión) de los sonidos de /sounds/ que se silencian. */
   mutedSounds: string[];
   /** Sonidos que Gavriel ya reprodujo (lista que muestra el popup). */
@@ -86,7 +86,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoRoundMode: 'off',
   autoRoundSeconds: 50,
   comfortSize: 'l',
-  comfortFont: 'inter',
+  comfortFont: 'atkinson',
   mutedSounds: [...DEFAULT_SOUNDS],
   knownSounds: [...DEFAULT_SOUNDS],
   soundVolumes: {},
