@@ -20,6 +20,14 @@ describe('resaltar dirección, Clave y Contraclave', () => {
     expect(block).toContain('.account-analysis-contacts-grid');
   });
 
+  test('Clave y Contraclave se pintan igual (sin regla aparte por posición) y el texto no pasa de 1 rem', () => {
+    expect(block).not.toContain('nth-child');
+    expect(block).not.toContain('dashed');
+    const sizes = [...block.matchAll(/font-size:\s*([\d.]+)rem/g)].map((m) => Number(m[1]));
+    expect(sizes.length).toBeGreaterThan(1);
+    for (const size of sizes) expect(size).toBeLessThanOrEqual(1);
+  });
+
   test('el ajuste viene prendido y se puede apagar', () => {
     expect(SWITCH_DEFAULTS.accountHighlight).toBe(true);
     expect(sanitizeSettings({}).accountHighlight).toBe(true);
