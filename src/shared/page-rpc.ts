@@ -11,16 +11,32 @@ export interface RpcChannel {
   result: string;
 }
 
+/**
+ * Id impredecible (32 bits al azar, nunca repetido): un script de la página no puede adivinar el id de un pedido en vuelo para
+ * adelantarse con una respuesta falsa. Los ids ya usados se descartan; la respuesta solo vale una vez (el oyente se quita al llegar).
+ */
+function randomId(used: Set<number>): number {
+  const buffer = new Uint32Array(1);
+  let id = 0;
+  do {
+    crypto.getRandomValues(buffer);
+    id = buffer[0]! || 1;
+  } while (used.has(id));
+  used.add(id);
+  if (used.size > 5000) used.clear(); // no crece sin límite en sesiones largas
+  return id;
+}
+
 /** Cliente (mundo aislado): `call(datos)` devuelve la respuesta, o null si no llegó a tiempo. */
 export function createRpcClient<R extends object>(
   channel: RpcChannel,
   timeoutMs: number,
   doc: Document = document,
 ): (payload: Record<string, unknown>) => Promise<(R & { id: number }) | null> {
-  let nextId = 1;
+  const used = new Set<number>();
   return (payload) =>
     new Promise((resolve) => {
-      const id = nextId++;
+      const id = randomId(used);
       const done = (value: (R & { id: number }) | null): void => {
         clearTimeout(timer);
         doc.removeEventListener(channel.result, onResult);

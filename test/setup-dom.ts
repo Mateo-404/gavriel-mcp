@@ -27,6 +27,9 @@ Object.assign(globalThis, {
         set: async (patch: Record<string, unknown>) => {
           Object.assign(data, patch);
         },
+        remove: async (keys: string | string[]) => {
+          for (const key of Array.isArray(keys) ? keys : [keys]) delete data[key];
+        },
       },
       onChanged: { addListener: (fn: Listener) => listeners.push(fn) },
     },

@@ -28,10 +28,15 @@ export interface SavedIndex {
   updatedAt: number;
   complete: boolean;
   accounts: IndexedAccount[];
+  /** Último intento de armado (con éxito o no) y cuántos fallaron seguidos: con eso se espera cada vez más antes de reintentar. */
+  lastAttemptAt?: number;
+  failures?: number;
 }
 export interface IndexStore {
   load: () => Promise<SavedIndex | null>;
   save: (data: SavedIndex) => Promise<void>;
+  /** Borra el índice guardado (sesión vencida o cambio de usuario: no quedan datos de clientes de otra sesión). */
+  clear?: () => Promise<void>;
   /**
    * Corre `fn` con exclusión entre pestañas: una sola arma el índice y las demás esperan su turno (y después, al ver el
    * índice al día, no arman nada). El candado lo suelta el navegador al terminar `fn` o al cerrarse la pestaña: no hay
@@ -67,6 +72,15 @@ const WORKERS = 3;
 const GAP_MS = 120;
 const SAVE_EVERY = 150;
 const MAX_ATTEMPTS = 4;
+/** Fallos seguidos de contactos (cuentas distintas) que cortan el armado: el servidor está caído, no es una cuenta rara. */
+const MAX_CONSECUTIVE_FAILS = 5;
+/** Hasta cuántas cuentas sueltas se pueden saltear y aun así dar el índice por completo (conservan sus contactos anteriores). */
+const MAX_SKIPPED = 20;
+/** Un armado incompleto de hace menos de esto se retoma: las cuentas que ya tienen contactos no se vuelven a pedir. */
+const RESUME_MS = 60 * 60 * 1000;
+
+/** Espera entre armados fallidos: 2, 4, 8… minutos hasta una hora (así un error sostenido no martilla al servidor en cada recarga). */
+export const retryDelayMs = (failures: number): number => Math.min(60, 2 ** Math.max(1, failures)) * 60_000;
 
 const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -106,9 +120,11 @@ export function createAccountIndex({ request, store, sleep = defaultSleep, now =
   };
 
   /** GET con reintentos: 429 y errores de red esperan más cada vez; sin sesión todavía, espera a que la página cargue. */
+  let lastStatus = 0;
   const get = async (path: string): Promise<unknown | undefined> => {
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       const reply = await request(path);
+      lastStatus = reply?.status ?? 0;
       if (reply && reply.status >= 200 && reply.status < 300) return reply.body;
       if (reply && reply.status >= 400 && reply.status < 500 && reply.status !== 429) return undefined; // no se reintenta
       await sleep(attempt * 1500);
@@ -125,27 +141,48 @@ export function createAccountIndex({ request, store, sleep = defaultSleep, now =
       await store.exclusive(async () => {
         const saved = await store.load();
         if (saved) adopt(saved);
+        const previous: SavedIndex | null = saved; // (`fresh` es un guardia de tipo: esta copia no se estrecha)
         if (fresh(saved)) return onStatus(`guardado por otra pestaña: ${saved.accounts.length} cuentas`);
-        await crawl();
+        // Si el último armado falló, se espera cada vez más antes de reintentar (no se vuelve a pedir todo en cada recarga)
+        const failures = previous?.failures ?? 0;
+        if (previous && failures > 0 && previous.lastAttemptAt && now() - previous.lastAttemptAt < retryDelayMs(failures)) {
+          const minutes = Math.ceil((retryDelayMs(failures) - (now() - previous.lastAttemptAt)) / 60_000);
+          return onStatus(`el último armado falló (${failures} seguidos): reintenta en ${minutes} min`);
+        }
+        await crawl(previous);
       });
     } finally {
       queued = false;
     }
   }
 
-  async function crawl(): Promise<void> {
+  async function crawl(previous: SavedIndex | null = null): Promise<void> {
     building = true;
+    const failuresBefore = previous?.failures ?? 0;
+    /** Un armado fallido deja anotado el intento (con los datos que haya) para que el próximo espere más. */
+    const markFailed = async (why: string): Promise<void> => {
+      onStatus(why);
+      if (lastStatus === 401 || lastStatus === 403) {
+        // Sesión vencida o de otro usuario: no se guardan datos de clientes que ya no corresponden
+        accounts = [];
+        rows = [];
+        loadedKey = '';
+        await store.clear?.();
+        return;
+      }
+      await store.save({ updatedAt: 0, complete: false, accounts, lastAttemptAt: now(), failures: failuresBefore + 1 });
+    };
     try {
       onStatus('pidiendo la lista de cuentas');
       const first = await get(`/api/accounts?page=1&limit=${PAGE_SIZE}`);
-      if (first === undefined) return onStatus('falló la lista de cuentas (sin sesión o error)');
+      if (first === undefined) return await markFailed('falló la lista de cuentas (sin sesión o error)');
       const firstPage = parseAccountsPage(first);
       const list = [...firstPage.accounts];
       for (let page = 2; page <= firstPage.pages; page++) {
         onStatus(`lista de cuentas ${page}/${firstPage.pages}`);
         await sleep(GAP_MS);
         const body = await get(`/api/accounts?page=${page}&limit=${PAGE_SIZE}`);
-        if (body === undefined) return onStatus(`falló la página ${page} de la lista`); // incompleto: se reintenta la próxima vez
+        if (body === undefined) return await markFailed(`falló la página ${page} de la lista`); // incompleto: se reintenta más tarde
         list.push(...parseAccountsPage(body).accounts);
       }
       onStatus(`lista lista: ${list.length} cuentas`);
@@ -154,35 +191,49 @@ export function createAccountIndex({ request, store, sleep = defaultSleep, now =
       for (const account of list) account.contacts = known.get(account.id)?.contacts ?? [];
       setAccounts(list);
       // Con solo la lista ya se puede buscar por abonado y nombre: se guarda enseguida para las otras pestañas
-      await store.save({ updatedAt: now(), complete: false, accounts: list });
-      progress = { done: 0, total: list.length };
+      await store.save({ updatedAt: now(), complete: false, accounts: list, lastAttemptAt: now(), failures: failuresBefore });
+      // Retomar: si el armado anterior quedó a medias hace poco, las cuentas que ya tienen contactos no se vuelven a pedir
+      const resume = !!previous && !previous.complete && !!previous.lastAttemptAt && now() - previous.lastAttemptAt < RESUME_MS;
+      const pending = resume ? list.filter((a) => a.contacts.length === 0) : list;
+      progress = { done: list.length - pending.length, total: list.length };
 
       let cursor = 0;
-      let failed = false;
+      let aborted = false;
+      let skipped = 0;
+      let consecutive = 0;
       let sinceSave = 0;
       const worker = async (): Promise<void> => {
-        while (!failed && cursor < list.length) {
-          const account = list[cursor++]!;
+        while (!aborted && cursor < pending.length) {
+          const account = pending[cursor++]!;
           const body = await get(`/api/account-contacts?accountId=${encodeURIComponent(account.id)}`);
           if (body === undefined) {
-            failed = true;
-            return;
+            // Una cuenta que falla se saltea (conserva sus contactos anteriores); varias seguidas o la sesión vencida cortan todo
+            skipped++;
+            if (lastStatus === 401 || lastStatus === 403 || ++consecutive >= MAX_CONSECUTIVE_FAILS) aborted = true;
+            continue;
           }
+          consecutive = 0;
           account.contacts = parseContacts(body);
           progress = { done: Math.min(list.length, (progress?.done ?? 0) + 1), total: list.length };
           onStatus(`contactos ${progress.done}/${progress.total}`);
           if (++sinceSave >= SAVE_EVERY) {
             sinceSave = 0;
             setAccounts(list);
-            await store.save({ updatedAt: now(), complete: false, accounts: list });
+            await store.save({ updatedAt: now(), complete: false, accounts: list, lastAttemptAt: now(), failures: failuresBefore });
           }
           await sleep(GAP_MS);
         }
       };
       await Promise.all(Array.from({ length: WORKERS }, worker));
       setAccounts(list);
-      await store.save({ updatedAt: failed ? 0 : now(), complete: !failed, accounts: list });
-      onStatus(failed ? 'incompleto: falló un pedido de contactos' : `completo: ${list.length} cuentas`);
+      if (aborted) return await markFailed(`incompleto: fallaron ${skipped} pedidos de contactos seguidos`);
+      const complete = skipped <= MAX_SKIPPED;
+      await store.save({ updatedAt: complete ? now() : 0, complete, accounts: list, lastAttemptAt: now(), failures: complete ? 0 : failuresBefore + 1 });
+      onStatus(
+        !complete
+          ? `incompleto: ${skipped} cuentas sin contactos`
+          : `completo: ${list.length} cuentas${skipped ? ` (${skipped} sin actualizar)` : ''}`,
+      );
     } finally {
       building = false;
       progress = null;
@@ -234,18 +285,25 @@ const LOCK_NAME = 'gv-account-index';
  * es un Web Lock del origen de Gavriel: la suelta el navegador solo, incluso si la pestaña se cierra a mitad del armado.
  */
 export function chromeIndexStore(): IndexStore {
+  let legacyCleaned = false;
   return {
     async load() {
       try {
         const data = (await chrome.storage.local.get([INDEX_META_KEY, INDEX_DATA_KEY, 'accountIndex'])) as Record<string, unknown>;
-        const meta = data[INDEX_META_KEY] as { updatedAt?: number; complete?: boolean } | undefined;
+        const meta = data[INDEX_META_KEY] as { updatedAt?: number; complete?: boolean; lastAttemptAt?: number; failures?: number } | undefined;
         const packed = data[INDEX_DATA_KEY];
         if (!meta || !Array.isArray(packed)) {
           // Versión anterior: el objeto completo en una sola clave. Se aprovecha para no volver a pedir todo (se migra al guardar)
           const old = data.accountIndex as { updatedAt?: number; complete?: boolean; accounts?: IndexedAccount[] } | undefined;
           return old && Array.isArray(old.accounts) ? { updatedAt: Number(old.updatedAt ?? 0), complete: old.complete === true, accounts: old.accounts } : null;
         }
-        return { updatedAt: Number(meta.updatedAt ?? 0), complete: meta.complete === true, accounts: unpackAccounts(packed as PackedAccount[]) };
+        return {
+          updatedAt: Number(meta.updatedAt ?? 0),
+          complete: meta.complete === true,
+          accounts: unpackAccounts(packed as PackedAccount[]),
+          lastAttemptAt: Number(meta.lastAttemptAt ?? 0) || undefined,
+          failures: Number(meta.failures ?? 0) || undefined,
+        };
       } catch {
         return null;
       }
@@ -253,13 +311,23 @@ export function chromeIndexStore(): IndexStore {
     async save(data) {
       try {
         await chrome.storage.local.set({
-          [INDEX_META_KEY]: { updatedAt: data.updatedAt, complete: data.complete, count: data.accounts.length },
+          [INDEX_META_KEY]: { updatedAt: data.updatedAt, complete: data.complete, count: data.accounts.length, lastAttemptAt: data.lastAttemptAt ?? 0, failures: data.failures ?? 0 },
           [INDEX_DATA_KEY]: packAccounts(data.accounts),
         });
-        // Claves de versiones anteriores (objeto completo y candado con vencimiento): ya no se usan
-        await chrome.storage.local.remove(['accountIndex', 'accountIndexLock']);
+        if (!legacyCleaned) {
+          // Claves de versiones anteriores (objeto completo y candado con vencimiento): ya no se usan; se limpian una sola vez
+          legacyCleaned = true;
+          await chrome.storage.local.remove(['accountIndex', 'accountIndexLock']);
+        }
       } catch {
         /* sin espacio o sin contexto: se rearma la próxima vez */
+      }
+    },
+    async clear() {
+      try {
+        await chrome.storage.local.remove([INDEX_META_KEY, INDEX_DATA_KEY, 'accountIndex', 'accountIndexLock']);
+      } catch {
+        /* sin contexto */
       }
     },
     async exclusive(fn) {

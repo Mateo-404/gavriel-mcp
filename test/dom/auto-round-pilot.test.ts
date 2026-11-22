@@ -255,5 +255,16 @@ describe('piloto del avance automático', () => {
     t.set(null, 3500); // …y si sigue así más de 3 s, se desarma
     await t.wait(15);
     expect(t.pilot.armed()).toBe(false);
+    expect(t.log).toContain('say:No pude leer el softphone de Gavriel: ronda automática detenida (¿cambió la página?)'); // y lo dice
+  });
+
+  test('si el registro nunca muestra la llamada (Gavriel cambió el formato), se desarma y avisa en vez de quedar muda', async () => {
+    const t = setup();
+    t.pilot.arm();
+    t.set({ lines: [] }, 5000); // pasó el tiempo y el registro sigue sin ninguna línea de llamada
+    await t.wait(15);
+    expect(t.pilot.armed()).toBe(false);
+    expect(t.log).toContain('say:No vi la llamada en el registro del softphone: ronda automática detenida');
+    expect(t.log.filter((l) => l.startsWith('run:') || l.startsWith('next:'))).toEqual([]);
   });
 });

@@ -140,7 +140,10 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
       const t = now();
       if (!poll) {
         missedSince ??= t;
-        if (t - missedSince > MAX_MISSED_MS) disarm();
+        if (t - missedSince > MAX_MISSED_MS) {
+          disarm();
+          deps.say('No pude leer el softphone de Gavriel: ronda automática detenida (¿cambió la página?)');
+        }
         return;
       }
       missedSince = null;
@@ -157,7 +160,11 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
       // Justo al marcar el registro puede mostrar todavía la llamada anterior: no vale para esta
       if (first && isStaleCall(first, new Date(armedAt))) return;
       if (!first) {
-        if (t - armedAt > NO_CALL_MS) disarm(); // nunca apareció una llamada: no era de la ronda
+        if (t - armedAt > NO_CALL_MS) {
+          // Nunca apareció una llamada en el registro: no era de la ronda, o Gavriel cambió el formato de su registro
+          disarm();
+          deps.say('No vi la llamada en el registro del softphone: ronda automática detenida');
+        }
         return;
       }
       // Gavriel borra el registro al marcar: si se achica (o cambia la primera línea) es otra llamada, marcada a mano
