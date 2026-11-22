@@ -43,7 +43,34 @@ Tests: 331 pass en 46 archivos, ~3,2 s (con arranque).
 - Índice: leyó lo guardado (1.844 cuentas) sin pedir nada; el desplegable responde al instante.
 - No hay medición «antes» en el navegador (la v0.20 no tenía el contador), así que estos números son la referencia de aquí en adelante.
 
+## Después de la auditoría (v0.46.0, 396 tests en 53 archivos, 22/11/2026)
+| archivo | crudo | gzip |
+|---|---:|---:|
+| background.js | 22.315 | 8.933 |
+| content/bridge.js | 23.657 | 7.048 |
+| content/main.js | 98.124 | 36.330 |
+| content/music.js | 7.755 | 3.143 |
+| content/mute.js | 28.169 | 11.103 |
+| content/shortcuts.css (minificado) | 22.940 | 5.277 |
+| options/options.js | 31.792 | 12.159 |
+| popup/popup.js | 15.109 | 6.116 |
+| **TOTAL (js + css, con fuentes CSS y opciones)** | **270.417** | **95.903** |
+
+- El total no es comparable con las tablas de arriba: ahora incluye `options.css`, `popup.css` y las hojas de tipografías. Entre v0.23.1 y hoy se
+  sumaron funciones grandes (ronda automática, medidor de voz, mascota, estilo Comodidad, buscador de ajustes, índice con reintentos), por eso
+  `main.js` pasó de 64,8 a 98,1 KB (36,3 KB con gzip) y `mute.js` de 17,1 a 28,2 KB.
+- Tipografías del paquete (`dist/fonts`): 412 KB → 269 KB al sacar el alfabeto latino extendido de Atkinson, Inter y Plex (el español entra
+  entero en `latin`; los caracteres de otras lenguas caen a la tipografía de respaldo). La hoja de Geist, la de Gavriel, no se tocó.
+- **No se hizo la carga diferida** (partir mascota, reproductor, ronda automática e índice a scripts aparte): `main.js` se analiza una sola vez por
+  página y exigiría volver asíncronas esas piezas, algo que no se puede verificar sin recargar la extensión en el Chrome del usuario. Decidir con
+  la medición de abajo.
+- Cambios de ejecución de esta ronda (se miden con `data-gv-perfon`, que ahora separa las pasadas por suscriptor: `indicadores`, `cuenta`, `clave`):
+  lo que dibuja la extensión ya no despierta al observador (mascota, reproductor, buscador, ronda), cada suscriptor corre solo en su pantalla y con
+  su propio respaldo, las búsquedas de colgar/atender/cerrar intervención se hacen una sola vez por pasada y la mascota no tiene reloj con la
+  pestaña oculta.
+
 ## Pendiente de medir en el navegador
-- Pasadas del observador por minuto y ms por pasada (`data-gv-perfon` / `data-gv-perf`): antes/después de la foto única de botones.
+- Pasadas del observador por minuto y ms por pasada (`data-gv-perfon` / `data-gv-perf`) en el panel con eventos entrando, con la mascota prendida y
+  apagada: es la prueba de que filtrar las mutaciones propias (4.2) ayuda y no rompe repintados.
 - Tamaño de `chrome.storage.local` del índice (formato compacto) y de los avisos `onChanged` entre pestañas.
-- La mejora de 4.2 (filtrar mutaciones propias del panel) no se hizo: sin esa medición no hay forma de saber si ayuda o rompe repintados.
+- Costo de arranque de `main.js` (98 KB) en una pestaña fría: si no se nota, no vale la pena la carga diferida.
