@@ -526,6 +526,11 @@ html[data-gv-keys] .gv-scope > div:has(> svg + span.whitespace-pre-wrap) > span.
   font-weight: 500;
   line-height: 1.45;
 }
+/* Nombre de la empresa instaladora: el segundo span de la primera columna (la de «Instaladora»); Monitoreo, Jurisdicción y Seguridad no se tocan. */
+html[data-gv-keys] .account-analysis-detail-card .text-sm > div:first-child > div:first-child > span:nth-child(2) {
+  color: #fff;
+  font-weight: 600;
+}
 html[data-gv-keys] .account-analysis-contacts-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
