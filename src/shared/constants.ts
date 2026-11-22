@@ -46,6 +46,8 @@ export const SWITCH_DEFAULTS = {
   mascot: true,
   /** Avance automático de la ronda: corta y sigue solo si la llamada no prosperó (ver auto-round.ts). Su modo se elige aparte. */
   autoRound: true,
+  /** Estilo «Comodidad»: IBM Plex Sans, blanco suave, letra de las tarjetas más grande y números de ancho fijo (ver shortcuts.css). */
+  comfortUi: true,
 } as const;
 
 export type SwitchKey = keyof typeof SWITCH_DEFAULTS;
@@ -59,6 +61,8 @@ export type Settings = { [K in SwitchKey]: boolean } & {
   autoRoundMode: 'off' | 'test' | 'live';
   /** Segundos que la ronda espera sonando antes de cortar sola (35, 45, 50, 60, 90 o 120). */
   autoRoundSeconds: number;
+  /** Tamaño del texto de los eventos en el estilo Comodidad: normal, grande o extra grande. */
+  comfortSize: 'm' | 'l' | 'xl';
   /** Nombres (sin extensión) de los sonidos de /sounds/ que se silencian. */
   mutedSounds: string[];
   /** Sonidos que Gavriel ya reprodujo (lista que muestra el popup). */
@@ -79,6 +83,7 @@ export const DEFAULT_SETTINGS: Settings = {
   notifyTypes: ['BUR', 'POW', 'PAN', 'MED', 'INC'],
   autoRoundMode: 'off',
   autoRoundSeconds: 50,
+  comfortSize: 'l',
   mutedSounds: [...DEFAULT_SOUNDS],
   knownSounds: [...DEFAULT_SOUNDS],
   soundVolumes: {},

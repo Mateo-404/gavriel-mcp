@@ -97,6 +97,26 @@
           <span class="switch" aria-hidden="true"></span>
         </label>
 
+        <label class="row" for="opt-comfort">
+          <span class="row-text">
+            <strong>Estilo Comodidad (para muchas horas seguidas)</strong>
+            <small>Tipografía IBM Plex Sans (distingue bien 0/O y 1/l/I en los códigos), blanco suave en vez de casi blanco puro, números de ancho fijo (las horas y los contadores no «bailan») y letra más grande en las tarjetas de eventos. Al apagarlo vuelve todo a como era.</small>
+          </span>
+          <input type="checkbox" id="opt-comfort" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <div class="row row-static" id="comfort-size-row">
+          <span class="row-text">
+            <strong>Tamaño del texto de los eventos</strong>
+            <small>Solo dentro del estilo Comodidad: agranda las tarjetas del panel y el historial de eventos de la cuenta, en proporción.</small>
+          </span>
+          <select id="opt-comfort-size" class="btn" aria-label="Tamaño del texto de los eventos">
+            <option value="m">Normal</option>
+            <option value="l">Grande (+7 %)</option>
+            <option value="xl">Extra grande (+14 %)</option>
+          </select>
+        </div>
+
         <label class="row" for="opt-toasts">
           <span class="row-text">
             <strong>Ocultar los avisos de «listo»</strong>

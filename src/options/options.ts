@@ -35,6 +35,7 @@ const SWITCH_IDS: Record<Exclude<SwitchKey, 'muteEnabled'>, string> = {
   accountIndex: 'opt-index',
   mascot: 'opt-mascot',
   autoRound: 'opt-autoround',
+  comfortUi: 'opt-comfort',
 };
 const SWITCHES = (Object.entries(SWITCH_IDS) as [keyof typeof SWITCH_IDS, string][]).map(([key, id]) => ({ key, id }));
 
@@ -111,6 +112,9 @@ function render(settings: Settings): void {
     box.disabled = !settings.notifyEnabled;
   }
   renderAutoMode(settings);
+  const size = $<HTMLSelectElement>('opt-comfort-size');
+  size.value = settings.comfortSize;
+  size.disabled = !settings.comfortUi;
 }
 
 const AUTO_HELP: Record<Settings['autoRoundMode'], string> = {
@@ -127,6 +131,13 @@ function renderAutoMode(settings: Settings): void {
   seconds.disabled = select.disabled;
   $('autoround-mode-help').textContent = AUTO_HELP[settings.autoRoundMode];
 }
+$<HTMLSelectElement>('opt-comfort-size').addEventListener('change', (event) => {
+  const picked = (event.target as HTMLSelectElement).value;
+  void writeSettings({ comfortSize: picked === 'm' || picked === 'xl' ? picked : 'l' }).then(async () => {
+    render(await readSettings());
+    flashSaved();
+  });
+});
 $<HTMLSelectElement>('opt-autoround-seconds').addEventListener('change', (event) => {
   void writeSettings({ autoRoundSeconds: Number((event.target as HTMLSelectElement).value) }).then(async () => {
     render(await readSettings());

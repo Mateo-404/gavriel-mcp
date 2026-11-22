@@ -493,3 +493,23 @@ html[data-gv-noanim] .gv-mutebtn { animation: none !important; transition: none 
 .gv-round-auto:focus-visible { outline: 2px solid var(--ring, #a9e6bd); outline-offset: 1px; }
 .gv-round-auto[data-mode="live"] { background: var(--primary, #a9e6bd); border-color: var(--primary, #a9e6bd); color: var(--primary-foreground, #00170e); }
 .gv-round-auto[data-mode="test"] { border-style: dashed; }
+
+/* ===== Estilo «Comodidad» (Opciones › Panel de monitoreo): para muchas horas seguidas =====
+   Se apaga con el interruptor: el atributo data-gv-comfort deja de estar y todo vuelve a como era. */
+/* Tipografía IBM Plex Sans (la hoja @font-face se inyecta solo con el ajuste prendido; ver fonts.ts) y blanco suave:
+   #e6e6e6 en vez de #f7f7f7 baja el contraste de 15:1 a ≈13:1 sin perder legibilidad ni dejar de pasar AAA */
+html.dark[data-gv-comfort] {
+  --foreground: #e6e6e6;
+  --card-foreground: #e6e6e6;
+  --font-sans: 'IBM Plex Sans', 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+/* Números de ancho fijo: las horas, los contadores y los códigos (E710, 3344) no «bailan» al cambiar */
+html[data-gv-comfort] body { font-variant-numeric: tabular-nums; }
+/* Letra más grande en lo que se lee todo el día: tarjetas del panel e historial de eventos de la cuenta.
+   `zoom` agranda todo en proporción (el número de cuenta de 12 px y la etiqueta de 10,5 px también) */
+html[data-gv-comfort] .monitoring-panel-event-card,
+html[data-gv-comfort] .account-analysis-event-item { zoom: 1.07; }
+html[data-gv-comfort][data-gv-comfort-size="xl"] .monitoring-panel-event-card,
+html[data-gv-comfort][data-gv-comfort-size="xl"] .account-analysis-event-item { zoom: 1.14; }
+html[data-gv-comfort][data-gv-comfort-size="m"] .monitoring-panel-event-card,
+html[data-gv-comfort][data-gv-comfort-size="m"] .account-analysis-event-item { zoom: 1; }

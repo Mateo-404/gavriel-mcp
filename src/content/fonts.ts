@@ -7,8 +7,10 @@
  * la página dibuje, y se apaga desde Ajustes junto con la regla.
  */
 import fontFaces from '../../static/fonts/gavriel-fonts.css' with { type: 'text' };
+import plexFaces from '../../static/fonts/plex-fonts.css' with { type: 'text' };
 
 const STYLE_ID = 'gv-fonts';
+const PLEX_ID = 'gv-plex';
 
 /** `url(archivo.woff2)` -> `url("<URL de la extensión>/fonts/archivo.woff2")` (sirve en Chrome y Firefox). */
 export function localFontCss(css: string, resolve: (path: string) => string): string {
@@ -68,5 +70,20 @@ export function setLocalFonts(enabled: boolean): void {
   style.id = STYLE_ID;
   style.setAttribute('data-gv-hint', ''); // lo dibuja la extensión: los observadores lo ignoran
   style.textContent = localFontCss(fontFaces, (path) => chrome.runtime.getURL(path));
+  document.documentElement.append(style);
+}
+
+/**
+ * IBM Plex Sans para el estilo «Comodidad» (ver shortcuts.css, html[data-gv-comfort]): se inyecta solo cuando ese ajuste está
+ * activo, desde los archivos de la extensión (nada de Google). Las letras se piden recién cuando la página las usa.
+ */
+export function setComfortFont(enabled: boolean): void {
+  const existing = document.getElementById(PLEX_ID);
+  if (!enabled) return existing?.remove();
+  if (existing) return;
+  const style = document.createElement('style');
+  style.id = PLEX_ID;
+  style.setAttribute('data-gv-hint', '');
+  style.textContent = localFontCss(plexFaces, (path) => chrome.runtime.getURL(path));
   document.documentElement.append(style);
 }
