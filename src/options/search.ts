@@ -57,6 +57,7 @@ export const SYNONYMS: Readonly<Record<string, readonly string[]>> = {
 /** Palabras clave de cada ajuste (por el id de su control), para que se encuentren aunque el texto no las diga. */
 export const KEYWORDS: Readonly<Record<string, string>> = {
   'opt-comfort': 'comodidad letra fuente tipografia tamano blanco suave contraste ojos vista cansancio horas turno',
+  'opt-keys': 'resaltar direccion clave contraclave cuenta ficha destacar color verificar seguridad',
   'opt-comfort-font': 'tipografia fuente letra font atkinson inter plex segoe ibm hyperlegible',
   'opt-comfort-size': 'tamano letra texto grande extra normal zoom',
   'opt-toasts': 'avisos carteles listo exito toast sonner mensajes',
