@@ -85,7 +85,20 @@ export function createPage() {
       return fn();
     } finally {
       snap = undefined;
+      memo.clear();
     }
+  };
+
+  /**
+   * Dentro de un snapshot, cada búsqueda cara (colgar, atender, cerrar intervención) se hace una sola vez aunque la pasada la
+   * pida varias veces (indicadores, mascota, tarjeta de llamada…): cada una recorre todos los botones y mide cuáles se ven.
+   * Fuera de un snapshot (al apretar una tecla) siempre lee la página en el momento.
+   */
+  const memo = new Map<string, unknown>();
+  const once = <T>(key: string, read: () => T): T => {
+    if (!snap) return read();
+    if (!memo.has(key)) memo.set(key, read());
+    return memo.get(key) as T;
   };
 
   /** Contactos de la cuenta, en el orden en que se ven (sin Jurisdicción ni 911). */
@@ -147,7 +160,9 @@ export function createPage() {
   };
 
   const findHangup = (): HTMLButtonElement | undefined =>
-    buttons().find((b) => !b.disabled && [b.getAttribute('aria-label'), b.title, ownText(b)].some((label) => isHangupLabel(label)) && visible(b));
+    once('hangup', () =>
+      buttons().find((b) => !b.disabled && [b.getAttribute('aria-label'), b.title, ownText(b)].some((label) => isHangupLabel(label)) && visible(b)),
+    );
 
   /** El botón flotante del softphone se pone rojo (bg-destructive) durante una llamada. */
   const callingFab = (): HTMLButtonElement | undefined =>
@@ -160,19 +175,21 @@ export function createPage() {
    * "Llamada de: <número>", "Rechazar" y un único "Atender".
    */
   const findAnswer = (): HTMLButtonElement | undefined =>
-    buttons().find((b) => {
-      if (b.disabled || ownText(b) !== 'Atender' || !visible(b)) return false;
-      let el: HTMLElement | null = b.parentElement;
-      for (let depth = 0; depth < 3 && el && el !== document.body; depth++, el = el.parentElement) {
-        const labels = [...el.querySelectorAll('button')].map(ownText);
-        if (/Llamada de:/.test(el.innerText) && labels.includes('Rechazar') && labels.filter((t) => t === 'Atender').length === 1) return true;
-      }
-      return false;
-    });
+    once('answer', () =>
+      buttons().find((b) => {
+        if (b.disabled || ownText(b) !== 'Atender' || !visible(b)) return false;
+        let el: HTMLElement | null = b.parentElement;
+        for (let depth = 0; depth < 3 && el && el !== document.body; depth++, el = el.parentElement) {
+          const labels = [...el.querySelectorAll('button')].map(ownText);
+          if (/Llamada de:/.test(el.innerText) && labels.includes('Rechazar') && labels.filter((t) => t === 'Atender').length === 1) return true;
+        }
+        return false;
+      }),
+    );
 
   /** Botón "Cerrar intervención" de la cuenta (abre un formulario: no cierra nada por sí solo). */
   const findCloseIntervention = (): HTMLButtonElement | undefined =>
-    buttons().find((b) => !b.disabled && ownText(b) === 'Cerrar intervención' && visible(b));
+    once('close', () => buttons().find((b) => !b.disabled && ownText(b) === 'Cerrar intervención' && visible(b)));
 
   /** «Volver a panel» de la cuenta (a veces solo con el ícono: se reconoce por su aria-label). */
   const backButton = (): HTMLButtonElement | null => {

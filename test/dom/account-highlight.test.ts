@@ -64,6 +64,22 @@ describe('resaltar dirección, Clave y Contraclave', () => {
       expect(paintKeyValues()).toBe(2);
       expect(set.get('gv-key-value')!.map((r) => r.toString())).toEqual(['pino', '-']); // solo el valor, no la etiqueta
       expect(document.body.innerHTML).toBe(before); // no cambió el DOM de Gavriel
+      // sin cambios no se vuelve a registrar nada (cada registro repinta); si React cambia el nodo, sí
+      let registrations = 0;
+      const registry = (g.CSS as { highlights: { set: (n: string, h: unknown) => void } }).highlights;
+      const original = registry.set;
+      registry.set = (n, h) => (registrations++, original(n, h));
+      expect(paintKeyValues()).toBe(2);
+      expect(paintKeyValues()).toBe(2);
+      expect(registrations).toBe(0);
+      document.querySelector('.account-analysis-contacts-grid span')!.lastChild!.textContent = 'roble'; // mismo nodo, otro texto (el ojito)
+      expect(paintKeyValues()).toBe(2);
+      expect(registrations).toBe(1); // el rango de un texto reemplazado se colapsa en el navegador: se registra de nuevo
+      expect(set.get('gv-key-value')!.map((r) => r.toString())).toEqual(['roble', '-']);
+      registrations = 0;
+      document.querySelector('.account-analysis-contacts-grid span')!.replaceChildren('Clave: ', 'nuevo'); // nodos nuevos
+      expect(paintKeyValues()).toBe(2);
+      expect(registrations).toBe(1);
       document.documentElement.removeAttribute('data-gv-keys');
       expect(paintKeyValues()).toBe(0);
       expect(set.has('gv-key-value')).toBe(false);

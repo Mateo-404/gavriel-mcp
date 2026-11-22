@@ -821,7 +821,7 @@ function main(): void {
   installKeyHighlight(); // valor de Clave y Contraclave en blanco (la etiqueta queda gris)
   installArrowPaste(); // pegar el nombre del último contacto en la resolución agrega « →»
   const start = (): void => {
-    watchDom(decorate, { delayMs: 150, fallbackMs: 1500 });
+    watchDom(decorate, { delayMs: 150, fallbackMs: 1500, name: 'indicadores' });
     document.addEventListener('focusin', (event) => {
       if (!isEditable(event.target)) schedule(); // enfocar un campo de texto no cambia ningún indicador
     });
