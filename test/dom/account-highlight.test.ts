@@ -39,6 +39,14 @@ describe('resaltar dirección, Clave y Contraclave', () => {
     expect(block).not.toContain('Monitoreo {'); // nada más: ni etiquetas ni monitoreo ni jurisdicción
   });
 
+  test('títulos y etiquetas de las tarjetas van en el gris tenue de Gavriel', () => {
+    const rule = block.slice(block.indexOf('Títulos y etiquetas'));
+    expect(rule).toContain('> div:first-child span:not(.text-xs)'); // «Localización y contacto» y «Seguridad»
+    expect(rule).toContain('> div:first-child > div > span:first-child'); // Instaladora y Monitoreo
+    expect(rule).toContain('svg + span'); // Jurisdicción:
+    expect(rule).toMatch(/color: var\(--muted-foreground, #9a9a9a\)/);
+  });
+
   test('el ajuste viene prendido y se puede apagar', () => {
     expect(SWITCH_DEFAULTS.accountHighlight).toBe(true);
     expect(sanitizeSettings({}).accountHighlight).toBe(true);
