@@ -15,7 +15,23 @@
  *                intervalo de respaldo.
  */
 
-const OWN = '[data-gv-hint], .gv-toast, .gv-callcard';
+/**
+ * Todo lo que dibuja la extensión (insignias de atajos, aviso, tarjeta de llamada, mascota y su escenario, reproductor, buscador
+ * de cuentas, cartel de llamada entrante, barra y tildes de la ronda, botón de silencio). Sus cambios no despiertan al observador:
+ * la mascota, por ejemplo, se redibuja varias veces por segundo y no debe disparar una pasada de indicadores en cada cuadro.
+ */
+const OWN = [
+  '[data-gv-hint]',
+  '.gv-toast',
+  '.gv-callcard',
+  '.gv-mascot',
+  '.gv-media',
+  '.gv-asearch',
+  '.gv-incoming',
+  '.gv-round-bar',
+  '.gv-round-check',
+  '.gv-mutebtn',
+].join(', ');
 const reported = new Set<string>();
 
 export function alive(): boolean {
@@ -64,48 +80,73 @@ interface Subscriber {
   run: () => void;
   delayMs: number;
   timer: number | undefined;
+  /** Solo corre en las pantallas cuya ruta (pathname) coincide; sin esto corre en todas. */
+  routes?: RegExp;
+  /** Nombre para la medición (data-gv-perf). */
+  name: string;
+  /** Respaldo propio: red de seguridad (con la Navigation API, 15 s) o sondeo (Firefox, `fallbackMs`). */
+  fallbackTimer: number | undefined;
 }
 
 const subscribers = new Set<Subscriber>();
 let observer: MutationObserver | undefined;
-let fallback: number | undefined;
 let wired = false;
 
+/** Medición por suscriptor (se prende poniendo data-gv-perfon en <html>): pasadas, ms totales y la más lenta de cada uno. */
+const perf = new Map<string, { passes: number; ms: number; max: number }>();
+
+function perfLine(): string {
+  let passes = 0;
+  let ms = 0;
+  let max = 0;
+  const parts: string[] = [];
+  for (const [name, p] of perf) {
+    passes += p.passes;
+    ms += p.ms;
+    max = Math.max(max, p.max);
+    parts.push(`${name} ${p.passes}/${p.ms.toFixed(1)} ms`);
+  }
+  return `${passes} pasadas · ${ms.toFixed(1)} ms · máx ${max.toFixed(1)} ms · ${parts.join(' · ')}`;
+}
+
+const onRoute = (subscriber: Subscriber): boolean => !subscriber.routes || subscriber.routes.test(location.pathname);
+
 function schedule(subscriber: Subscriber): void {
-  if (subscriber.timer !== undefined || document.hidden) return;
+  if (subscriber.timer !== undefined || document.hidden || !onRoute(subscriber)) return;
   subscriber.timer = window.setTimeout(() => {
     subscriber.timer = undefined;
     if (!alive()) return stopAll();
+    if (!onRoute(subscriber)) return; // la pantalla cambió mientras esperaba
     const root = document.documentElement;
     if (!root.hasAttribute('data-gv-perfon')) return subscriber.run();
-    // Medición opcional (se prende poniendo data-gv-perfon en <html>): pasadas, ms totales y la más lenta
     const started = performance.now();
     subscriber.run();
     const took = performance.now() - started;
-    perf.passes++;
-    perf.ms += took;
-    perf.max = Math.max(perf.max, took);
-    root.setAttribute('data-gv-perf', `${perf.passes} pasadas · ${perf.ms.toFixed(1)} ms · máx ${perf.max.toFixed(1)} ms`);
+    const p = perf.get(subscriber.name) ?? { passes: 0, ms: 0, max: 0 };
+    p.passes++;
+    p.ms += took;
+    p.max = Math.max(p.max, took);
+    perf.set(subscriber.name, p);
+    root.setAttribute('data-gv-perf', perfLine());
   }, subscriber.delayMs);
 }
-
-const perf = { passes: 0, ms: 0, max: 0 };
 
 const scheduleAll = (): void => subscribers.forEach(schedule);
 
 function stopAll(): void {
   observer?.disconnect();
   observer = undefined;
-  clearInterval(fallback);
-  fallback = undefined;
-  for (const subscriber of subscribers) clearTimeout(subscriber.timer);
+  for (const subscriber of subscribers) {
+    clearTimeout(subscriber.timer);
+    clearInterval(subscriber.fallbackTimer);
+  }
   subscribers.clear();
   document.removeEventListener('visibilitychange', scheduleAll);
   (window as { navigation?: NavigationLike }).navigation?.removeEventListener('currententrychange', scheduleAll);
   wired = false;
 }
 
-function wire(fallbackMs: number): void {
+function wire(): void {
   if (wired) return;
   wired = true;
   observer = new MutationObserver((records) => {
@@ -113,30 +154,30 @@ function wire(fallbackMs: number): void {
   });
   observer.observe(document.body, { childList: true, subtree: true });
   document.addEventListener('visibilitychange', scheduleAll);
-  const navigation = (window as { navigation?: NavigationLike }).navigation;
-  if (navigation) {
-    // Sin sondeo: la API avisa de cada cambio de URL; el intervalo largo es solo una red de seguridad
-    navigation.addEventListener('currententrychange', scheduleAll);
-    fallback = window.setInterval(scheduleAll, 15_000);
-  } else {
-    fallback = window.setInterval(scheduleAll, fallbackMs);
-  }
+  // Sin sondeo: la API avisa de cada cambio de URL (Chrome); los respaldos de cada suscriptor son solo una red de seguridad
+  (window as { navigation?: NavigationLike }).navigation?.addEventListener('currententrychange', scheduleAll);
 }
 
 /**
  * Llama a `onChange` (agrupado por `delayMs`) cuando la página cambia, al volver a la pestaña y al
  * cambiar la URL. Devuelve cómo dejar de suscribirse.
+ *
+ * `routes`: solo corre en las pantallas cuyo pathname coincide (así `account` no corre en el panel). `fallbackMs`: sondeo propio
+ * donde no hay Navigation API (Firefox); cada suscriptor tiene el suyo, ya no lo fija el primero para todos.
  */
 export function watchDom(
   onChange: () => void,
-  { delayMs, fallbackMs }: { delayMs: number; fallbackMs: number },
+  { delayMs, fallbackMs, routes, name = 'otro' }: { delayMs: number; fallbackMs: number; routes?: RegExp; name?: string },
 ): () => void {
-  const subscriber: Subscriber = { run: onChange, delayMs, timer: undefined };
+  const subscriber: Subscriber = { run: onChange, delayMs, timer: undefined, routes, name, fallbackTimer: undefined };
   subscribers.add(subscriber);
-  wire(fallbackMs);
+  wire();
+  const hasNavigation = !!(window as { navigation?: NavigationLike }).navigation;
+  subscriber.fallbackTimer = window.setInterval(() => schedule(subscriber), hasNavigation ? 15_000 : fallbackMs);
   schedule(subscriber);
   return () => {
     clearTimeout(subscriber.timer);
+    clearInterval(subscriber.fallbackTimer);
     subscribers.delete(subscriber);
     if (subscribers.size === 0) stopAll();
   };

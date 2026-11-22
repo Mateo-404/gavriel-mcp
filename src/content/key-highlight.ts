@@ -17,31 +17,48 @@ interface HighlightRegistry {
 }
 type HighlightCtor = new (...ranges: Range[]) => unknown;
 
+/**
+ * Los nodos de texto resaltados ahora, con el texto que tenían: si no cambió ninguno, no se vuelve a registrar nada (cada
+ * registro repinta). El texto cuenta: cuando React cambia el valor (el ojito muestra u oculta la clave) el rango del nodo se
+ * colapsa y hay que registrarlo de nuevo.
+ */
+let painted: { node: Node; text: string }[] = [];
+
 /** Pinta (o limpia) el valor de la Clave y de la Contraclave; devuelve cuántos valores quedaron resaltados. */
 export function paintKeyValues(doc: Document = document): number {
   const registry = (globalThis as { CSS?: { highlights?: HighlightRegistry } }).CSS?.highlights;
   const Highlight = (globalThis as { Highlight?: HighlightCtor }).Highlight;
   if (!registry || !Highlight) return 0;
   if (!doc.documentElement.hasAttribute('data-gv-keys')) {
-    registry.delete(NAME);
+    if (painted.length) registry.delete(NAME);
+    painted = [];
     return 0;
   }
-  const ranges: Range[] = [];
+  const values: { node: Node; text: string }[] = [];
   for (const span of doc.querySelectorAll(VALUE)) {
     const texts = [...span.childNodes].filter((n) => n.nodeType === 3 && (n.textContent ?? '').trim());
     const value = texts.length > 1 ? texts[texts.length - 1] : undefined; // el último; el primero es la etiqueta
-    if (!value) continue;
-    const range = doc.createRange();
-    range.selectNodeContents(value);
-    ranges.push(range);
+    if (value) values.push({ node: value, text: value.textContent ?? '' });
   }
-  if (ranges.length) registry.set(NAME, new Highlight(...ranges));
-  else registry.delete(NAME);
+  const same = values.length === painted.length && values.every((v, i) => v.node === painted[i]!.node && v.text === painted[i]!.text && v.node.isConnected);
+  if (same) return values.length; // los mismos nodos con el mismo texto: ya están resaltados
+  painted = values;
+  if (!values.length) {
+    registry.delete(NAME);
+    return 0;
+  }
+  const ranges = values.map(({ node }) => {
+    const range = doc.createRange();
+    range.selectNodeContents(node);
+    return range;
+  });
+  registry.set(NAME, new Highlight(...ranges));
   return ranges.length;
 }
 
 export function installKeyHighlight(): void {
-  const start = (): void => void watchDom(() => void paintKeyValues(), { delayMs: 100, fallbackMs: 1500 });
+  const start = (): void =>
+    void watchDom(() => void paintKeyValues(), { delayMs: 100, fallbackMs: 1500, routes: /^\/monitoring-panel\/account-analysis/, name: 'clave' });
   if (document.body) start();
   else document.addEventListener('DOMContentLoaded', start);
 }

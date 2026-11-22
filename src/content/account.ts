@@ -105,7 +105,7 @@ function main(): void {
 
   const start = (): void => {
     // el intervalo de respaldo detecta el cambio de cuenta (cambia la URL, no el DOM)
-    watchDom(apply, { delayMs: 100, fallbackMs: 700 });
+    watchDom(apply, { delayMs: 100, fallbackMs: 700, routes: /^\/monitoring-panel\/account-analysis/, name: 'cuenta' });
   };
   if (document.body) start();
   else document.addEventListener('DOMContentLoaded', start);

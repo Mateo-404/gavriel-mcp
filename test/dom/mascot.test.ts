@@ -63,6 +63,54 @@ describe('createMascot (DOM)', () => {
     expect(m.pose()).toBe('idle');
   });
 
+  test('con la pestaña oculta no queda ningún temporizador de cuadros, al volver se retoma, y el redimensionado se agrupa', () => {
+    document.body.innerHTML = '';
+    const g = globalThis as unknown as Record<string, unknown>;
+    const realSet = g.setInterval as typeof setInterval;
+    const realClear = g.clearInterval as typeof clearInterval;
+    const realRaf = g.requestAnimationFrame as typeof requestAnimationFrame;
+    const live = new Set<unknown>();
+    let frames = 0;
+    g.setInterval = ((fn: () => void, ms?: number) => {
+      const id = realSet(fn, ms);
+      live.add(id);
+      return id;
+    }) as typeof setInterval;
+    g.clearInterval = ((id: Parameters<typeof clearInterval>[0]) => (live.delete(id), realClear(id))) as typeof clearInterval;
+    g.requestAnimationFrame = ((cb: FrameRequestCallback) => (frames++, realRaf(cb))) as typeof requestAnimationFrame;
+    const setHidden = (hidden: boolean): void => {
+      Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    const m = createMascot(() => 0.5);
+    try {
+      m.setEnabled(true);
+      expect(live.size).toBe(1); // reloj de cuadros andando
+      setHidden(true);
+      expect(live.size).toBe(0); // oculta: nada despierta
+      m.sense({ calling: true }); // aunque cambie algo, no arranca el reloj
+      expect(live.size).toBe(0);
+      setHidden(false);
+      expect(live.size).toBeGreaterThanOrEqual(1); // vuelve (otras mascotas de otros tests también escuchan el mismo evento)
+      for (let i = 0; i < 10; i++) window.dispatchEvent(new Event('resize'));
+      expect(frames).toBeGreaterThanOrEqual(1);
+      expect(frames).toBeLessThanOrEqual(2); // diez resize, un solo cálculo por cuadro
+      m.setEnabled(false);
+      const framesOff = frames;
+      const aliveOff = live.size;
+      window.dispatchEvent(new Event('resize'));
+      expect(frames).toBe(framesOff); // apagada, ya no escucha el redimensionado
+      setHidden(true);
+      setHidden(false);
+      expect(live.size).toBe(aliveOff); // ni el cambio de visibilidad: no arma ningún reloj
+    } finally {
+      Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+      g.setInterval = realSet;
+      g.clearInterval = realClear;
+      g.requestAnimationFrame = realRaf;
+    }
+  });
+
   test('la vincha sigue a la cabeza (en bici más arriba; en la avioneta sin micrófono)', () => {
     expect(headset(-1)).toContainEqual([4, -2, '#b0aea5']);
     expect(headset(0, false).length).toBeLessThan(headset(0).length);

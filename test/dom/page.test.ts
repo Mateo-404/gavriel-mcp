@@ -67,6 +67,27 @@ describe('page: lectura de la pantalla de Gavriel', () => {
   });
 });
 
+test('snapshot: colgar, atender y cerrar intervención se buscan una sola vez por pasada, y fuera de la foto se vuelve a leer', () => {
+  mount('<button id="h">Colgar</button><button id="c">Cerrar intervención</button>');
+  const page = createPage();
+  const hangup = document.getElementById('h') as HTMLButtonElement;
+  let measured = 0;
+  hangup.getClientRects = (() => (measured++, [{}] as unknown as DOMRectList)) as typeof hangup.getClientRects;
+  page.snapshot(() => {
+    for (let i = 0; i < 5; i++) {
+      expect(page.findHangup()).toBe(hangup);
+      expect(page.isCalling()).toBe(true);
+    }
+  });
+  expect(measured).toBe(1); // diez preguntas, una sola medición
+  page.findHangup();
+  page.findHangup();
+  expect(measured).toBe(3); // fuera de la foto cada pregunta lee la página (un clic puede cambiarla al instante)
+  // y la foto siguiente vuelve a leer: no se queda con lo viejo
+  hangup.remove();
+  page.snapshot(() => expect(page.findHangup()).toBeUndefined());
+});
+
 describe('badges: dejan exactamente los indicadores pedidos', () => {
   test('crea, actualiza el texto, repone si React lo descartó y quita los que sobran', () => {
     mount('<div><button id="a">A</button><button id="b">B</button></div>');

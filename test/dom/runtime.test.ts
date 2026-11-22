@@ -22,6 +22,26 @@ describe('runtime (DOM)', () => {
     expect(hasForeignChange([rec(page, [document.createElement('i')])])).toBe(true);
   });
 
+  test('la mascota, el reproductor, el buscador y la ronda son propios: redibujarlos no despierta al observador', () => {
+    document.body.innerHTML =
+      '<div class="layout-topbar"><div class="gv-mascot"><div class="gv-claude"><svg id="frame"></svg></div></div><div class="gv-media"><span id="eq"></span></div></div>' +
+      '<div class="gv-asearch"><button id="row"></button></div><div class="gv-incoming"></div>' +
+      '<div class="card"><input class="gv-round-check" id="chk"><div class="gv-round-bar"><span id="txt"></span></div></div><p id="p"></p>';
+    const rec = (target: Node, added: Node[] = [], removed: Node[] = []): MutationRecord =>
+      ({ type: 'childList', target, addedNodes: added, removedNodes: removed }) as unknown as MutationRecord;
+    const el = (id: string): Node => document.getElementById(id)!;
+    // cada cuadro de la mascota (innerHTML del svg) y cada tic del reproductor
+    expect(hasForeignChange([rec(el('frame'), [document.createElementNS('http://www.w3.org/2000/svg', 'g')], [document.createElementNS('http://www.w3.org/2000/svg', 'g')])])).toBe(false);
+    expect(hasForeignChange([rec(el('eq'), [document.createTextNode('1:23')])])).toBe(false);
+    expect(hasForeignChange([rec(el('row'), [document.createTextNode('Cuenta')])])).toBe(false);
+    expect(hasForeignChange([rec(el('txt'), [document.createTextNode('Ronda 1 de 2')])])).toBe(false);
+    // la tilde que agrega la ronda dentro de una tarjeta de Gavriel
+    expect(hasForeignChange([rec(document.querySelector('.card')!, [el('chk')])])).toBe(false);
+    // lo de la página sigue contando
+    expect(hasForeignChange([rec(el('p'), [document.createElement('i')])])).toBe(true);
+    expect(hasForeignChange([rec(document.querySelector('.layout-topbar')!, [document.createElement('div')])])).toBe(true);
+  });
+
   test('guard aísla los errores y alive() sigue en pie', () => {
     expect(alive()).toBe(true);
     const run = guard('prueba', () => {
@@ -56,5 +76,53 @@ describe('runtime (DOM)', () => {
     expect([a - a0, b - b0]).toEqual([1, 1]);
     stopA();
     stopB();
+  });
+
+  test('watchDom con `routes`: no corre en otras pantallas, y sí cuando la ruta coincide', async () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    let panel = 0;
+    let account = 0;
+    // la ruta de los tests es /monitoring-panel
+    const stopPanel = watchDom(() => panel++, { delayMs: 10, fallbackMs: 60_000, routes: /^\/monitoring-panel$/, name: 'panel' });
+    const stopAccount = watchDom(() => account++, { delayMs: 10, fallbackMs: 60_000, routes: /^\/monitoring-panel\/account-analysis/, name: 'cuenta' });
+    await sleep(60);
+    const [p0, a0] = [panel, account];
+    document.getElementById('root')!.append(document.createElement('i'));
+    await sleep(80);
+    expect(panel - p0).toBe(1);
+    expect(account - a0).toBe(0); // en el panel el suscriptor de la cuenta no despierta
+    expect(account).toBe(0);
+    stopPanel();
+    stopAccount();
+  });
+
+  test('cada suscriptor tiene su propio respaldo (el primero ya no se lo impone a los demás)', async () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const nav = (window as { navigation?: unknown }).navigation;
+    (window as { navigation?: unknown }).navigation = undefined; // como Firefox: sondeo propio
+    try {
+      let fast = 0;
+      let slow = 0;
+      const stopFast = watchDom(() => fast++, { delayMs: 1, fallbackMs: 25, name: 'rapido' });
+      const stopSlow = watchDom(() => slow++, { delayMs: 1, fallbackMs: 60_000, name: 'lento' });
+      await sleep(150);
+      expect(fast).toBeGreaterThanOrEqual(3); // su sondeo corre
+      expect(slow).toBe(1); // solo la pasada inicial: el sondeo rápido del otro no lo despierta
+      stopFast();
+      stopSlow();
+    } finally {
+      (window as { navigation?: unknown }).navigation = nav;
+    }
+  });
+
+  test('la medición (data-gv-perfon) separa las pasadas por suscriptor', async () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    document.documentElement.setAttribute('data-gv-perfon', '');
+    const stop = watchDom(() => {}, { delayMs: 1, fallbackMs: 60_000, name: 'medido' });
+    await sleep(40);
+    stop();
+    document.documentElement.removeAttribute('data-gv-perfon');
+    expect(document.documentElement.getAttribute('data-gv-perf')).toMatch(/^\d+ pasadas · [\d.]+ ms · máx [\d.]+ ms · .*medido \d+\/[\d.]+ ms/);
+    document.documentElement.removeAttribute('data-gv-perf');
   });
 });

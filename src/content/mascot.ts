@@ -90,13 +90,33 @@ export function createMascot(rand: () => number = Math.random): Mascot {
   const runClock = (): void => {
     clearInterval(clock);
     clock = undefined;
-    if (!enabled) return;
+    if (!enabled || document.hidden) return; // con la pestaña oculta no hay temporizador: no despierta nada (vuelve en onVisible)
     const fps = POSES[shown()].fps * (fast && pose === 'walk' ? 1.75 : 1);
     clock = setInterval(() => {
-      if (document.hidden) return;
       tick++;
       draw();
     }, Math.round(1000 / fps));
+  };
+  /** Al ocultar la pestaña se detiene el reloj de cuadros; al volver se retoma. */
+  const onVisible = (): void => {
+    if (!enabled) return;
+    if (document.hidden) {
+      clearInterval(clock);
+      clock = undefined;
+    } else {
+      draw();
+      runClock();
+    }
+  };
+  /** El redimensionado se agrupa en un solo cálculo por cuadro de pantalla (layout lee tamaños y fuerza el diseño). */
+  let layoutQueued = false;
+  const queueLayout = (): void => {
+    if (layoutQueued) return;
+    layoutQueued = true;
+    requestAnimationFrame(() => {
+      layoutQueued = false;
+      if (enabled) layout();
+    });
   };
   const show = (next: Pose): void => {
     const changed = next !== pose;
@@ -374,12 +394,14 @@ export function createMascot(rand: () => number = Math.random): Mascot {
         };
         if (document.body) start();
         else document.addEventListener('DOMContentLoaded', start, { once: true });
-        window.addEventListener('resize', layout);
+        window.addEventListener('resize', queueLayout);
+        document.addEventListener('visibilitychange', onVisible);
       } else {
         for (const t of [timer, cheerTimer]) clearTimeout(t);
         clearInterval(clock);
         clock = undefined;
-        window.removeEventListener('resize', layout);
+        window.removeEventListener('resize', queueLayout);
+        document.removeEventListener('visibilitychange', onVisible);
         calling = cheering = waving = false;
         activity = 'idle';
         vehicle = null;
