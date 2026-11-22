@@ -35,6 +35,7 @@ import { createDataStore } from './data-store';
 import { createMascot } from './mascot';
 import { createDialogConfirm, runAfterEnd, watchInterventionEnd } from './dialog-confirm';
 import { createIndexFeature } from './index-feature';
+import { installKeyHighlight } from './key-highlight';
 import { createLastContact, installArrowPaste } from './last-contact';
 import { createMusic } from './music-feature';
 import {
@@ -793,6 +794,7 @@ function main(): void {
     },
   });
 
+  installKeyHighlight(); // valor de Clave y Contraclave en blanco (la etiqueta queda gris)
   installArrowPaste(); // pegar el nombre del último contacto en la resolución agrega « →»
   const start = (): void => {
     watchDom(decorate, { delayMs: 150, fallbackMs: 1500 });

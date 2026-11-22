@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
+import { paintKeyValues } from '../../src/content/key-highlight';
 import { SWITCH_DEFAULTS } from '../../src/shared/constants';
 import { sanitizeSettings } from '../../src/shared/storage';
 
@@ -12,7 +13,7 @@ describe('resaltar dirección, Clave y Contraclave', () => {
     const rules = block.slice(block.indexOf('*/') + 2).replace(/\/\*[\s\S]*?\*\//g, '');
     const selectors = [...rules.matchAll(/(^|\})\s*([^{}]+)\{/g)].map((m) => m[2]!.trim());
     expect(selectors.length).toBeGreaterThan(5);
-    for (const one of selectors.flatMap((s) => s.split(','))) expect(one.trim(), one).toMatch(/^html\[data-gv-keys\] /);
+    for (const one of selectors.flatMap((s) => s.split(','))) expect(one.trim(), one).toMatch(/^html\[data-gv-keys\]( |::highlight)/);
   });
 
   test('apunta a la estructura verificada de Gavriel', () => {
@@ -45,6 +46,40 @@ describe('resaltar dirección, Clave y Contraclave', () => {
     expect(rule).toContain('> div:first-child > div > span:first-child'); // Instaladora y Monitoreo
     expect(rule).toContain('svg + span'); // Jurisdicción:
     expect(rule).toMatch(/color: var\(--muted-foreground, #9a9a9a\)/);
+  });
+
+  test('solo el valor de Clave y Contraclave se resalta (sin tocar el DOM); apagado, se limpia', () => {
+    const g = globalThis as Record<string, unknown>;
+    const saved = { css: Object.getOwnPropertyDescriptor(g, 'CSS'), hl: Object.getOwnPropertyDescriptor(g, 'Highlight') };
+    const put = (key: string, value: unknown): void => void Object.defineProperty(g, key, { value, configurable: true, writable: true });
+    const set = new Map<string, Range[]>();
+    put('CSS', { highlights: { set: (n: string, h: { ranges: Range[] }) => set.set(n, h.ranges), delete: (n: string) => set.delete(n) } });
+    put('Highlight', class { ranges: Range[]; constructor(...r: Range[]) { this.ranges = r; } });
+    try {
+      document.body.innerHTML =
+        '<div class="account-analysis-contacts-grid"><div><span>Clave: <!-- -->pino</span></div><div><span>Contraclave: <!-- -->-</span></div></div>';
+      const before = document.body.innerHTML;
+      expect(paintKeyValues()).toBe(0); // sin el atributo: no resalta nada
+      document.documentElement.setAttribute('data-gv-keys', '');
+      expect(paintKeyValues()).toBe(2);
+      expect(set.get('gv-key-value')!.map((r) => r.toString())).toEqual(['pino', '-']); // solo el valor, no la etiqueta
+      expect(document.body.innerHTML).toBe(before); // no cambió el DOM de Gavriel
+      document.documentElement.removeAttribute('data-gv-keys');
+      expect(paintKeyValues()).toBe(0);
+      expect(set.has('gv-key-value')).toBe(false);
+    } finally {
+      document.documentElement.removeAttribute('data-gv-keys');
+      document.body.innerHTML = '';
+      for (const [key, descriptor] of [['CSS', saved.css], ['Highlight', saved.hl]] as const) {
+        if (descriptor) Object.defineProperty(g, key, descriptor);
+        else delete g[key];
+      }
+    }
+  });
+
+  test('la etiqueta de Clave y Contraclave va en gris y el valor en blanco por ::highlight', () => {
+    expect(block).toContain('html[data-gv-keys]::highlight(gv-key-value) { color: #fff; }');
+    expect(block).toMatch(/contacts-grid > div > span \{[^}]*color: var\(--muted-foreground/);
   });
 
   test('el ajuste viene prendido y se puede apagar', () => {
