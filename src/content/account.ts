@@ -104,8 +104,10 @@ function main(): void {
   });
 
   const start = (): void => {
-    // el intervalo de respaldo detecta el cambio de cuenta (cambia la URL, no el DOM)
-    watchDom(apply, { delayMs: 100, fallbackMs: 700, routes: /^\/monitoring-panel\/account-analysis/, name: 'cuenta' });
+    // Corre en TODAS las pantallas a propósito (sin `routes`): fuera de la cuenta su única tarea es olvidar la visita (`visit = null`),
+    // y eso es lo que hace que al volver a la misma cuenta se vuelva a abrir Contactos y a mostrar la clave. La salida temprana
+    // cuesta menos de 0,1 ms. El intervalo de respaldo detecta el cambio de cuenta (cambia la URL, no el DOM).
+    watchDom(apply, { delayMs: 100, fallbackMs: 700, name: 'cuenta' });
   };
   if (document.body) start();
   else document.addEventListener('DOMContentLoaded', start);
