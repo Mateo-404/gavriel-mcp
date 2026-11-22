@@ -32,10 +32,20 @@ describe('estilo Comodidad', () => {
   test('los archivos de las tres tipografías y sus licencias están en el paquete', () => {
     const css = ['atkinson-fonts.css', 'inter-fonts.css', 'plex-fonts.css'];
     const licenses = ['Atkinson-LICENSE.txt', 'Inter-LICENSE.txt', 'IBM-Plex-LICENSE.txt'];
-    const woffs = ['atkinson-latin.woff2', 'atkinson-latin-ext.woff2', 'inter-latin.woff2', 'inter-latin-ext.woff2', 'plex-sans-latin.woff2', 'plex-sans-latin-ext.woff2'];
+    const woffs = ['atkinson-latin.woff2', 'inter-latin.woff2', 'plex-sans-latin.woff2'];
     for (const file of [...css, ...licenses, ...woffs]) {
       expect(existsSync(`static/fonts/${file}`)).toBe(true);
     }
+    // solo el alfabeto latino (cubre el español): lo extendido no viaja en el paquete y ninguna hoja lo pide
+    for (const sheet of css) {
+      const text = readFileSync(`static/fonts/${sheet}`, 'utf8');
+      expect(text).not.toContain('latin-ext');
+      for (const url of text.matchAll(/url\(([^)]+\.woff2)\)/g)) expect(existsSync(`static/fonts/${url[1]}`), url[1]).toBe(true);
+    }
+    // el español entero cabe en el rango del archivo latino: tildes, ñ, ü, signos y el euro
+    const range = readFileSync('static/fonts/atkinson-fonts.css', 'utf8').match(/unicode-range: ([^;]+);/)![1]!;
+    expect(range).toContain('U+0000-00FF'); // incluye á é í ó ú ü ñ ¿ ¡ « »
+    expect(range).toContain('U+20AC'); // €
     for (const woff of woffs) {
       expect(readFileSync(`static/fonts/${woff}`).subarray(0, 4).toString()).toBe('wOF2');
     }
