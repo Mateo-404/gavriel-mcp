@@ -15,14 +15,14 @@ import {
   type Settings,
 } from '../shared/constants';
 import { readSettings, readSetting, touches, writeSettings } from '../shared/storage';
-import { setLocalFonts } from './fonts';
+import { setComfortFont, setLocalFonts } from './fonts';
 import { SOUND_FILES_INDEX, SOUND_REPLACE_EVENT, SOUND_REPLACE_REQUEST, isAudioDataUrl, sanitizeIndex, soundFileKey } from '../shared/sound-files';
 
 const root = document.documentElement;
 
 /** Interruptores visuales: el CSS (shortcuts.css) actúa según estos atributos de <html>. */
 function applyLook(
-  settings: Pick<Settings, 'hideSoundBanner' | 'hideToasts' | 'plainEvents' | 'hideGridView' | 'liteMode' | 'localFonts' | 'dedupeAccount' | 'disableAnimations' | 'blockPush'>,
+  settings: Pick<Settings, 'hideSoundBanner' | 'hideToasts' | 'comfortUi' | 'comfortSize' | 'plainEvents' | 'hideGridView' | 'liteMode' | 'localFonts' | 'dedupeAccount' | 'disableAnimations' | 'blockPush'>,
 ): void {
   setLocalFonts(settings.localFonts);
   root.toggleAttribute('data-gv-dedupe', settings.dedupeAccount);
@@ -30,6 +30,10 @@ function applyLook(
   root.toggleAttribute('data-gv-nopush', settings.blockPush);
   root.toggleAttribute('data-gv-nobanner', settings.hideSoundBanner);
   root.toggleAttribute('data-gv-notoast', settings.hideToasts);
+  root.toggleAttribute('data-gv-comfort', settings.comfortUi);
+  if (settings.comfortUi) root.setAttribute('data-gv-comfort-size', settings.comfortSize);
+  else root.removeAttribute('data-gv-comfort-size');
+  setComfortFont(settings.comfortUi);
   root.toggleAttribute('data-gv-plain', settings.plainEvents);
   root.toggleAttribute('data-gv-nogrid', settings.hideGridView);
   root.toggleAttribute('data-gv-lite', settings.liteMode);
@@ -64,7 +68,7 @@ void load();
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && 'netStatus' in changes) void showNetStatus();
-  if (touches(changes, area, 'muteEnabled', 'mutedSounds', 'soundVolumes', 'hideSoundBanner', 'hideToasts', 'plainEvents', 'hideGridView', 'liteMode', 'localFonts', 'dedupeAccount', 'disableAnimations', 'blockPush')) void load();
+  if (touches(changes, area, 'muteEnabled', 'mutedSounds', 'soundVolumes', 'hideSoundBanner', 'hideToasts', 'comfortUi', 'comfortSize', 'plainEvents', 'hideGridView', 'liteMode', 'localFonts', 'dedupeAccount', 'disableAnimations', 'blockPush')) void load();
 });
 
 // Sonidos de reemplazo: se leen del almacenamiento y se le pasan a mute.ts como JSON {nombre: dataURL}
