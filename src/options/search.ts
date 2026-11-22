@@ -71,6 +71,7 @@ export const KEYWORDS: Readonly<Record<string, string>> = {
   'opt-lite': 'modo ahorro rendimiento liviano cpu',
   'opt-media': 'musica spotify youtube reproductor barra',
   'opt-index': 'indice cuentas busqueda llamada entrante contactos',
+  'index-clear': 'borrar eliminar indice datos clientes privacidad telefonos limpiar',
 };
 
 /** ¿La consulta (varias palabras, todas obligatorias) aparece en el texto? Cada palabra vale también por sus sinónimos. */
