@@ -206,7 +206,8 @@ describe('la ventana de confirmación', () => {
     // todavía cargando la categoría: Ctrl+Enter no cierra nada
     expect(t.feature.onKey(key({ key: 'Enter', ctrlKey: true }))).toBe(true);
     await opening;
-    expect(document.querySelector('.gv-closesel-category')?.textContent).toContain('90 - Sin novedad');
+    const picked = document.querySelector('.gv-closesel-picker') as HTMLSelectElement;
+    expect(picked.selectedOptions[0]?.textContent).toBe('90 - Sin novedad');
     expect(document.querySelector('.gv-closesel-list')?.textContent).toContain('#2625 · HERNAN POMBA (VV)');
     expect((document.querySelector('.gv-closesel-resolution') as HTMLTextAreaElement).value).toBe('.');
     expect(t.g.writes()).toHaveLength(0); // abrir y leer no escribe
@@ -266,14 +267,33 @@ describe('la ventana de confirmación', () => {
     expect(t.g.log).toHaveLength(0);
   });
 
-  test('si no hay categoría 90 la ventana lo dice y no deja cerrar nada', async () => {
-    const t = setup({ categories: { status: 200, body: [{ id: 'c1', name: '10 - Falsa' }] } });
+  test('si no hay categoría 90 la ventana pide elegir una y no cierra nada hasta que se elija', async () => {
+    const t = setup({ categories: { status: 200, body: [{ id: 'c1', name: '10 - Falsa' }, { id: 'c2', name: '20 - Otra' }] } });
     mount(card('Cuenta Dos', '2626', true));
     await t.feature.open();
-    expect(document.querySelector('.gv-closesel-category')?.textContent).toContain('90');
-    t.feature.onKey(key({ key: 'Enter', ctrlKey: true })); // solo cierra la ventana
-    expect(box()).toBeNull();
+    const picker = document.querySelector('.gv-closesel-picker') as HTMLSelectElement;
+    expect(picker.textContent).toContain('no encontré una única «90»');
+    t.feature.onKey(key({ key: 'Enter', ctrlKey: true }));
+    await wait();
+    expect(status()).toContain('Elegí una categoría');
     expect(t.g.writes()).toHaveLength(0);
+    picker.value = 'c2';
+    t.feature.onKey(key({ key: 'Enter', ctrlKey: true }));
+    await wait(60);
+    expect(t.g.writes().find((w) => w.method === 'PATCH')!.body).toMatchObject({ categoryId: 'c2' });
+  });
+
+  test('el selector lista todas las categorías de Gavriel y trae la 90 elegida; se puede cambiar', async () => {
+    const t = setup({ categories: { status: 200, body: [{ id: 'c10', name: '10 - Falsa' }, { id: 'c90', name: '90 - Sin novedad' }, { id: 'c99', name: '99 - Prueba' }] } });
+    mount(card('Cuenta Dos', '2626', true));
+    await t.feature.open();
+    const picker = document.querySelector('.gv-closesel-picker') as HTMLSelectElement;
+    expect([...picker.options].map((o) => o.value)).toEqual(['c10', 'c90', 'c99']);
+    expect(picker.value).toBe('c90');
+    picker.value = 'c99';
+    t.feature.onKey(key({ key: 'Enter', ctrlKey: true }));
+    await wait(60);
+    expect(t.g.writes().find((w) => w.method === 'PATCH')!.body).toMatchObject({ categoryId: 'c99' });
   });
 
   test('si algo falla a medias lo muestra por cuenta y no suelta la selección', async () => {
