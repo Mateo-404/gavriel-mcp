@@ -220,6 +220,9 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
   let box: HTMLElement | null = null;
   let phase: 'cargando' | 'listo' | 'cerrando' | 'terminado' = 'cargando';
   let confirmRun: (() => void) | null = null;
+  /** Teclado del selector de categoría de la ventana abierta, y cierre de su lista (null sin ventana o sin lista abierta). */
+  let keys: ((event: KeyboardEvent) => boolean) | null = null;
+  let closeMenuFn: (() => boolean) | null = null;
 
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] => {
     const node = doc.createElement(tag);
@@ -232,6 +235,8 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
     box?.remove();
     box = null;
     confirmRun = null;
+    keys = null;
+    closeMenuFn = null;
   };
 
   const open = async (): Promise<void> => {
@@ -248,14 +253,32 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
     const title = el('h2', 'gv-closesel-title', `Cerrar ${selection.accounts.length} cuenta${selection.accounts.length === 1 ? '' : 's'}`);
     const list = el('ul', 'gv-closesel-list');
     for (const a of selection.accounts) list.append(el('li', undefined, `#${a.number} · ${a.name}`));
-    const categoryLine = el('label', 'gv-closesel-category', 'Categoría: cargando…');
+    // Mismos textos, ids y forma que el diálogo «Cerrar Intervención» de Gavriel (label «Categoría *» → #category, «Resolución *» → #resolution)
+    const categoryLine = el('label', 'gv-closesel-category', 'Categoría *');
+    categoryLine.htmlFor = 'category';
+    /** El valor real vive en un <select> oculto (lo leen el cierre y los tests); lo que se ve es el botón con su lista. */
     const picker = el('select', 'gv-closesel-picker');
-    picker.disabled = true;
-    const resolutionLabel = el('label', 'gv-closesel-label', 'Resolución');
+    picker.hidden = true;
+    const trigger = el('button', 'gv-closesel-trigger');
+    trigger.type = 'button';
+    trigger.id = 'category';
+    trigger.disabled = true;
+    trigger.setAttribute('role', 'combobox');
+    trigger.setAttribute('aria-haspopup', 'listbox');
+    trigger.setAttribute('aria-expanded', 'false');
+    const triggerText = el('span', 'gv-closesel-trigger-text', 'Cargando categorías…');
+    trigger.append(triggerText, el('span', 'gv-closesel-chevron', '⌄'));
+    const field = el('div', 'gv-closesel-field');
+    field.append(trigger, picker);
+    const resolutionLabel = el('div', 'gv-closesel-label');
+    const resolutionTitle = el('label', 'gv-closesel-category', 'Resolución *');
+    resolutionTitle.htmlFor = 'resolution';
     const resolution = el('textarea', 'gv-closesel-resolution');
+    resolution.id = 'resolution';
     resolution.value = DEFAULT_RESOLUTION;
-    resolution.rows = 2;
-    resolutionLabel.append(resolution);
+    resolution.placeholder = 'Describa la resolución de la intervención...';
+    resolution.rows = 4;
+    resolutionLabel.append(resolutionTitle, resolution);
     const note = el('p', 'gv-closesel-note', 'Se cierran todos los eventos pendientes de estas cuentas, como al cerrar la intervención a mano. Si una cuenta falla se corta ahí y las siguientes no se tocan.');
     const status = el('p', 'gv-closesel-status');
     status.setAttribute('aria-live', 'polite');
@@ -266,7 +289,7 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
     go.type = 'button';
     go.disabled = true;
     footer.append(cancel, go);
-    card.append(title, list, categoryLine, picker, resolutionLabel, note, status, footer);
+    card.append(title, list, categoryLine, field, resolutionLabel, note, status, footer);
     box.append(card);
     doc.body.append(box);
 
@@ -291,6 +314,7 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
       cancel.disabled = true;
       resolution.disabled = true;
       picker.disabled = true;
+      trigger.disabled = true;
       status.textContent = 'Cerrando…';
       void closeAccounts(call, selection.accounts, category, text, (done, total) => (status.textContent = `Cerrando ${Math.min(done + 1, total)} de ${total}…`), sleep, now).then((report) => {
         phase = 'terminado';
@@ -324,23 +348,119 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
       return;
     }
     categories = found.categories;
-    if (!found.preferred) {
-      const none = el('option', undefined, `Elegí una categoría (no encontré una única «${CATEGORY_CODE}»)`);
-      none.value = '';
-      picker.append(none);
-    }
+    const none = el('option', undefined, '');
+    none.value = '';
+    picker.append(none);
     for (const c of categories) {
       const option = el('option', undefined, c.name);
       option.value = c.id;
       picker.append(option);
     }
+
+    // Lista propia con el aspecto del selector de Gavriel; el valor elegido queda en el <select> oculto
+    let menu: HTMLElement | null = null;
+    let typed = '';
+    let typedAt = 0;
+    const PLACEHOLDER = 'Seleccionar categoría';
+    const show = (): void => {
+      const current = categories.find((c) => c.id === picker.value);
+      triggerText.textContent = current ? current.name : PLACEHOLDER;
+      trigger.dataset.empty = current ? 'false' : 'true';
+    };
+    const choose = (index: number): void => {
+      const c = categories[index];
+      if (!c) return;
+      picker.value = c.id;
+      show();
+      if (menu) {
+        for (const [i, node] of [...menu.children].entries()) {
+          node.setAttribute('aria-selected', String(i === index));
+          (node as HTMLElement).dataset.active = String(i === index);
+        }
+        (menu.children[index] as HTMLElement | undefined)?.scrollIntoView?.({ block: 'nearest' });
+      }
+    };
+    const closeMenu = (): boolean => {
+      if (!menu) return false;
+      menu.remove();
+      menu = null;
+      trigger.setAttribute('aria-expanded', 'false');
+      return true;
+    };
+    const openMenu = (): void => {
+      if (menu || phase !== 'listo') return;
+      menu = el('div', 'gv-closesel-menu');
+      menu.setAttribute('role', 'listbox');
+      categories.forEach((c, i) => {
+        const item = el('div', 'gv-closesel-opt', c.name);
+        item.setAttribute('role', 'option');
+        item.dataset.value = c.id;
+        item.addEventListener('mousedown', (e) => e.preventDefault()); // no le saca el foco al botón
+        item.addEventListener('click', () => {
+          choose(i);
+          closeMenu();
+        });
+        menu!.append(item);
+      });
+      field.append(menu);
+      trigger.setAttribute('aria-expanded', 'true');
+      choose(Math.max(0, categories.findIndex((c) => c.id === picker.value)));
+    };
+    trigger.addEventListener('click', () => (menu ? closeMenu() : openMenu()));
+    local.addEventListener('mousedown', (e) => {
+      if (menu && !field.contains(e.target as Node)) closeMenu();
+    });
+    /** Teclado del selector (Esc y Ctrl+Enter los resuelve onKey antes): escribir «22» elige la categoría que empieza con 22. */
+    keys = (event: KeyboardEvent): boolean => {
+      if (event.target === resolution || phase !== 'listo') return false;
+      const k = event.key;
+      if (k.length !== 1 || k === ' ') {
+        // lo escrito hace más de 0,8 s (o interrumpido por otra tecla) ya no cuenta para la búsqueda
+        if (k !== ' ' || (now ? now() : Date.now()) - typedAt > 800) typed = '';
+      }
+      const at = categories.findIndex((c) => c.id === picker.value);
+      if (k === 'ArrowDown' || k === 'ArrowUp') {
+        choose(Math.min(categories.length - 1, Math.max(0, (at < 0 ? (k === 'ArrowDown' ? -1 : categories.length) : at) + (k === 'ArrowDown' ? 1 : -1))));
+        return true;
+      }
+      if (k === 'Home' || k === 'End') {
+        choose(k === 'Home' ? 0 : categories.length - 1);
+        return true;
+      }
+      if (k === 'Enter' || (k === ' ' && !typed)) {
+        if (menu) closeMenu();
+        else if (k === ' ') openMenu();
+        else return false;
+        return true;
+      }
+      if (k === 'Tab') {
+        closeMenu();
+        return false;
+      }
+      if (k.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
+        const t = now ? now() : Date.now();
+        typed = t - typedAt > 800 ? k : typed + k;
+        typedAt = t;
+        const prefix = norm(typed);
+        let hit = categories.findIndex((c) => norm(c.name).startsWith(prefix));
+        if (hit < 0 && typed.length > 1) {
+          typed = k;
+          hit = categories.findIndex((c) => norm(c.name).startsWith(norm(k)));
+        }
+        if (hit >= 0) choose(hit);
+        return true;
+      }
+      return false;
+    };
+    closeMenuFn = closeMenu;
+
     picker.value = found.preferred?.id ?? '';
-    picker.disabled = false;
-    categoryLine.textContent = 'Categoría (cualquiera de Gavriel):';
+    show();
+    trigger.disabled = false;
     phase = 'listo';
     go.disabled = false;
-    // El foco queda en el desplegable: escribir «22» elige la categoría que empieza con 22 (búsqueda por teclado nativa), Tab pasa a la resolución
-    picker.focus();
+    // El foco queda en la categoría: escribir «22» la elige, flechas la cambian, Tab pasa a la resolución, Ctrl+Enter cierra
+    trigger.focus();
   };
 
   return {
@@ -354,6 +474,12 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
     onKey(event) {
       if (!box) return false;
       if (event.key === 'Escape') {
+        if (closeMenuFn?.()) {
+          // con la lista abierta, Esc solo la cierra
+          event.preventDefault();
+          event.stopPropagation();
+          return true;
+        }
         if (phase !== 'cerrando') close();
         event.preventDefault();
         event.stopPropagation();
@@ -365,9 +491,10 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
         if (!event.repeat) confirmRun?.();
         return true;
       }
-      // Ventana modal: el resto de las teclas (números, letras, Tab) son del desplegable y del texto, no de los atajos del panel
-      // (un número no puede marcar un contacto). No se cancela el evento: la búsqueda por teclado del desplegable lo necesita.
+      // Ventana modal: el resto de las teclas (números, letras, Tab) son de la categoría y del texto, no de los atajos del panel
+      // (un número no puede marcar un contacto). Sobre el texto de la resolución no se cancela el evento: se escribe normal.
       if (event.ctrlKey || event.altKey) return false; // Ctrl+Espacio (música) y compañía siguen funcionando
+      if (keys?.(event)) event.preventDefault();
       event.stopPropagation();
       return true;
     },
