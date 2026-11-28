@@ -6,6 +6,7 @@
 import { readSettings, touches } from './shared/storage';
 import { installMediaRouter } from './media-router';
 import { installNotifications } from './notifications';
+import { installDevReload } from './dev-reload';
 import { installActionGate } from './action-gate';
 import { CACHE_RULESET, FONTS_RULESET, PUSH_RULESET, syncSoundRules } from './shared/sound-rules';
 import { SOUND_FILES_INDEX, sanitizeIndex } from './shared/sound-files';
@@ -49,6 +50,7 @@ async function sync(): Promise<void> {
 }
 
 installNotifications();
+if (__GV_DEV__) installDevReload(); // solo en builds de desarrollo (GV_DEV=1); en producción se elimina
 installActionGate();
 installMediaRouter();
 

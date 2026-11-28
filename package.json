@@ -1,12 +1,14 @@
 {
   "name": "gavriel-tools",
-  "version": "0.48.3",
+  "version": "0.49.0",
   "private": true,
   "description": "Extensión de navegador con herramientas extra para Gavriel (silenciar sonidos del panel, atajos de teclado).",
   "type": "module",
   "scripts": {
     "build": "bun run build.ts",
     "dev": "bun run build.ts --watch",
+    "dev:reload": "bun run scripts/dev-reload.ts",
+    "reload": "bun run scripts/dev-reload.ts --ping",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "check": "bun run typecheck && bun test && bun run build",

@@ -9,6 +9,7 @@
 import { watch } from 'node:fs';
 import { cp, readFile, rm, writeFile } from 'node:fs/promises';
 import { forChrome, forFirefox, type Manifest } from './manifest-targets';
+import { requestReload } from './scripts/dev-reload';
 import { verifyPackage } from './scripts/verify-package';
 
 const ENTRYPOINTS = [
@@ -38,6 +39,8 @@ async function build(): Promise<void> {
     // Producción: minificado (menos que parsear en cada página). En `bun run dev` queda legible y con mapa.
     minify: !watching,
     sourcemap: watching ? 'linked' : 'none',
+    // `GV_DEV=1`: build de desarrollo con la recarga automática (src/dev-reload.ts). Sin eso el código de recarga no entra al paquete.
+    define: { __GV_DEV__: process.env.GV_DEV === '1' ? 'true' : 'false' },
   });
   if (!result.success) {
     for (const log of result.logs) console.error(log);
@@ -66,6 +69,10 @@ async function build(): Promise<void> {
 
   const ms = Math.round(performance.now() - started);
   console.log(`✔ dist/ y dist-firefox/ listos (v${pkg.version}, ${result.outputs.length} archivos JS, ${ms} ms)`);
+  if (process.env.GV_DEV === '1') {
+    const n = await requestReload();
+    console.log(n < 0 ? '  (sin servidor de recarga: bun run dev:reload)' : `  recarga pedida a ${n} extensión(es) conectada(s)`);
+  }
 }
 
 await build();
