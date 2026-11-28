@@ -61,9 +61,11 @@ Tests: 331 pass en 46 archivos, ~3,2 s (con arranque).
   `main.js` pasó de 64,8 a 98,1 KB (36,3 KB con gzip) y `mute.js` de 17,1 a 28,2 KB.
 - Tipografías del paquete (`dist/fonts`): 412 KB → 269 KB al sacar el alfabeto latino extendido de Atkinson, Inter y Plex (el español entra
   entero en `latin`; los caracteres de otras lenguas caen a la tipografía de respaldo). La hoja de Geist, la de Gavriel, no se tocó.
-- **No se hizo la carga diferida** (partir mascota, reproductor, ronda automática e índice a scripts aparte): `main.js` se analiza una sola vez por
-  página y exigiría volver asíncronas esas piezas, algo que no se puede verificar sin recargar la extensión en el Chrome del usuario. Decidir con
-  la medición de abajo.
+- **No se hizo la carga diferida, y ahora hay números que lo justifican** (V8, compilación sin ejecutar, mediana de 40): `main.js` 3,89 ms,
+  `mute.js` 1,09 ms, `bridge.js` 0,62 ms, `background.js` 0,79 ms, `music.js` 0,29 ms. Se paga una vez por pestaña; partirlo ahorraría ~2 ms a cambio de
+  volver asíncronas la mascota, el reproductor, la ronda y el índice. Tampoco valen la pena cargar las fuentes de `bridge.js` por `<link>` (~0,2 ms) ni
+  partir el CSS. El selector `:not(.gv-mascot *)` de «sin animaciones» tarda 5,70 ms contra 5,47 ms del simple en recalcular estilos (363 elementos en el
+  panel, 40 mediciones): ruido, no se cambia.
 - Cambios de ejecución de esta ronda (se miden con `data-gv-perfon`, que ahora separa las pasadas por suscriptor: `indicadores`, `cuenta`, `clave`):
   lo que dibuja la extensión ya no despierta al observador (mascota, reproductor, buscador, ronda), cada suscriptor corre solo en su pantalla y con
   su propio respaldo, las búsquedas de colgar/atender/cerrar intervención se hacen una sola vez por pasada y la mascota no tiene reloj con la
@@ -73,4 +75,4 @@ Tests: 331 pass en 46 archivos, ~3,2 s (con arranque).
 - Pasadas del observador por minuto y ms por pasada (`data-gv-perfon` / `data-gv-perf`) en el panel con eventos entrando, con la mascota prendida y
   apagada: es la prueba de que filtrar las mutaciones propias (4.2) ayuda y no rompe repintados.
 - Tamaño de `chrome.storage.local` del índice (formato compacto) y de los avisos `onChanged` entre pestañas.
-- Costo de arranque de `main.js` (98 KB) en una pestaña fría: si no se nota, no vale la pena la carga diferida.
+- ~~Costo de arranque de `main.js`~~: medido (3,9 ms de compilación por pestaña); la carga diferida no se justifica.
