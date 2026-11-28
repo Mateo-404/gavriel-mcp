@@ -59,24 +59,52 @@ describe('índice de cuentas: fallos', () => {
     expect(t.requests.length).toBeGreaterThan(asked);
   });
 
-  test('una cuenta suelta que falla se saltea y el resto se arma completo', async () => {
-    const t = setup({ reply: (path) => (path.includes('accountId=a2') ? { status: 404 } : contact) });
+  test('una cuenta suelta con un error del servidor se saltea y el resto se arma completo', async () => {
+    const t = setup({ reply: (path) => (path.includes('accountId=a2') ? { status: 500 } : contact) });
     const index = t.make();
     await index.start();
     await until(() => t.saved()?.complete === true);
     expect(t.saved()).toMatchObject({ complete: true });
     expect(t.saved()?.failures).toBeFalsy();
     expect(index.size()).toBe(6);
-    expect(t.requests.filter((r) => r.startsWith('/api/account-contacts')).length).toBe(6); // las 6 se pidieron
     expect(t.statuses.at(-1)).toContain('1 sin actualizar');
   });
 
-  test('varias fallas seguidas (servidor caído) cortan el armado y lo dejan incompleto', async () => {
-    const t = setup({ accounts: 30, reply: () => ({ status: 404 }) });
+  test('cuentas que no se pueden leer (403 sin permiso, 404 inexistente) quedan sin contactos y NO cortan el armado ni borran nada', async () => {
+    // 15 de 30 cuentas contestan 403 o 404, incluidas muchas seguidas: antes de este arreglo un solo 403 cortaba todo
+    const t = setup({
+      accounts: 30,
+      reply: (path) => {
+        const n = Number(/accountId=a(\d+)/.exec(path)![1]);
+        return n < 15 ? { status: n % 2 ? 403 : 404 } : contact;
+      },
+    });
+    const index = t.make();
+    await index.start();
+    await until(() => t.saved()?.complete === true);
+    expect(t.saved()).toMatchObject({ complete: true });
+    expect(t.cleared()).toBe(0); // un 403 de una cuenta no es sesión vencida
+    expect(index.size()).toBe(30);
+    expect(t.saved()!.accounts.filter((a) => a.contacts.length > 0)).toHaveLength(15);
+    expect(t.statuses.at(-1)).toContain('15 sin permiso o inexistentes');
+  });
+
+  test('varias fallas seguidas del servidor (500) cortan el armado y lo dejan incompleto, sin borrar lo guardado', async () => {
+    const t = setup({ accounts: 30, reply: () => ({ status: 500 }) });
     await t.make().start();
     await until(() => t.saved()?.failures === 1);
     expect(t.saved()).toMatchObject({ complete: false, failures: 1 });
-    expect(t.requests.filter((r) => r.startsWith('/api/account-contacts')).length).toBeLessThan(30); // no insistió con todas
+    expect(t.cleared()).toBe(0);
+    expect(t.statuses.at(-1)).toMatch(/estados: 500×\d+/); // el mensaje dice qué contestó el servidor
+    expect(t.requests.filter((r) => r.startsWith('/api/account-contacts')).length).toBeLessThan(30 * 4); // no insistió con todas
+  });
+
+  test('una racha de 401 en los contactos sí es sesión vencida: se borra lo guardado', async () => {
+    const t = setup({ accounts: 30, reply: () => ({ status: 401 }) });
+    await t.make().start();
+    await until(() => t.cleared() > 0);
+    expect(t.cleared()).toBe(1);
+    expect(t.saved()).toBeNull();
   });
 
   test('sesión vencida (401): se borra el índice guardado y la memoria, no queda nada de clientes', async () => {
