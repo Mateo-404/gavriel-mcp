@@ -217,13 +217,11 @@ describe('la ventana de confirmación', () => {
     await wait(60);
     const writes = t.g.writes();
     expect(writes.map((w) => w.method)).toEqual(['POST', 'PATCH', 'PATCH']); // una sola tanda
-    expect(status()).toContain('2 de 2 cerradas');
-    expect(t.cleared()).toBe(1); // todo salió bien: se suelta la selección
+    expect(box()).toBeNull(); // todo salió bien: la ventana se cierra sola, sin paso de «Listo»
+    expect(t.feature.isOpen()).toBe(false);
+    expect(t.cleared()).toBe(1); // se suelta la selección
     expect(t.toasts.at(-1)).toBe('Cerradas 2 cuentas');
-
-    // el siguiente Ctrl+Enter solo cierra la ventana
-    t.feature.onKey(key({ key: 'Enter', ctrlKey: true }));
-    expect(box()).toBeNull();
+    expect(t.feature.onKey(key({ key: 'Enter', ctrlKey: true }))).toBe(false); // y las teclas vuelven a ser del panel
     expect(t.g.writes()).toHaveLength(3);
   });
 
