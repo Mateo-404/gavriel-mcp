@@ -499,7 +499,18 @@ html[data-gv-noanim] .gv-mutebtn { animation: none !important; transition: none 
 .gv-closesel-card { width: min(520px, 100%); max-height: 90vh; overflow-y: auto; padding: 20px; border: 1px solid var(--border, #303030); border-radius: 14px; background: var(--card, #1f1f1f); color: var(--foreground, #f7f7f7); font-size: 0.9rem; }
 .gv-closesel-title { margin: 0 0 12px; font-size: 1.15rem; font-weight: 600; }
 .gv-closesel-list { margin: 0 0 12px; padding: 0 0 0 18px; max-height: 160px; overflow-y: auto; }
-.gv-closesel-category { display: block; margin: 0 0 6px; font-weight: 500; }
+.gv-closesel-category { display: block; margin: 0 0 8px; font-weight: 600; }
+.gv-closesel-field { position: relative; margin: 0 0 16px; }
+.gv-closesel-trigger { display: flex; align-items: center; justify-content: space-between; gap: 8px; box-sizing: border-box; width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--input, var(--border, #303030)); border-radius: var(--radius, 8px); background: var(--background, #151515); color: inherit; font: inherit; font-size: 0.875rem; text-align: left; cursor: pointer; }
+.gv-closesel-trigger:focus-visible { outline: 2px solid var(--ring, #a9e6bd); outline-offset: 1px; }
+.gv-closesel-trigger:disabled { opacity: 0.6; cursor: default; }
+.gv-closesel-trigger[data-empty="true"] .gv-closesel-trigger-text { color: var(--muted-foreground, #9a9a9a); }
+.gv-closesel-trigger-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gv-closesel-chevron { flex: none; opacity: 0.6; }
+.gv-closesel-menu { position: absolute; z-index: 2; left: 0; right: 0; top: calc(100% + 4px); max-height: 260px; overflow-y: auto; padding: 4px; border: 1px solid var(--border, #303030); border-radius: var(--radius, 8px); background: var(--popover, var(--card, #1f1f1f)); box-shadow: 0 8px 24px rgb(0 0 0 / 0.45); }
+.gv-closesel-opt { padding: 6px 8px; border-radius: 4px; font-size: 0.875rem; cursor: pointer; }
+.gv-closesel-opt:hover, .gv-closesel-opt[data-active="true"] { background: var(--accent, #2a2a2a); }
+.gv-closesel-opt[aria-selected="true"] { font-weight: 600; }
 .gv-closesel-label { display: block; margin: 0 0 12px; font-weight: 500; }
 .gv-closesel-picker { display: block; box-sizing: border-box; width: 100%; margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--border, #303030); border-radius: 8px; background: var(--background, #151515); color: inherit; font: inherit; }
 .gv-closesel-resolution { display: block; box-sizing: border-box; width: 100%; margin-top: 6px; padding: 8px 10px; border: 1px solid var(--border, #303030); border-radius: 8px; background: var(--background, #151515); color: inherit; font: inherit; resize: vertical; }

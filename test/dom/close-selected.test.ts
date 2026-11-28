@@ -270,7 +270,7 @@ describe('la ventana de confirmación', () => {
     mount(card('Cuenta Dos', '2626', true));
     await t.feature.open();
     const picker = document.querySelector('.gv-closesel-picker') as HTMLSelectElement;
-    expect(picker.textContent).toContain('no encontré una única «90»');
+    expect(document.querySelector('#category')?.textContent).toContain('Seleccionar categoría');
     t.feature.onKey(key({ key: 'Enter', ctrlKey: true }));
     await wait();
     expect(status()).toContain('Elegí una categoría');
@@ -285,10 +285,57 @@ describe('la ventana de confirmación', () => {
     const t = setup();
     mount(card('Cuenta Dos', '2626', true));
     await t.feature.open();
-    expect(document.activeElement).toBe(document.querySelector('.gv-closesel-picker'));
+    expect(document.activeElement).toBe(document.querySelector('#category'));
     expect(t.feature.onKey(key({ key: '2' }))).toBe(true);
     expect(t.feature.onKey(key({ key: 'Tab' }))).toBe(true);
     expect(t.feature.onKey(key({ key: ' ', ctrlKey: true }))).toBe(false); // Ctrl+Espacio sigue siendo de la música
+  });
+
+  test('la ventana usa los mismos ids y textos que «Cerrar Intervención» de Gavriel (#category, #resolution)', async () => {
+    const t = setup();
+    mount(card('Cuenta Dos', '2626', true));
+    await t.feature.open();
+    expect((document.querySelector('label[for="category"]') as HTMLElement).textContent).toBe('Categoría *');
+    expect((document.querySelector('label[for="resolution"]') as HTMLElement).textContent).toBe('Resolución *');
+    expect(document.querySelector('button#category')).not.toBeNull();
+    const area = document.querySelector('textarea#resolution') as HTMLTextAreaElement;
+    expect(area.placeholder).toBe('Describa la resolución de la intervención...');
+    expect(Number(area.rows)).toBe(4);
+  });
+
+  test('escribir el número elige la categoría, las flechas la cambian, la lista se abre con Espacio y Esc la cierra sin cerrar la ventana', async () => {
+    const cats = [{ id: 'c10', name: '10.Alarma' }, { id: 'c22', name: '22.Falsa Alerta' }, { id: 'c23', name: '23.Otra' }, { id: 'c90', name: '90 - Sin novedad' }];
+    const t = setup({ categories: { status: 200, body: cats } });
+    mount(card('Cuenta Dos', '2626', true));
+    await t.feature.open();
+    const picker = document.querySelector('.gv-closesel-picker') as HTMLSelectElement;
+    const shown = () => document.querySelector('#category')!.textContent;
+    expect(picker.value).toBe('c90');
+    const ev1 = key({ key: '2' });
+    expect(t.feature.onKey(ev1)).toBe(true);
+    expect(ev1.defaultPrevented).toBe(true);
+    t.feature.onKey(key({ key: '3' }));
+    expect(picker.value).toBe('c23'); // «23» seguidos
+    expect(shown()).toContain('23.Otra');
+    t.feature.onKey(key({ key: 'ArrowUp' }));
+    expect(picker.value).toBe('c22');
+    t.feature.onKey(key({ key: ' ' })); // abre la lista
+    expect(document.querySelectorAll('.gv-closesel-opt')).toHaveLength(4);
+    t.feature.onKey(key({ key: 'ArrowDown' }));
+    expect(picker.value).toBe('c23');
+    t.feature.onKey(key({ key: 'Escape' })); // cierra la lista, no la ventana
+    expect(document.querySelector('.gv-closesel-menu')).toBeNull();
+    expect(box()).not.toBeNull();
+    // escribir en la resolución no se toca
+    const area = document.querySelector('#resolution') as HTMLTextAreaElement;
+    const typing = key({ key: '5' });
+    Object.defineProperty(typing, 'target', { value: area });
+    t.feature.onKey(typing);
+    expect(typing.defaultPrevented).toBe(false);
+    expect(picker.value).toBe('c23');
+    t.feature.onKey(key({ key: 'Enter', ctrlKey: true }));
+    await wait(60);
+    expect(t.g.writes().find((w) => w.method === 'PATCH')!.body).toMatchObject({ categoryId: 'c23' });
   });
 
   test('el selector lista todas las categorías de Gavriel y trae la 90 elegida; se puede cambiar', async () => {
@@ -296,7 +343,7 @@ describe('la ventana de confirmación', () => {
     mount(card('Cuenta Dos', '2626', true));
     await t.feature.open();
     const picker = document.querySelector('.gv-closesel-picker') as HTMLSelectElement;
-    expect([...picker.options].map((o) => o.value)).toEqual(['c10', 'c90', 'c99']);
+    expect([...picker.options].map((o) => o.value)).toEqual(['', 'c10', 'c90', 'c99']);
     expect(picker.value).toBe('c90');
     picker.value = 'c99';
     t.feature.onKey(key({ key: 'Enter', ctrlKey: true }));
