@@ -269,7 +269,6 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
     card.append(title, list, categoryLine, picker, resolutionLabel, note, status, footer);
     box.append(card);
     doc.body.append(box);
-    resolution.focus();
 
     const local = box;
     cancel.addEventListener('click', () => (phase === 'cerrando' ? undefined : close()));
@@ -340,6 +339,8 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
     categoryLine.textContent = 'Categoría (cualquiera de Gavriel):';
     phase = 'listo';
     go.disabled = false;
+    // El foco queda en el desplegable: escribir «22» elige la categoría que empieza con 22 (búsqueda por teclado nativa), Tab pasa a la resolución
+    picker.focus();
   };
 
   return {
@@ -364,7 +365,11 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
         if (!event.repeat) confirmRun?.();
         return true;
       }
-      return false;
+      // Ventana modal: el resto de las teclas (números, letras, Tab) son del desplegable y del texto, no de los atajos del panel
+      // (un número no puede marcar un contacto). No se cancela el evento: la búsqueda por teclado del desplegable lo necesita.
+      if (event.ctrlKey || event.altKey) return false; // Ctrl+Espacio (música) y compañía siguen funcionando
+      event.stopPropagation();
+      return true;
     },
   };
 }

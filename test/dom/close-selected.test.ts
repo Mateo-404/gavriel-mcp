@@ -281,6 +281,16 @@ describe('la ventana de confirmación', () => {
     expect(t.g.writes().find((w) => w.method === 'PATCH')!.body).toMatchObject({ categoryId: 'c2' });
   });
 
+  test('al abrir, el foco queda en el selector y las teclas comunes no llegan a los atajos del panel (un número no marca un contacto)', async () => {
+    const t = setup();
+    mount(card('Cuenta Dos', '2626', true));
+    await t.feature.open();
+    expect(document.activeElement).toBe(document.querySelector('.gv-closesel-picker'));
+    expect(t.feature.onKey(key({ key: '2' }))).toBe(true);
+    expect(t.feature.onKey(key({ key: 'Tab' }))).toBe(true);
+    expect(t.feature.onKey(key({ key: ' ', ctrlKey: true }))).toBe(false); // Ctrl+Espacio sigue siendo de la música
+  });
+
   test('el selector lista todas las categorías de Gavriel y trae la 90 elegida; se puede cambiar', async () => {
     const t = setup({ categories: { status: 200, body: [{ id: 'c10', name: '10 - Falsa' }, { id: 'c90', name: '90 - Sin novedad' }, { id: 'c99', name: '99 - Prueba' }] } });
     mount(card('Cuenta Dos', '2626', true));
