@@ -11,6 +11,9 @@ import {
 
 const wait = (ms = 30): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const noSleep = (): Promise<void> => Promise.resolve();
+/** El reloj de los tests: una intervención «creada ahora» tiene este createdAt. */
+const NOW = Date.parse('2026-11-28T10:00:00Z');
+const iso = (ms: number): string => new Date(ms).toISOString();
 
 const INDEX: Record<string, { id: string; number: string; name: string }> = {
   '2625': { id: 'id-2625', number: '2625', name: 'HERNAN POMBA (VV)' },
@@ -31,7 +34,7 @@ afterEach(() => (document.body.innerHTML = ''));
 /** Gavriel de mentira: guarda cada pedido y contesta según el guion. */
 function fakeGavriel(over: { transition?: ActionReply; interventions?: (id: string) => ActionReply; patch?: (id: string) => ActionReply; categories?: ActionReply } = {}) {
   const log: { method: string; path: string; body?: unknown }[] = [];
-  const open = (id: string): ActionReply => ({ status: 200, body: [{ id: `int-${id}`, closedAt: null, currentStatus: 'in_progress', createdAt: '2026-11-28T10:00:00Z' }] });
+  const open = (id: string): ActionReply => ({ status: 200, body: [{ id: `int-${id}`, closedAt: null, currentStatus: 'in_progress', createdAt: iso(NOW + 2_000) }] });
   const call: ActionCall = async (request) => {
     const { method, path, body } = request as { method: string; path: string; body?: unknown };
     log.push({ method, path, ...(body !== undefined ? { body } : {}) });
@@ -85,7 +88,7 @@ describe('lectura de la selección del panel', () => {
 describe('cierre de las cuentas (closeAccounts)', () => {
   test('hace lo mismo que la página, en orden: «En intervención» para todas y por cada cuenta leer su intervención y cerrarla', async () => {
     const g = fakeGavriel();
-    const report = await closeAccounts(g.call, accounts('2625', '2626'), category, '.', undefined, noSleep);
+    const report = await closeAccounts(g.call, accounts('2625', '2626'), category, '.', undefined, noSleep, () => NOW);
     expect(g.log.map((l) => `${l.method} ${l.path}`)).toEqual([
       'POST /api/interventions/bulk-transition',
       'GET /api/interventions/account/id-2625',
@@ -101,7 +104,7 @@ describe('cierre de las cuentas (closeAccounts)', () => {
 
   test('si no se puede pasar a «En intervención», no se cierra nada y se dice', async () => {
     const g = fakeGavriel({ transition: { status: 500 } });
-    const report = await closeAccounts(g.call, accounts('2625', '2626'), category, '.', undefined, noSleep);
+    const report = await closeAccounts(g.call, accounts('2625', '2626'), category, '.', undefined, noSleep, () => NOW);
     expect(g.log).toHaveLength(1);
     expect(report.transitioned).toBe(false);
     expect(report.results.every((r) => r.outcome === 'no-intentada')).toBe(true);
@@ -110,7 +113,7 @@ describe('cierre de las cuentas (closeAccounts)', () => {
 
   test('si una cuenta falla al cerrar, se corta ahí: las anteriores quedan cerradas y las siguientes no se tocan', async () => {
     const g = fakeGavriel({ patch: (id) => (id === 'int-id-2626' ? { status: 409, body: { message: 'ya cerrada' } } : { status: 200 }) });
-    const report = await closeAccounts(g.call, accounts('2625', '2626', '2627'), category, '.', undefined, noSleep);
+    const report = await closeAccounts(g.call, accounts('2625', '2626', '2627'), category, '.', undefined, noSleep, () => NOW);
     expect(report.results.map((r) => r.outcome)).toEqual(['cerrada', 'fallo', 'no-intentada']);
     expect(report.results[1]!.detail).toContain('409');
     expect(report.results[1]!.detail).toContain('ya cerrada');
@@ -123,18 +126,41 @@ describe('cierre de las cuentas (closeAccounts)', () => {
     const g = fakeGavriel({
       interventions: (id) =>
         id === 'id-2626'
-          ? { status: 200, body: [{ id: 'a', closedAt: null, currentStatus: 'in_progress' }, { id: 'b', closedAt: null, currentStatus: 'in_progress' }] } // dos abiertas
-          : { status: 200, body: [{ id: `int-${id}`, closedAt: null, currentStatus: 'in_progress' }] },
+          ? { status: 200, body: [{ id: 'a', closedAt: null, currentStatus: 'in_progress', createdAt: iso(NOW) }, { id: 'b', closedAt: null, currentStatus: 'in_progress', createdAt: iso(NOW) }] } // dos abiertas
+          : { status: 200, body: [{ id: `int-${id}`, closedAt: null, currentStatus: 'in_progress', createdAt: iso(NOW + 1_000) }] },
     });
-    const report = await closeAccounts(g.call, accounts('2625', '2626', '2627'), category, '.', undefined, noSleep);
+    const report = await closeAccounts(g.call, accounts('2625', '2626', '2627'), category, '.', undefined, noSleep, () => NOW);
     expect(report.results.map((r) => r.outcome)).toEqual(['cerrada', 'omitida', 'cerrada']);
     expect(g.writes().filter((w) => w.method === 'PATCH').map((w) => w.path)).toEqual(['/api/interventions/int-id-2625', '/api/interventions/int-id-2627']);
   });
 
+  test('una intervención abierta de antes (tuya o de otro operador) no se cierra: se omite y se avisa', async () => {
+    const g = fakeGavriel({
+      interventions: (id) =>
+        id === 'id-2626'
+          ? { status: 200, body: [{ id: 'vieja', closedAt: null, currentStatus: 'in_progress', createdAt: iso(NOW - 3 * 3_600_000) }] } // abierta hace 3 horas
+          : { status: 200, body: [{ id: `int-${id}`, closedAt: null, currentStatus: 'in_progress', createdAt: iso(NOW + 1_000) }] },
+    });
+    const report = await closeAccounts(g.call, accounts('2625', '2626', '2627'), category, '.', undefined, noSleep, () => NOW);
+    expect(report.results.map((r) => r.outcome)).toEqual(['cerrada', 'omitida', 'cerrada']);
+    expect(report.results[1]!.detail).toContain('desde antes');
+    expect(g.writes().some((w) => w.path === '/api/interventions/vieja')).toBe(false); // jamás se la toca
+  });
+
+  test('un reloj de esta computadora atrasado hasta 5 minutos no impide cerrar lo recién creado, y uno muy atrasado se frena', async () => {
+    const created = iso(NOW - 4 * 60_000);
+    const ok = fakeGavriel({ interventions: (id) => ({ status: 200, body: [{ id: `int-${id}`, closedAt: null, currentStatus: 'in_progress', createdAt: created }] }) });
+    expect((await closeAccounts(ok.call, accounts('2625'), category, '.', undefined, noSleep, () => NOW)).results[0]!.outcome).toBe('cerrada');
+    const tooOld = fakeGavriel({ interventions: (id) => ({ status: 200, body: [{ id: `int-${id}`, closedAt: null, currentStatus: 'in_progress', createdAt: iso(NOW - 6 * 60_000) }] }) });
+    expect((await closeAccounts(tooOld.call, accounts('2625'), category, '.', undefined, noSleep, () => NOW)).results[0]!.outcome).toBe('omitida');
+    const noDate = fakeGavriel({ interventions: (id) => ({ status: 200, body: [{ id: `int-${id}`, closedAt: null, currentStatus: 'in_progress' }] }) });
+    expect((await closeAccounts(noDate.call, accounts('2625'), category, '.', undefined, noSleep, () => NOW)).results[0]!.outcome).toBe('omitida'); // sin fecha no se adivina
+  });
+
   test('si la página no contesta o no hay sesión lo dice claro', async () => {
-    const none = await closeAccounts(async () => null, accounts('2625'), category, '.', undefined, noSleep);
+    const none = await closeAccounts(async () => null, accounts('2625'), category, '.', undefined, noSleep, () => NOW);
     expect(none.message).toContain('no hubo respuesta');
-    const noSession = await closeAccounts(async () => ({ status: 0, error: 'sin-sesion' }), accounts('2625'), category, '.', undefined, noSleep);
+    const noSession = await closeAccounts(async () => ({ status: 0, error: 'sin-sesion' }), accounts('2625'), category, '.', undefined, noSleep, () => NOW);
     expect(noSession.message).toContain('sin sesión');
   });
 
@@ -153,7 +179,7 @@ describe('la ventana de confirmación', () => {
     const g = fakeGavriel(over);
     const toasts: string[] = [];
     let cleared = 0;
-    const feature = createCloseSelected({ call: g.call, byNumber, toast: (m) => toasts.push(m), clearSelection: () => void cleared++, sleep: noSleep });
+    const feature = createCloseSelected({ call: g.call, byNumber, toast: (m) => toasts.push(m), clearSelection: () => void cleared++, sleep: noSleep, now: () => NOW });
     feature.setEnabled(true);
     return { g, toasts, feature, cleared: () => cleared };
   };

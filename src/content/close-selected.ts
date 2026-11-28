@@ -42,6 +42,8 @@ export function createActionCaller(timeoutMs = 20_000): ActionCall {
 export const CATEGORY_CODE = '90';
 export const DEFAULT_RESOLUTION = '.';
 const CARD_SELECTED = '.monitoring-panel-event-card-selected';
+/** Margen para el reloj de esta computadora contra el de Gavriel: una intervención creada hasta 5 minutos antes de empezar cuenta como de esta acción. */
+export const FRESH_MS = 5 * 60_000;
 
 export interface SelectedAccount {
   id: string;
@@ -134,12 +136,16 @@ export async function closeAccounts(
   resolution: string,
   onProgress: (done: number, total: number) => void = () => {},
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  now: () => number = Date.now,
 ): Promise<CloseReport> {
+  const startedAt = now();
   const results: StepResult[] = accounts.map((account) => ({ account, outcome: 'no-intentada', detail: 'No se intentó' }));
   const start = await call({ method: 'POST', path: transitionPath(), body: { accountIds: accounts.map((a) => a.id), targetStatus: 'in_progress' } });
   if (!ok(start)) return { results, transitioned: false, message: `No se pudo pasar las cuentas a «En intervención» (${errorText(start)}). No se cerró nada.` };
   const message = typeof (start.body as { message?: unknown } | undefined)?.message === 'string' ? String((start.body as { message: string }).message) : undefined;
 
+  // Solo se cierra la intervención que creó esta acción: si la cuenta ya tenía una abierta de antes (tuya o de otro operador) no se toca
+  const since = startedAt - FRESH_MS;
   let stopped = false;
   for (let i = 0; i < accounts.length; i++) {
     const account = accounts[i]!;
@@ -155,6 +161,11 @@ export async function closeAccounts(
     if (!open) {
       // Sin una única intervención abierta no se adivina: esa cuenta queda como estaba y se sigue con las demás
       results[i] = { account, outcome: 'omitida', detail: 'No tiene una única intervención abierta: no se tocó' };
+      continue;
+    }
+    const createdAt = Date.parse(open.createdAt);
+    if (!Number.isFinite(createdAt) || createdAt < since) {
+      results[i] = { account, outcome: 'omitida', detail: 'Ya estaba en intervención desde antes: no se tocó (cerrala a mano)' };
       continue;
     }
     const closed = await call({ method: 'PATCH', path: closePath(open.id), body: { currentStatus: 'closed', categoryId: category.id, resolution } });
@@ -180,6 +191,7 @@ export interface CloseSelectedDeps {
   clearSelection?: () => void;
   doc?: Document;
   sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
 }
 
 export interface CloseSelected {
@@ -194,7 +206,7 @@ export interface CloseSelected {
   onKey: (event: KeyboardEvent) => boolean;
 }
 
-export function createCloseSelected({ call, byNumber, toast, clearSelection, doc = document, sleep }: CloseSelectedDeps): CloseSelected {
+export function createCloseSelected({ call, byNumber, toast, clearSelection, doc = document, sleep, now }: CloseSelectedDeps): CloseSelected {
   let enabled = false;
   let box: HTMLElement | null = null;
   let phase: 'cargando' | 'listo' | 'cerrando' | 'terminado' = 'cargando';
@@ -264,7 +276,7 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
       cancel.disabled = true;
       resolution.disabled = true;
       status.textContent = 'Cerrando…';
-      void closeAccounts(call, selection.accounts, category, text, (done, total) => (status.textContent = `Cerrando ${Math.min(done + 1, total)} de ${total}…`), sleep).then((report) => {
+      void closeAccounts(call, selection.accounts, category, text, (done, total) => (status.textContent = `Cerrando ${Math.min(done + 1, total)} de ${total}…`), sleep, now).then((report) => {
         phase = 'terminado';
         const lines = report.results.map((r) => `${r.outcome === 'cerrada' ? '✔' : r.outcome === 'omitida' ? '–' : r.outcome === 'fallo' ? '✘' : '·'} #${r.account.number} ${r.detail}`);
         const closed = report.results.filter((r) => r.outcome === 'cerrada').length;
