@@ -10,10 +10,12 @@ const page = (count: number): unknown => ({
 });
 const contact = { status: 200, body: { data: [{ name: 'Ana', phone: '3425551111', phone2: '' }] } };
 
-function setup(opts: { saved?: SavedIndex | null; accounts?: number; reply: (path: string) => { status: number; body?: unknown } }) {
+function setup(opts: { saved?: SavedIndex | null; accounts?: number; clockRuns?: boolean; reply: (path: string) => { status: number; body?: unknown } }) {
   let saved = opts.saved ?? null;
   const requests: string[] = [];
   const statuses: string[] = [];
+  /** Cada espera pedida por el índice (ms), y con `clockRuns` el reloj avanza con ella (como pasaría de verdad). */
+  const sleeps: number[] = [];
   let cleared = 0;
   let clock = 1_000_000;
   const store: IndexStore = {
@@ -26,8 +28,13 @@ function setup(opts: { saved?: SavedIndex | null; accounts?: number; reply: (pat
     requests.push(path);
     return path.startsWith('/api/accounts?page=') ? { status: 200, body: page(opts.accounts ?? 6) } : opts.reply(path);
   };
-  const make = () => createAccountIndex({ request, store, sleep: () => Promise.resolve(), now: () => clock, onStatus: (s) => statuses.push(s) });
-  return { make, requests, statuses, saved: () => saved, cleared: () => cleared, advance: (ms: number) => void (clock += ms) };
+  const sleep = (ms: number): Promise<void> => {
+    sleeps.push(ms);
+    if (opts.clockRuns) clock += ms;
+    return Promise.resolve();
+  };
+  const make = () => createAccountIndex({ request, store, sleep, now: () => clock, onStatus: (s) => statuses.push(s) });
+  return { make, requests, statuses, sleeps, saved: () => saved, cleared: () => cleared, advance: (ms: number) => void (clock += ms) };
 }
 
 describe('índice de cuentas: fallos', () => {
@@ -113,6 +120,39 @@ describe('índice de cuentas: fallos', () => {
     await again.start();
     await wait(30);
     expect(t.statuses.at(-1)).toMatch(/falló \(1 seguidos: incompleto: fallaron .*estados: 500×\d+\)\): reintenta en \d+ min/);
+  });
+
+  test('límite de pedidos del servidor (429): pausa larga y común, ritmo más lento y recuperación; el armado termina completo', async () => {
+    // el servidor rechaza con 429 los pedidos de contactos número 60 a 66 (como lo hizo el de verdad) y después vuelve a la normalidad
+    let contactsAsked = 0;
+    const t = setup({
+      accounts: 200,
+      clockRuns: true,
+      reply: () => (++contactsAsked >= 60 && contactsAsked <= 66 ? { status: 429 } : contact),
+    });
+    await t.make().start();
+    await until(() => t.saved()?.complete === true);
+    expect(t.saved()).toMatchObject({ complete: true });
+    expect(t.saved()!.accounts.filter((a) => a.contacts.length > 0)).toHaveLength(200); // ninguna cuenta quedó sin pedir
+    expect(t.cleared()).toBe(0);
+    // las esperas ante el límite son largas (5 s y más), no las de 1,5 s de antes
+    const long = t.sleeps.filter((ms) => ms >= 5000);
+    expect(long.length).toBeGreaterThan(0);
+    expect(Math.max(...t.sleeps)).toBeLessThanOrEqual(60_000);
+    // después del 429 el ritmo entre pedidos se duplica y de a poco vuelve al normal (120 ms)
+    const peak = Math.max(...t.sleeps.filter((ms) => ms <= 2000)); // el ritmo más lento entre pedidos (las pausas por 429 son de 5 s o más)
+    expect(peak).toBeGreaterThan(120);
+    expect(peak).toBeLessThanOrEqual(2000);
+    expect(t.sleeps.at(-1)).toBeLessThan(peak); // y se va recuperando (cada 40 pedidos buenos seguidos se acorta a la mitad)
+  });
+
+  test('si el límite sigue (429 sin parar), corta con el motivo claro, no borra nada y espera para reintentar', async () => {
+    const t = setup({ accounts: 30, clockRuns: true, reply: () => ({ status: 429 }) });
+    await t.make().start();
+    await until(() => t.saved()?.failures === 1);
+    expect(t.saved()).toMatchObject({ complete: false, failures: 1 });
+    expect(t.saved()?.lastError).toMatch(/estados: 429×\d+/);
+    expect(t.cleared()).toBe(0);
   });
 
   test('una racha de 401 en los contactos sí es sesión vencida: se borra lo guardado', async () => {

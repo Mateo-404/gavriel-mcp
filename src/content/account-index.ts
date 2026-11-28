@@ -74,6 +74,11 @@ export const STALE_MS = 24 * 60 * 60 * 1000;
 const PAGE_SIZE = 100;
 const WORKERS = 3;
 const GAP_MS = 120;
+/** Ante un 429 (límite de pedidos): pausa inicial, pausa máxima, ritmo máximo entre pedidos y cuántos pedidos buenos seguidos hacen falta para acelerar. */
+const RATE_LIMIT_PAUSE_MS = 5000;
+const RATE_LIMIT_MAX_PAUSE_MS = 60_000;
+const MAX_GAP_MS = 2000;
+const CALM_AFTER = 40;
 const SAVE_EVERY = 150;
 const MAX_ATTEMPTS = 4;
 /** Fallos seguidos de contactos (cuentas distintas) que cortan el armado: el servidor está caído, no es una cuenta rara. */
@@ -125,15 +130,41 @@ export function createAccountIndex({ request, store, sleep = defaultSleep, now =
 
   /** GET con reintentos: 429 y errores de red esperan más cada vez; sin sesión todavía, espera a que la página cargue. */
   let lastStatus = 0;
+  /**
+   * Límite de pedidos del servidor (429): una pausa COMÚN a los tres trabajadores (si uno recibe un 429, ninguno insiste), cada
+   * vez más larga (5, 10, 20, 40 s) y un ritmo entre pedidos que se duplica mientras dure y se recupera de a poco al normalizarse.
+   */
+  let pausedUntil = 0;
+  let gap = GAP_MS;
+  let calm = 0;
+  const waitIfPaused = async (): Promise<void> => {
+    const ms = pausedUntil - now();
+    if (ms > 0) await sleep(ms);
+  };
+  const throttled = (attempt: number): void => {
+    pausedUntil = Math.max(pausedUntil, now() + Math.min(RATE_LIMIT_PAUSE_MS * 2 ** (attempt - 1), RATE_LIMIT_MAX_PAUSE_MS));
+    gap = Math.min(gap * 2, MAX_GAP_MS);
+    calm = 0;
+  };
+  /** Pausa entre pedidos: se acorta de a poco (cada CALM_AFTER pedidos buenos seguidos) hasta volver al ritmo normal. */
+  const pace = async (): Promise<void> => {
+    if (gap > GAP_MS && ++calm >= CALM_AFTER) {
+      gap = Math.max(GAP_MS, Math.floor(gap / 2));
+      calm = 0;
+    }
+    await sleep(gap);
+  };
   /** Igual que `get` pero devuelve también el estado de ESTE pedido (con 3 trabajadores a la vez, `lastStatus` no sirve para eso). */
   const getWithStatus = async (path: string): Promise<{ body: unknown | undefined; status: number }> => {
     let status = 0;
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      await waitIfPaused();
       const reply = await request(path);
       status = reply?.status ?? 0;
       if (reply && reply.status >= 200 && reply.status < 300) return { body: reply.body, status };
       if (reply && reply.status >= 400 && reply.status < 500 && reply.status !== 429) return { body: undefined, status }; // no se reintenta
-      await sleep(attempt * 1500);
+      if (status === 429) throttled(attempt); // espera la pausa común antes del próximo intento
+      else await sleep(attempt * 1500);
     }
     return { body: undefined, status };
   };
@@ -192,7 +223,7 @@ export function createAccountIndex({ request, store, sleep = defaultSleep, now =
       const list = [...firstPage.accounts];
       for (let page = 2; page <= firstPage.pages; page++) {
         onStatus(`lista de cuentas ${page}/${firstPage.pages}`);
-        await sleep(GAP_MS);
+        await pace();
         const body = await get(`/api/accounts?page=${page}&limit=${PAGE_SIZE}`);
         if (body === undefined) return await markFailed(`falló la página ${page} de la lista`, lastStatus === 401 || lastStatus === 403); // incompleto: se reintenta más tarde
         list.push(...parseAccountsPage(body).accounts);
@@ -251,7 +282,7 @@ export function createAccountIndex({ request, store, sleep = defaultSleep, now =
             setAccounts(list);
             await store.save({ updatedAt: now(), complete: false, accounts: list, lastAttemptAt: now(), failures: failuresBefore });
           }
-          await sleep(GAP_MS);
+          await pace();
         }
       };
       await Promise.all(Array.from({ length: WORKERS }, worker));
