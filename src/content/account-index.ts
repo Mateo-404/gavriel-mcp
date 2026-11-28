@@ -123,15 +123,22 @@ export function createAccountIndex({ request, store, sleep = defaultSleep, now =
 
   /** GET con reintentos: 429 y errores de red esperan más cada vez; sin sesión todavía, espera a que la página cargue. */
   let lastStatus = 0;
-  const get = async (path: string): Promise<unknown | undefined> => {
+  /** Igual que `get` pero devuelve también el estado de ESTE pedido (con 3 trabajadores a la vez, `lastStatus` no sirve para eso). */
+  const getWithStatus = async (path: string): Promise<{ body: unknown | undefined; status: number }> => {
+    let status = 0;
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       const reply = await request(path);
-      lastStatus = reply?.status ?? 0;
-      if (reply && reply.status >= 200 && reply.status < 300) return reply.body;
-      if (reply && reply.status >= 400 && reply.status < 500 && reply.status !== 429) return undefined; // no se reintenta
+      status = reply?.status ?? 0;
+      if (reply && reply.status >= 200 && reply.status < 300) return { body: reply.body, status };
+      if (reply && reply.status >= 400 && reply.status < 500 && reply.status !== 429) return { body: undefined, status }; // no se reintenta
       await sleep(attempt * 1500);
     }
-    return undefined;
+    return { body: undefined, status };
+  };
+  const get = async (path: string): Promise<unknown | undefined> => {
+    const reply = await getWithStatus(path);
+    lastStatus = reply.status;
+    return reply.body;
   };
 
   /** Pone en la cola de armado a esta pestaña; cuando le toca, si otra ya dejó el índice al día, no hace nada. */
@@ -162,10 +169,11 @@ export function createAccountIndex({ request, store, sleep = defaultSleep, now =
     building = true;
     const failuresBefore = previous?.failures ?? 0;
     /** Un armado fallido deja anotado el intento (con los datos que haya) para que el próximo espere más. */
-    const markFailed = async (why: string): Promise<void> => {
+    const markFailed = async (why: string, sessionExpired = false): Promise<void> => {
       onStatus(why);
-      if (lastStatus === 401 || lastStatus === 403) {
-        // Sesión vencida o de otro usuario: no se guardan datos de clientes que ya no corresponden
+      if (sessionExpired) {
+        // Sesión vencida (la lista de cuentas o una racha de 401 seguidos lo dicen; un 403 o 404 de UNA cuenta no): no se guardan
+        // datos de clientes que ya no corresponden
         accounts = [];
         rows = [];
         loadedKey = '';
@@ -177,14 +185,14 @@ export function createAccountIndex({ request, store, sleep = defaultSleep, now =
     try {
       onStatus('pidiendo la lista de cuentas');
       const first = await get(`/api/accounts?page=1&limit=${PAGE_SIZE}`);
-      if (first === undefined) return await markFailed('falló la lista de cuentas (sin sesión o error)');
+      if (first === undefined) return await markFailed('falló la lista de cuentas (sin sesión o error)', lastStatus === 401 || lastStatus === 403);
       const firstPage = parseAccountsPage(first);
       const list = [...firstPage.accounts];
       for (let page = 2; page <= firstPage.pages; page++) {
         onStatus(`lista de cuentas ${page}/${firstPage.pages}`);
         await sleep(GAP_MS);
         const body = await get(`/api/accounts?page=${page}&limit=${PAGE_SIZE}`);
-        if (body === undefined) return await markFailed(`falló la página ${page} de la lista`); // incompleto: se reintenta más tarde
+        if (body === undefined) return await markFailed(`falló la página ${page} de la lista`, lastStatus === 401 || lastStatus === 403); // incompleto: se reintenta más tarde
         list.push(...parseAccountsPage(body).accounts);
       }
       onStatus(`lista lista: ${list.length} cuentas`);
@@ -201,20 +209,38 @@ export function createAccountIndex({ request, store, sleep = defaultSleep, now =
 
       let cursor = 0;
       let aborted = false;
+      let sessionExpired = false;
       let skipped = 0;
+      let unreadable = 0;
       let consecutive = 0;
+      let consecutiveAuth = 0;
       let sinceSave = 0;
+      /** Qué contestó el servidor en cada pedido de contactos que falló (estado → cuántos): para saber por qué se cortó. */
+      const failStatuses = new Map<number, number>();
       const worker = async (): Promise<void> => {
         while (!aborted && cursor < pending.length) {
           const account = pending[cursor++]!;
-          const body = await get(`/api/account-contacts?accountId=${encodeURIComponent(account.id)}`);
+          const { body, status } = await getWithStatus(`/api/account-contacts?accountId=${encodeURIComponent(account.id)}`);
           if (body === undefined) {
-            // Una cuenta que falla se saltea (conserva sus contactos anteriores); varias seguidas o la sesión vencida cortan todo
-            skipped++;
-            if (lastStatus === 401 || lastStatus === 403 || ++consecutive >= MAX_CONSECUTIVE_FAILS) aborted = true;
+            failStatuses.set(status, (failStatuses.get(status) ?? 0) + 1);
+            if (status === 401) {
+              // Sin sesión: una racha de 401 seguidos es sesión vencida (se corta y se borra lo guardado)
+              skipped++;
+              if (++consecutiveAuth >= MAX_CONSECUTIVE_FAILS) aborted = sessionExpired = true;
+            } else if (status >= 400 && status < 500 && status !== 429) {
+              // Esa cuenta no se puede leer (403 sin permiso, 404 inexistente…): se deja sin contactos y se sigue; no corta nada
+              unreadable++;
+              consecutive = consecutiveAuth = 0;
+              account.contacts = [];
+            } else {
+              // Red caída, error del servidor o límite de pedidos: se saltea (conserva sus contactos anteriores); varias seguidas cortan
+              skipped++;
+              consecutiveAuth = 0;
+              if (++consecutive >= MAX_CONSECUTIVE_FAILS) aborted = true;
+            }
             continue;
           }
-          consecutive = 0;
+          consecutive = consecutiveAuth = 0;
           account.contacts = parseContacts(body);
           progress = { done: Math.min(list.length, (progress?.done ?? 0) + 1), total: list.length };
           onStatus(`contactos ${progress.done}/${progress.total}`);
@@ -228,14 +254,12 @@ export function createAccountIndex({ request, store, sleep = defaultSleep, now =
       };
       await Promise.all(Array.from({ length: WORKERS }, worker));
       setAccounts(list);
-      if (aborted) return await markFailed(`incompleto: fallaron ${skipped} pedidos de contactos seguidos`);
+      const statusText = [...failStatuses].map(([status, n]) => `${status || 'sin respuesta'}×${n}`).join(', ');
+      if (aborted) return await markFailed(`incompleto: fallaron ${skipped} pedidos de contactos (estados: ${statusText})`, sessionExpired);
       const complete = skipped <= MAX_SKIPPED;
       await store.save({ updatedAt: complete ? now() : 0, complete, accounts: list, lastAttemptAt: now(), failures: complete ? 0 : failuresBefore + 1 });
-      onStatus(
-        !complete
-          ? `incompleto: ${skipped} cuentas sin contactos`
-          : `completo: ${list.length} cuentas${skipped ? ` (${skipped} sin actualizar)` : ''}`,
-      );
+      const notes = [skipped ? `${skipped} sin actualizar` : '', unreadable ? `${unreadable} sin permiso o inexistentes` : ''].filter(Boolean).join(', ');
+      onStatus(!complete ? `incompleto: ${skipped} cuentas sin contactos (estados: ${statusText})` : `completo: ${list.length} cuentas${notes ? ` (${notes})` : ''}`);
     } finally {
       building = false;
       progress = null;
