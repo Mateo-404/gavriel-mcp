@@ -180,6 +180,39 @@ export function parseAccountsPage(body: unknown): { accounts: IndexedAccount[]; 
   return { accounts, pages };
 }
 
+/**
+ * Una página del listado completo `/api/account-contacts?page=&limit=` (todos los contactos de todas las cuentas, no los de una).
+ * Sirve para armar el índice con unas decenas de pedidos en lugar de uno por cuenta, pero solo si cada contacto dice a qué cuenta
+ * pertenece: `withoutAccount` cuenta los que no lo dicen (con uno solo el listado no es de fiar y se vuelve al método por cuenta).
+ * Devuelve null si el cuerpo ni siquiera es una lista.
+ */
+export function parseContactsBulk(body: unknown): { byAccount: Map<string, IndexedContact[]>; count: number; withoutAccount: number; pages: number } | null {
+  const root = record(body);
+  const inner = record(root?.data);
+  const list = Array.isArray(body) ? body : Array.isArray(root?.data) ? (root!.data as unknown[]) : Array.isArray(inner?.data) ? (inner!.data as unknown[]) : null;
+  if (!list) return null;
+  const meta = record(root?.meta) ?? record(inner?.meta);
+  const pages = Number(record(meta?.pagination)?.pages ?? 0) || 0;
+  const byAccount = new Map<string, IndexedContact[]>();
+  let count = 0;
+  let withoutAccount = 0;
+  for (const item of list) {
+    const c = record(item);
+    const name = str(c?.name);
+    if (!c || !name) continue;
+    const accountId = str(c.accountId) || str(record(c.account)?.id);
+    if (!accountId) {
+      withoutAccount++;
+      continue;
+    }
+    const contacts = byAccount.get(accountId) ?? [];
+    if (contacts.length < 200) contacts.push({ name, phone: str(c.phone), phone2: str(c.phone2) });
+    byAccount.set(accountId, contacts);
+    count++;
+  }
+  return { byAccount, count, withoutAccount, pages };
+}
+
 export function parseContacts(body: unknown): IndexedContact[] {
   const root = record(body);
   const inner = record(root?.data);

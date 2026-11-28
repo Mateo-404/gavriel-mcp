@@ -5,13 +5,15 @@
  * Usa la misma sesión que la página al cargar: la cabecera de autorización que la propia Gavriel manda en sus pedidos. Esa
  * cabecera se queda en la memoria de este mundo (ver net-tap.ts): nunca se guarda, nunca sale al mundo aislado ni a otro sitio,
  * y los pedidos van solo a `app.gavriel.com.ar`. Además:
- *  - solo `GET`, y solo a dos rutas de lectura (lista de cuentas y contactos de una cuenta);
+ *  - solo `GET`, y solo a rutas de lectura del índice (lista de cuentas, contactos de una cuenta y el listado paginado de todos
+ *    los contactos);
  *  - el mundo aislado recibe el cuerpo de la respuesta y el código, nunca cabeceras.
  */
 import { GAPI_REQUEST_EVENT, GAPI_RESULT_EVENT } from '../shared/constants';
 import { serveRpc } from '../shared/page-rpc';
 
-export const ALLOWED_PATH = /^\/api\/(accounts\?[A-Za-z0-9=&._-]{1,120}|account-contacts\?accountId=[A-Za-z0-9_-]{1,64})$/;
+export const ALLOWED_PATH =
+  /^\/api\/(accounts\?[A-Za-z0-9=&._-]{1,120}|account-contacts\?accountId=[A-Za-z0-9_-]{1,64}|account-contacts\?page=\d{1,4}&limit=\d{1,3})$/;
 
 declare global {
   interface Window {
