@@ -50,6 +50,12 @@ export const SWITCH_DEFAULTS = {
   comfortUi: true,
   /** Resalta en la cuenta la dirección, la Clave y la Contraclave (ver shortcuts.css, html[data-gv-keys]). */
   accountHighlight: true,
+  /**
+   * Cierre rápido de las cuentas seleccionadas en el panel (Ctrl+clic en las tarjetas, después Ctrl+Enter): cierra todos sus eventos
+   * pendientes con la categoría 90 y la resolución «.», sin entrar a cada cuenta (ver close-selected.ts). Apagado por defecto: escribe
+   * en la API de Gavriel.
+   */
+  closeSelected: false,
 } as const;
 
 export type SwitchKey = keyof typeof SWITCH_DEFAULTS;
@@ -109,6 +115,9 @@ export const TAP_REPLAY_EVENT = 'gavriel:tap-replay';
 /** Pedido (aislado -> página) y respuesta (página -> aislado) para colgar/atender/rechazar (sip-bridge.ts). */
 export const GAPI_REQUEST_EVENT = 'gavriel:api-request';
 export const GAPI_RESULT_EVENT = 'gavriel:api-result';
+/** Puente de las cuatro acciones permitidas del cierre rápido de cuentas seleccionadas (ver shared/intervention-actions.ts). */
+export const GACT_REQUEST_EVENT = 'gavriel:action-request';
+export const GACT_RESULT_EVENT = 'gavriel:action-result';
 export const SIP_REQUEST_EVENT = 'gavriel:sip-request';
 export const SIP_RESULT_EVENT = 'gavriel:sip-result';
 

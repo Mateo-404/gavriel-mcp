@@ -18,6 +18,7 @@
 import { DEFAULT_SOUNDS, MUTE_ATTR, MUTED_SOUNDS_ATTR, SOUND_SEEN_EVENT, SOUND_VOLUMES_ATTR } from '../shared/constants';
 import { isDebugNoise } from '../shared/console-filter';
 import { installGavrielApi } from './gavriel-api';
+import { installGavrielActions } from './gavriel-actions';
 import { getAuthHeader, installNetTap } from './net-tap';
 import { installMicTracker } from './mic';
 import { installPushGuard } from './push-guard';
@@ -62,6 +63,8 @@ function main(): void {
   installVoiceMeter();
   // Lecturas propias para el índice de cuentas, con la sesión de la página (ver gavriel-api.ts)
   installGavrielApi(getAuthHeader);
+  // Cierre rápido de cuentas seleccionadas: cuatro operaciones fijas, y solo con el ajuste prendido (ver gavriel-actions.ts)
+  installGavrielActions(getAuthHeader);
 
   // Modo ahorro: se descartan los mensajes de depuración con emoji de Gavriel (ver console-filter.ts)
   for (const method of ['log', 'info', 'debug'] as const) {

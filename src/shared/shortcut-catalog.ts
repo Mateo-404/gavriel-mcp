@@ -44,7 +44,8 @@ export const SHORTCUTS: readonly Shortcut[] = [
     scope: 'panel',
     keys: ['Ctrl', 'Enter'],
     chord: true,
-    description: 'Con un filtro activo, aprieta «Procesar masivo». Ya en el diálogo de cierre masivo, Ctrl+Enter sin motivo escrito pone «.» y cierra los eventos.',
+    description:
+      'Con cuentas seleccionadas (Ctrl+clic en las tarjetas; requiere el ajuste «Cierre rápido de las cuentas seleccionadas» y el índice de cuentas): abre una ventana con la lista, la categoría 90 y la resolución «.» (editable); otro Ctrl+Enter cierra todos los eventos pendientes de esas cuentas sin entrar a cada una (máximo 20, corta en el primer error) y Esc cancela. Si no hay selección y hay un filtro activo, aprieta «Procesar masivo»; ya en el diálogo de cierre masivo, Ctrl+Enter sin motivo escrito pone «.» y cierra los eventos.',
   },
   {
     scope: 'panel',

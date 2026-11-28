@@ -35,6 +35,7 @@ import { createDataStore } from './data-store';
 import { createMascot } from './mascot';
 import { createDialogConfirm, runAfterEnd, watchInterventionEnd } from './dialog-confirm';
 import { createIndexFeature } from './index-feature';
+import { createActionCaller, createCloseSelected } from './close-selected';
 import { installKeyHighlight } from './key-highlight';
 import { createToast } from './toast';
 import { createLastContact, installArrowPaste } from './last-contact';
@@ -64,7 +65,7 @@ declare global {
   }
 }
 
-type Action = 'confirm' | 'hangup' | 'answer' | 'dial' | 'bulk' | 'close';
+type Action = 'confirm' | 'hangup' | 'answer' | 'dial' | 'bulk' | 'close' | 'closeSelected';
 
 /** Letra de cada filtro (ver FILTER_LETTER_CODES): la etiqueta que se muestra. */
 const FILTER_KEYS = ['Q', 'W', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'];
@@ -164,6 +165,13 @@ function main(): void {
   const callMute = createCallMute({ sip, toast });
   const mediaBar = createMusic();
   const indexFeature = createIndexFeature({ sip, repaint: () => schedule() });
+  // Cierre rápido de las cuentas seleccionadas en el panel (Ctrl+clic en las tarjetas y Ctrl+Enter): ver close-selected.ts
+  const closeSelected = createCloseSelected({
+    call: createActionCaller(),
+    byNumber: indexFeature.byNumber,
+    toast,
+    clearSelection: () => [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => !b.disabled && visible(b) && ownText(b) === 'Limpiar')?.click(),
+  });
   const round = createCallRound({
     isCalling,
     accountId: currentAccountId,
@@ -199,6 +207,8 @@ function main(): void {
     if (findAnswer()) return 'answer';
     const input = dialInput();
     if (input && document.activeElement === input && input.value.trim() && dialButtonFor(input)) return 'dial';
+    // En el panel con tarjetas seleccionadas (Ctrl+clic): cierre rápido de esas cuentas (abre su ventana de confirmación)
+    if (events.active() && !isEditable(document.activeElement) && !modalOpen() && closeSelected.hasSelection()) return 'closeSelected';
     // En el panel con un filtro activo: «Procesar masivo»
     if (events.active() && !isEditable(document.activeElement) && !modalOpen() && panel.bulkButton()) return 'bulk';
     // Sin llamada que atender, cortar ni marcar: en una cuenta intervenida, abre "Cerrar intervención".
@@ -576,6 +586,8 @@ function main(): void {
           void hangUp(); // respaldo por la interfaz, solo si sigue habiendo llamada
         }
       });
+    } else if (action === 'closeSelected') {
+      void closeSelected.open();
     } else if (action === 'bulk') {
       toast('Procesar masivo: escribí el motivo');
       void panel.openBulk();
@@ -616,6 +628,8 @@ function main(): void {
     if (event.key !== 'Alt') cancelPeekTimer();
     if (!enabled || event.isComposing || event.repeat) return;
     if (event.metaKey) return;
+    // Con la ventana del cierre rápido abierta, Ctrl+Enter y Esc son de ella y de nadie más
+    if (closeSelected.onKey(event)) return;
 
     // Ctrl + Espacio: pausa o reanuda la canción de Spotify / YouTube Music, siempre (también escribiendo o con un diálogo abierto)
     if (event.ctrlKey && !event.altKey && !event.shiftKey && (event.code === 'Space' || event.key === ' ')) {
@@ -794,6 +808,7 @@ function main(): void {
     mediaPlayer: (value) => mediaBar.setEnabled(value),
     accountIndex: (value) => indexFeature.setEnabled(value),
     mascot: (value) => mascot.setEnabled(value),
+    closeSelected: (value) => closeSelected.setEnabled(value),
     autoRound: (value) => autoRound.setEnabled(value),
     autoRoundSeconds: (value) => {
       autoSeconds = value;

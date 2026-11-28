@@ -22,6 +22,8 @@ export function createIndexFeature({ sip, repaint }: { sip: SipClient; repaint: 
   });
 
   return {
+    /** Cuenta por número de abonado (para el cierre rápido de cuentas seleccionadas). */
+    byNumber: index.byNumber,
     setEnabled(next: boolean): void {
       on = next;
       if (on && !started) {
