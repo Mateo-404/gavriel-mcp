@@ -12,13 +12,11 @@ import { createRpcClient } from '../shared/page-rpc';
 import {
   type IndexRow,
   type IndexedAccount,
-  type IndexedContact,
   type SearchResult,
   accountsByPhone,
   buildIndex,
   parseAccountsPage,
   parseContacts,
-  parseContactsBulk,
   search,
 } from '../shared/account-search';
 
@@ -80,12 +78,6 @@ const MAX_ATTEMPTS = 4;
 const MAX_CONSECUTIVE_FAILS = 5;
 /** Hasta cuántas cuentas sueltas se pueden saltear y aun así dar el índice por completo (conservan sus contactos anteriores). */
 const MAX_SKIPPED = 20;
-/** Contactos por página del listado completo (`/api/account-contacts?page=&limit=`), tope de páginas y mínimo de cuentas para que valga la pena. */
-const BULK_LIMIT = 100;
-const BULK_MAX_PAGES = 150;
-const BULK_MIN_ACCOUNTS = 30;
-/** Cuentas que se vuelven a leer una por una para comprobar que el listado completo coincide (primera, del medio y última). */
-const BULK_SAMPLE = 3;
 /** Un armado incompleto de hace menos de esto se retoma: las cuentas que ya tienen contactos no se vuelven a pedir. */
 const RESUME_MS = 60 * 60 * 1000;
 
@@ -166,60 +158,6 @@ export function createAccountIndex({ request, store, sleep = defaultSleep, now =
     }
   }
 
-  /** El listado completo de contactos no sirve en esta página (otra forma, sin cuenta por contacto, o no coincide): no se vuelve a probar. */
-  let bulkUnsupported = false;
-
-  /**
-   * Arma los contactos de TODAS las cuentas con unas decenas de pedidos paginados en lugar de uno por cuenta (~1.700). Solo se
-   * confía si cada contacto dice su cuenta y si una muestra de cuentas leída una por una coincide con el listado. Devuelve los
-   * contactos por cuenta y cuántos pedidos hicieron falta, o null (con el motivo en el estado) para volver al método por cuenta.
-   */
-  async function bulkContacts(list: IndexedAccount[]): Promise<{ byAccount: Map<string, IndexedContact[]>; requests: number } | null> {
-    const fail = (why: string): null => {
-      bulkUnsupported = true;
-      onStatus(`contactos en bloque no disponibles (${why}): se piden por cuenta`);
-      return null;
-    };
-    onStatus('probando el listado completo de contactos');
-    const merged = new Map<string, IndexedContact[]>();
-    let requests = 0;
-    let pages = 1;
-    for (let page = 1; page <= pages; page++) {
-      if (page > 1) await sleep(GAP_MS);
-      const body = await get(`/api/account-contacts?page=${page}&limit=${BULK_LIMIT}`);
-      requests++;
-      if (body === undefined) return fail(`falló la página ${page}, estado ${lastStatus}`);
-      const parsed = parseContactsBulk(body);
-      if (!parsed) return fail('otra forma de respuesta');
-      if (parsed.withoutAccount > 0) return fail('hay contactos sin cuenta');
-      if (page === 1) {
-        if (parsed.count === 0) return fail('vacío');
-        if (!parsed.pages) return fail('sin paginación');
-        if (parsed.pages > BULK_MAX_PAGES) return fail(`${parsed.pages} páginas`);
-        pages = parsed.pages;
-      }
-      for (const [id, contacts] of parsed.byAccount) {
-        const all = merged.get(id) ?? [];
-        for (const contact of contacts) if (all.length < 200) all.push(contact);
-        merged.set(id, all);
-      }
-      onStatus(`contactos en bloque ${page}/${pages}`);
-    }
-    // Comprobación cruzada: unas pocas cuentas leídas una por una tienen que dar los mismos contactos que el listado
-    const picks = [...new Set([0, Math.floor(list.length / 2), list.length - 1])].slice(0, BULK_SAMPLE);
-    const key = (contacts: IndexedContact[]): string => contacts.map((c) => `${c.name}|${c.phone}|${c.phone2}`).sort().join('\n');
-    for (const index of picks) {
-      const account = list[index];
-      if (!account) continue;
-      await sleep(GAP_MS);
-      const body = await get(`/api/account-contacts?accountId=${encodeURIComponent(account.id)}`);
-      requests++;
-      if (body === undefined) return fail(`no se pudo comprobar una cuenta, estado ${lastStatus}`);
-      if (key(parseContacts(body)) !== key(merged.get(account.id) ?? [])) return fail('no coincide con la lectura por cuenta');
-    }
-    return { byAccount: merged, requests };
-  }
-
   async function crawl(previous: SavedIndex | null = null): Promise<void> {
     building = true;
     const failuresBefore = previous?.failures ?? 0;
@@ -260,18 +198,6 @@ export function createAccountIndex({ request, store, sleep = defaultSleep, now =
       const resume = !!previous && !previous.complete && !!previous.lastAttemptAt && now() - previous.lastAttemptAt < RESUME_MS;
       const pending = resume ? list.filter((a) => a.contacts.length === 0) : list;
       progress = { done: list.length - pending.length, total: list.length };
-
-      // Camino rápido: todos los contactos en unos pocos pedidos paginados (si el listado completo es de fiar)
-      if (pending.length > BULK_MIN_ACCOUNTS && !bulkUnsupported) {
-        const bulk = await bulkContacts(list);
-        if (bulk) {
-          for (const account of list) account.contacts = bulk.byAccount.get(account.id) ?? [];
-          setAccounts(list);
-          await store.save({ updatedAt: now(), complete: true, accounts: list, lastAttemptAt: now(), failures: 0 });
-          return onStatus(`completo: ${list.length} cuentas (contactos en ${bulk.requests} pedidos en vez de ${list.length})`);
-        }
-        if (lastStatus === 401 || lastStatus === 403) return await markFailed('sesión vencida al pedir los contactos');
-      }
 
       let cursor = 0;
       let aborted = false;
