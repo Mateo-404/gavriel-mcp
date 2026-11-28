@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { until } from '../until';
 
 /** Compila cada content script tal como sale a producción (minificado, IIFE) y lo ejecuta sobre un DOM. */
 async function run(entry: string): Promise<void> {
@@ -12,7 +13,7 @@ describe('humo: los content scripts minificados arrancan sin errores', () => {
   test('bridge.js escribe los ajustes en <html>', async () => {
     document.documentElement.removeAttribute('data-gv-nobanner');
     await run('src/content/bridge.ts');
-    await new Promise((r) => setTimeout(r, 30));
+    expect(await until(() => document.documentElement.getAttribute('data-gavriel-mute') === '1' && document.documentElement.hasAttribute('data-gv-plain'))).toBe(true);
     expect(document.documentElement.getAttribute('data-gavriel-mute')).toBe('1');
     expect(document.documentElement.hasAttribute('data-gv-nobanner')).toBe(true);
     expect(document.documentElement.hasAttribute('data-gv-plain')).toBe(true);
@@ -32,8 +33,9 @@ describe('humo: los content scripts minificados arrancan sin errores', () => {
     const flags = globalThis as unknown as { __gvShortcuts?: boolean; __gvAccount?: boolean };
     expect(flags.__gvShortcuts).toBe(true);
     expect(flags.__gvAccount).toBe(true);
-    await new Promise((r) => setTimeout(r, 400));
-    expect(document.getElementById('b')!.textContent).toBe('Cerrar Intervención');
+    // espera a que la primera pasada de indicadores haya corrido de verdad (o se agote el tiempo), no un rato fijo
+    await until(() => document.querySelector('[data-gv-hint]') !== null, 1500);
+    expect(document.getElementById('b')!.textContent).toBe('Cerrar Intervención'); // los indicadores no ensucian el texto del botón
     await run('src/content/main.ts'); // una segunda carga no duplica nada ni falla
   });
 
