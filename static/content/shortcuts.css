@@ -494,6 +494,21 @@ html[data-gv-noanim] .gv-mutebtn { animation: none !important; transition: none 
 .gv-round-auto[data-mode="live"] { background: var(--primary, #a9e6bd); border-color: var(--primary, #a9e6bd); color: var(--primary-foreground, #00170e); }
 .gv-round-auto[data-mode="test"] { border-style: dashed; }
 
+/* ===== Cierre rápido de las cuentas seleccionadas (Ctrl+Enter con tarjetas seleccionadas en el panel) ===== */
+.gv-closesel { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgb(0 0 0 / 0.6); }
+.gv-closesel-card { width: min(520px, 100%); max-height: 90vh; overflow-y: auto; padding: 20px; border: 1px solid var(--border, #303030); border-radius: 14px; background: var(--card, #1f1f1f); color: var(--foreground, #f7f7f7); font-size: 0.9rem; }
+.gv-closesel-title { margin: 0 0 12px; font-size: 1.15rem; font-weight: 600; }
+.gv-closesel-list { margin: 0 0 12px; padding: 0 0 0 18px; max-height: 160px; overflow-y: auto; }
+.gv-closesel-category { margin: 0 0 12px; padding: 8px 10px; border: 1px solid rgb(245 195 106 / 0.35); border-radius: 8px; background: rgb(245 195 106 / 0.08); }
+.gv-closesel-label { display: block; margin: 0 0 12px; font-weight: 500; }
+.gv-closesel-resolution { display: block; width: 100%; margin-top: 6px; padding: 8px 10px; border: 1px solid var(--border, #303030); border-radius: 8px; background: var(--background, #151515); color: inherit; font: inherit; resize: vertical; }
+.gv-closesel-note { margin: 0 0 12px; color: var(--muted-foreground, #9a9a9a); font-size: 0.82rem; }
+.gv-closesel-status { margin: 0 0 12px; min-height: 1.2em; }
+.gv-closesel-footer { display: flex; justify-content: flex-end; gap: 8px; }
+.gv-closesel-footer button { padding: 8px 14px; border: 1px solid var(--border, #303030); border-radius: 8px; background: var(--secondary, #262626); color: inherit; font: inherit; cursor: pointer; }
+.gv-closesel-footer .gv-closesel-go { border-color: transparent; background: var(--destructive, #dc2626); color: #fff; font-weight: 600; }
+.gv-closesel-footer button:disabled { opacity: 0.5; cursor: not-allowed; }
+
 /* ===== Resaltar dirección, Clave y Contraclave (Opciones › Panel de monitoreo) =====
    Solo actúa con html[data-gv-keys]. Estructura de Gavriel verificada: la dirección es el span.account-analysis-text-wrap de la tarjeta
    «Localización y contacto»; Clave y Contraclave son los dos hijos de .account-analysis-contacts-grid (la Clave lleva el ojito). */

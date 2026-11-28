@@ -58,6 +58,8 @@ export interface AccountIndex {
   start: () => Promise<void>;
   search: (query: string) => SearchResult[];
   byPhone: (number: string) => SearchResult[];
+  /** La cuenta con ese número de abonado, o null si no está o si hay más de una (no se adivina). */
+  byNumber: (number: string) => IndexedAccount | null;
   /** Vuelve a leer lo guardado (otra pestaña lo armó o lo avanzó); no hace nada si esta pestaña lo está armando. */
   reload: () => Promise<void>;
   /** Cuentas ya indexadas (0 si todavía no hay nada). */
@@ -254,6 +256,12 @@ export function createAccountIndex({ request, store, sleep = defaultSleep, now =
     },
     search: (query) => search(rows, query),
     byPhone: (number) => accountsByPhone(rows, number),
+    byNumber(number) {
+      const wanted = String(number).trim();
+      if (!wanted) return null;
+      const found = accounts.filter((a) => a.number.trim() === wanted);
+      return found.length === 1 ? found[0]! : null;
+    },
     size: () => accounts.length,
     progress: () => progress,
   };
