@@ -52,10 +52,10 @@ export const SWITCH_DEFAULTS = {
   accountHighlight: true,
   /**
    * Cierre rápido de las cuentas seleccionadas en el panel (Ctrl+clic en las tarjetas, después Ctrl+Enter): cierra todos sus eventos
-   * pendientes con la categoría 90 y la resolución «.», sin entrar a cada cuenta (ver close-selected.ts). Apagado por defecto: escribe
-   * en la API de Gavriel.
+   * pendientes con la categoría 90 y la resolución «.», sin entrar a cada cuenta (ver close-selected.ts). Prendido por defecto (decisión
+   * del usuario, 28/11/2026); siempre pide confirmación en una ventana antes de escribir en la API de Gavriel.
    */
-  closeSelected: false,
+  closeSelected: true,
 } as const;
 
 export type SwitchKey = keyof typeof SWITCH_DEFAULTS;
