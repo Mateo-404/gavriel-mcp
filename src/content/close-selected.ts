@@ -125,6 +125,15 @@ export async function loadCategory(call: ActionCall, code = CATEGORY_CODE): Prom
   return category ? { category } : { error: `No encontré una única categoría que empiece con «${code}»` };
 }
 
+/** Lee todas las categorías de Gavriel (no cambia nada) y marca la «90» como sugerida si es única. */
+export async function loadCategories(call: ActionCall, code = CATEGORY_CODE): Promise<{ categories: Category[]; preferred: Category | null } | { error: string }> {
+  const reply = await call({ method: 'GET', path: categoriesPath() });
+  if (!ok(reply)) return { error: `No pude leer las categorías (${errorText(reply)})` };
+  const categories = parseCategories(reply.body);
+  if (categories.length === 0) return { error: 'Gavriel no devolvió categorías' };
+  return { categories, preferred: pickCategoryByCode(categories, code) };
+}
+
 /**
  * Cierra las cuentas: 1) «En intervención» para todas, 2) por cada una busca su única intervención abierta y 3) la cierra con la
  * categoría y la resolución. Corta en el primer error; lo que no se alcanzó queda «no-intentada».
@@ -239,7 +248,9 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
     const title = el('h2', 'gv-closesel-title', `Cerrar ${selection.accounts.length} cuenta${selection.accounts.length === 1 ? '' : 's'}`);
     const list = el('ul', 'gv-closesel-list');
     for (const a of selection.accounts) list.append(el('li', undefined, `#${a.number} · ${a.name}`));
-    const categoryLine = el('p', 'gv-closesel-category', `Categoría ${CATEGORY_CODE}: buscando…`);
+    const categoryLine = el('label', 'gv-closesel-category', 'Categoría: cargando…');
+    const picker = el('select', 'gv-closesel-picker');
+    picker.disabled = true;
     const resolutionLabel = el('label', 'gv-closesel-label', 'Resolución');
     const resolution = el('textarea', 'gv-closesel-resolution');
     resolution.value = DEFAULT_RESOLUTION;
@@ -255,17 +266,22 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
     go.type = 'button';
     go.disabled = true;
     footer.append(cancel, go);
-    card.append(title, list, categoryLine, resolutionLabel, note, status, footer);
+    card.append(title, list, categoryLine, picker, resolutionLabel, note, status, footer);
     box.append(card);
     doc.body.append(box);
     resolution.focus();
 
     const local = box;
     cancel.addEventListener('click', () => (phase === 'cerrando' ? undefined : close()));
-    let category: Category | null = null;
+    let categories: Category[] = [];
     confirmRun = (): void => {
       if (phase === 'terminado') return close();
-      if (phase !== 'listo' || !category || box !== local) return;
+      if (phase !== 'listo' || box !== local) return;
+      const category = categories.find((c) => c.id === picker.value);
+      if (!category) {
+        status.textContent = 'Elegí una categoría.';
+        return;
+      }
       const text = resolution.value.trim();
       if (!text) {
         status.textContent = 'Escribí una resolución.';
@@ -275,6 +291,7 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
       go.disabled = true;
       cancel.disabled = true;
       resolution.disabled = true;
+      picker.disabled = true;
       status.textContent = 'Cerrando…';
       void closeAccounts(call, selection.accounts, category, text, (done, total) => (status.textContent = `Cerrando ${Math.min(done + 1, total)} de ${total}…`), sleep, now).then((report) => {
         phase = 'terminado';
@@ -293,7 +310,7 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
     go.addEventListener('click', () => confirmRun?.());
 
     // Lectura (no cambia nada): la categoría tiene que estar antes de poder confirmar
-    const found = await loadCategory(call);
+    const found = await loadCategories(call);
     if (box !== local) return; // se cerró mientras tanto
     if ('error' in found) {
       categoryLine.textContent = found.error;
@@ -303,8 +320,20 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
       cancel.disabled = true;
       return;
     }
-    category = found.category;
-    categoryLine.textContent = `Categoría: ${found.category.name}`;
+    categories = found.categories;
+    if (!found.preferred) {
+      const none = el('option', undefined, `Elegí una categoría (no encontré una única «${CATEGORY_CODE}»)`);
+      none.value = '';
+      picker.append(none);
+    }
+    for (const c of categories) {
+      const option = el('option', undefined, c.name);
+      option.value = c.id;
+      picker.append(option);
+    }
+    picker.value = found.preferred?.id ?? '';
+    picker.disabled = false;
+    categoryLine.textContent = 'Categoría (cualquiera de Gavriel):';
     phase = 'listo';
     go.disabled = false;
   };

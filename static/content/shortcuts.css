@@ -501,6 +501,7 @@ html[data-gv-noanim] .gv-mutebtn { animation: none !important; transition: none 
 .gv-closesel-list { margin: 0 0 12px; padding: 0 0 0 18px; max-height: 160px; overflow-y: auto; }
 .gv-closesel-category { margin: 0 0 12px; padding: 8px 10px; border: 1px solid rgb(245 195 106 / 0.35); border-radius: 8px; background: rgb(245 195 106 / 0.08); }
 .gv-closesel-label { display: block; margin: 0 0 12px; font-weight: 500; }
+.gv-closesel-picker { display: block; width: 100%; margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--border, #303030); border-radius: 8px; background: var(--background, #151515); color: inherit; font: inherit; }
 .gv-closesel-resolution { display: block; width: 100%; margin-top: 6px; padding: 8px 10px; border: 1px solid var(--border, #303030); border-radius: 8px; background: var(--background, #151515); color: inherit; font: inherit; resize: vertical; }
 .gv-closesel-note { margin: 0 0 12px; color: var(--muted-foreground, #9a9a9a); font-size: 0.82rem; }
 .gv-closesel-status { margin: 0 0 12px; min-height: 1.2em; }
