@@ -303,7 +303,11 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
         go.disabled = false;
         go.textContent = 'Listo (Ctrl+Enter)';
         cancel.disabled = true;
-        if (allClosed) clearSelection?.();
+        if (allClosed) {
+          // Todo salió bien: sin pantalla de «Listo», se cierra sola y el aviso lo cuenta. Si algo falló, la ventana queda con el detalle.
+          clearSelection?.();
+          close();
+        }
         toast(allClosed ? `Cerradas ${closed} cuentas` : `Cerradas ${closed} de ${report.results.length}: revisá la ventana`);
       });
     };
