@@ -99,6 +99,22 @@ describe('índice de cuentas: fallos', () => {
     expect(t.requests.filter((r) => r.startsWith('/api/account-contacts')).length).toBeLessThan(30 * 4); // no insistió con todas
   });
 
+  test('el motivo del fallo queda guardado y lo ve cualquier pestaña (también al volver a intentar antes de tiempo)', async () => {
+    const t = setup({ accounts: 30, reply: () => ({ status: 500 }) });
+    await t.make().start();
+    await until(() => t.saved()?.failures === 1);
+    expect(t.saved()?.lastError).toMatch(/estados: 500×\d+/);
+    // otra pestaña (sin armar) que hace reload() ve el motivo en su estado
+    const other = t.make();
+    await other.reload();
+    expect(t.statuses.at(-1)).toMatch(/el armado de otra pestaña falló \(1 seguidos\): incompleto: fallaron \d+ pedidos de contactos \(estados: 500×\d+\)/);
+    // y al intentar de nuevo dentro de la espera, el aviso incluye el motivo
+    const again = t.make();
+    await again.start();
+    await wait(30);
+    expect(t.statuses.at(-1)).toMatch(/falló \(1 seguidos: incompleto: fallaron .*estados: 500×\d+\)\): reintenta en \d+ min/);
+  });
+
   test('una racha de 401 en los contactos sí es sesión vencida: se borra lo guardado', async () => {
     const t = setup({ accounts: 30, reply: () => ({ status: 401 }) });
     await t.make().start();

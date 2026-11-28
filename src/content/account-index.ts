@@ -31,6 +31,8 @@ export interface SavedIndex {
   /** Último intento de armado (con éxito o no) y cuántos fallaron seguidos: con eso se espera cada vez más antes de reintentar. */
   lastAttemptAt?: number;
   failures?: number;
+  /** Por qué falló el último armado (para mostrarlo desde cualquier pestaña, no solo desde la que armaba). */
+  lastError?: string;
 }
 export interface IndexStore {
   load: () => Promise<SavedIndex | null>;
@@ -156,7 +158,7 @@ export function createAccountIndex({ request, store, sleep = defaultSleep, now =
         const failures = previous?.failures ?? 0;
         if (previous && failures > 0 && previous.lastAttemptAt && now() - previous.lastAttemptAt < retryDelayMs(failures)) {
           const minutes = Math.ceil((retryDelayMs(failures) - (now() - previous.lastAttemptAt)) / 60_000);
-          return onStatus(`el último armado falló (${failures} seguidos): reintenta en ${minutes} min`);
+          return onStatus(`el último armado falló (${failures} seguidos${previous.lastError ? `: ${previous.lastError}` : ''}): reintenta en ${minutes} min`);
         }
         await crawl(previous);
       });
@@ -180,7 +182,7 @@ export function createAccountIndex({ request, store, sleep = defaultSleep, now =
         await store.clear?.();
         return;
       }
-      await store.save({ updatedAt: 0, complete: false, accounts, lastAttemptAt: now(), failures: failuresBefore + 1 });
+      await store.save({ updatedAt: 0, complete: false, accounts, lastAttemptAt: now(), failures: failuresBefore + 1, lastError: why.slice(0, 200) });
     };
     try {
       onStatus('pidiendo la lista de cuentas');
@@ -277,6 +279,8 @@ export function createAccountIndex({ request, store, sleep = defaultSleep, now =
       if (building) return;
       const saved = await store.load();
       if (saved && adopt(saved)) onStatus(`${saved.complete ? 'completo' : 'parcial'} (armado por otra pestaña): ${saved.accounts.length} cuentas`);
+      // Si el armado de otra pestaña falló, se ve el motivo desde esta también
+      if (saved?.failures && saved.lastError) onStatus(`el armado de otra pestaña falló (${saved.failures} seguidos): ${saved.lastError}`);
     },
     search: (query) => search(rows, query),
     byPhone: (number) => accountsByPhone(rows, number),
@@ -322,7 +326,7 @@ export function chromeIndexStore(): IndexStore {
     async load() {
       try {
         const data = (await chrome.storage.local.get([INDEX_META_KEY, INDEX_DATA_KEY, 'accountIndex'])) as Record<string, unknown>;
-        const meta = data[INDEX_META_KEY] as { updatedAt?: number; complete?: boolean; lastAttemptAt?: number; failures?: number } | undefined;
+        const meta = data[INDEX_META_KEY] as { updatedAt?: number; complete?: boolean; lastAttemptAt?: number; failures?: number; lastError?: string } | undefined;
         const packed = data[INDEX_DATA_KEY];
         if (!meta || !Array.isArray(packed)) {
           // Versión anterior: el objeto completo en una sola clave. Se aprovecha para no volver a pedir todo (se migra al guardar)
@@ -335,6 +339,7 @@ export function chromeIndexStore(): IndexStore {
           accounts: unpackAccounts(packed as PackedAccount[]),
           lastAttemptAt: Number(meta.lastAttemptAt ?? 0) || undefined,
           failures: Number(meta.failures ?? 0) || undefined,
+          lastError: typeof meta.lastError === 'string' && meta.lastError ? meta.lastError : undefined,
         };
       } catch {
         return null;
@@ -343,7 +348,7 @@ export function chromeIndexStore(): IndexStore {
     async save(data) {
       try {
         await chrome.storage.local.set({
-          [INDEX_META_KEY]: { updatedAt: data.updatedAt, complete: data.complete, count: data.accounts.length, lastAttemptAt: data.lastAttemptAt ?? 0, failures: data.failures ?? 0 },
+          [INDEX_META_KEY]: { updatedAt: data.updatedAt, complete: data.complete, count: data.accounts.length, lastAttemptAt: data.lastAttemptAt ?? 0, failures: data.failures ?? 0, lastError: data.lastError ?? '' },
           [INDEX_DATA_KEY]: packAccounts(data.accounts),
         });
         if (!legacyCleaned) {
