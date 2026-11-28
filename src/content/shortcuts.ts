@@ -36,7 +36,9 @@ import { createMascot } from './mascot';
 import { createDialogConfirm, runAfterEnd, watchInterventionEnd } from './dialog-confirm';
 import { createIndexFeature } from './index-feature';
 import { createActionCaller, createCloseSelected } from './close-selected';
+import { type PrimaryAction, planPrimary } from './ctrl-enter';
 import { installKeyHighlight } from './key-highlight';
+import { createRoundNext } from './round-next';
 import { createToast } from './toast';
 import { createLastContact, installArrowPaste } from './last-contact';
 import { createMusic } from './music-feature';
@@ -65,7 +67,7 @@ declare global {
   }
 }
 
-type Action = 'confirm' | 'hangup' | 'answer' | 'dial' | 'bulk' | 'close' | 'closeSelected';
+type Action = PrimaryAction;
 
 /** Letra de cada filtro (ver FILTER_LETTER_CODES): la etiqueta que se muestra. */
 const FILTER_KEYS = ['Q', 'W', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'];
@@ -198,23 +200,24 @@ function main(): void {
 
   /** Qué haría Ctrl+Enter ahora mismo (null = no interceptar). */
   const plan = (): Action | null => {
-    // Con un diálogo abierto, Ctrl+Enter es de ese diálogo (confirmar), antes que cualquier otra cosa
-    if (dialogConfirm.primary()) return 'confirm';
-    if (isCalling()) {
-      lastHangupShownAt = Date.now();
-      return 'hangup';
-    }
-    if (findAnswer()) return 'answer';
-    const input = dialInput();
-    if (input && document.activeElement === input && input.value.trim() && dialButtonFor(input)) return 'dial';
-    // En el panel con tarjetas seleccionadas (Ctrl+clic): cierre rápido de esas cuentas (abre su ventana de confirmación)
-    if (events.active() && !isEditable(document.activeElement) && !modalOpen() && closeSelected.hasSelection()) return 'closeSelected';
-    // En el panel con un filtro activo: «Procesar masivo»
-    if (events.active() && !isEditable(document.activeElement) && !modalOpen() && panel.bulkButton()) return 'bulk';
-    // Sin llamada que atender, cortar ni marcar: en una cuenta intervenida, abre "Cerrar intervención".
-    // Nunca mientras escribís en un campo ni con un diálogo abierto (podría ser el Ctrl+Enter de otro formulario).
-    if (!isEditable(document.activeElement) && !modalOpen() && findCloseIntervention()) return 'close';
-    return null;
+    // La decisión y su orden de prioridad están en ctrl-enter.ts (con su prueba); acá solo se le dice cómo leer la pantalla
+    const action = planPrimary({
+      dialogPrimary: () => !!dialogConfirm.primary(),
+      calling: () => isCalling(),
+      answer: () => !!findAnswer(),
+      dialReady: () => {
+        const input = dialInput();
+        return !!input && document.activeElement === input && !!input.value.trim() && !!dialButtonFor(input);
+      },
+      panelActive: () => events.active(),
+      editing: () => isEditable(document.activeElement),
+      modal: () => modalOpen(),
+      hasSelection: () => closeSelected.hasSelection(),
+      bulkButton: () => !!panel.bulkButton(),
+      closeButton: () => !!findCloseIntervention(),
+    });
+    if (action === 'hangup') lastHangupShownAt = Date.now(); // para no atender una entrante justo después de «cortar» (ver ANSWER_GUARD_MS)
+    return action;
   };
 
   /** Tildes, colores y barra de la ronda sobre «Contactos de emergencia» (no en el panel ni con un diálogo abierto). */
@@ -422,56 +425,28 @@ function main(): void {
    * Alt+Enter: siguiente contacto de la ronda. Con una llamada en curso, la corta primero. Solo cuenta una llamada si de
    * verdad arrancó (si Gavriel no dejó llamar, el contacto sigue pendiente).
    */
-  let roundBusy = false;
-  /** Cuenta regresiva de la ronda en marcha: Esc la cancela (la ronda queda donde estaba; seguís con Alt+Enter). */
-  let countdownActive = false;
-  let countdownCancelled = false;
-  /** `reason`: viene del avance automático («Ocupado»…); con él siempre hay cuenta regresiva, aunque la llamada ya haya terminado. */
-  const roundNext = async (reason?: string): Promise<void> => {
-    if (roundBusy) return;
-    autoRound.disarm(); // lo que sigue lo maneja esta función (corta, cuenta y llama); el piloto se vuelve a armar al marcar
-    const startedIn = currentAccountId();
-    if (!startedIn) return toast('Abrí una cuenta para llamar a sus contactos');
-    if (modalOpen()) return toast('Cerrá el menú o diálogo abierto para llamar');
-    /** La ronda es de la cuenta donde arrancó: si abriste otra mientras cortaba o contaba, no se llama a nadie. */
-    const sameAccount = (): boolean => {
-      if (currentAccountId() === startedIn) return true;
-      toast('Cambiaste de cuenta: ronda detenida (Alt+Enter para seguir en esta)');
-      return false;
-    };
-    roundBusy = true;
-    countdownCancelled = false;
-    try {
-      const wasCalling = isCalling();
-      if (wasCalling) {
-        toast('Cortando la llamada…');
-        if (!(await sip.run('hangup')) && isCalling()) await hangUp();
-        if (!(await waitFor(() => (isCalling() ? null : true), 3000))) return toast('No se pudo cortar la llamada');
-      }
-      if (!sameAccount()) return;
-      if (wasCalling || reason) {
-        countdownActive = true;
-        for (let left = Math.ceil(ROUND_PAUSE_MS / 1000); left > 0; left--) {
-          toast(`${reason ? `${reason}: llamo` : 'Llamo'} al siguiente en ${left} s… (Esc cancela)`);
-          await sleep(1000);
-          if (countdownCancelled) return toast('Ronda en pausa: Alt+Enter para seguir');
-        }
-        countdownActive = false;
-      }
-      if (!sameAccount()) return;
-      const pick = round.peek(findContacts().map((c) => ({ name: c.name, button: c.button, card: c.card })));
-      if ('message' in pick) return toast(pick.message);
-      lastCallAt = 0; // el bloqueo de llamadas dobles no aplica: la ronda ya cortó la anterior
-      if (await callContact(pick.position)) {
-        round.commit(pick.position, pick.round);
-        autoRound.arm(); // desde acá mira la llamada para saber si hay que cortar y seguir solo
-      }
-    } finally {
-      countdownActive = false;
-      roundBusy = false;
-      schedule();
-    }
-  };
+  // La lógica (atada a la cuenta, con cuenta regresiva y Esc) está en round-next.ts, probada sin pantalla; acá solo se conecta
+  const roundNav = createRoundNext({
+    currentAccountId,
+    modalOpen,
+    isCalling,
+    hangUpDirect: () => sip.run('hangup'),
+    hangUpUi: () => hangUp(), // hangUp se declara más abajo
+    waitFor,
+    sleep,
+    toast,
+    peek: () => round.peek(findContacts().map((c) => ({ name: c.name, button: c.button, card: c.card }))),
+    commit: (position, number) => round.commit(position, number),
+    callContact: (position) => callContact(position),
+    disarmAuto: () => autoRound.disarm(), // autoRound se declara más abajo
+    armAuto: () => autoRound.arm(),
+    resetCallLock: () => {
+      lastCallAt = 0;
+    },
+    repaint: () => schedule(),
+    pauseMs: ROUND_PAUSE_MS,
+  });
+  const roundNext = (reason?: string): Promise<void> => roundNav.next(reason);
 
   // Avance automático de la ronda (ver auto-round.ts): decide solo cuándo cortar y seguir; en modo prueba solo avisa
   let autoMode: AutoMode = 'test';
@@ -734,8 +709,8 @@ function main(): void {
     // Enter y Escape sobre los eventos del panel (sin ningún modificador)
     if (!event.altKey && !event.ctrlKey) {
       // Esc durante la cuenta regresiva de la ronda: la cancela (y no vuelve al panel ni hace nada más)
-      if (event.key === 'Escape' && countdownActive) {
-        countdownCancelled = true;
+      if (event.key === 'Escape' && roundNav.countdownActive()) {
+        roundNav.cancelCountdown();
         consume(event);
         return;
       }
