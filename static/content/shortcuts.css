@@ -391,6 +391,8 @@ html[data-gv-noanim] .gv-mutebtn { animation: none !important; transition: none 
   color: var(--muted-foreground, #8a8a8a) !important;
   animation: none !important;
 }
+/* Ícono verde de volumen de Gavriel (<i class="pi pi-volume-up text-success">): pedido del usuario, se saca siempre */
+i.pi-volume-up.text-success { display: none !important; }
 
 /* Desplegable del buscador a fondo (lista de cuentas) y aviso de llamada entrante */
 .gv-asearch,
