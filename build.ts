@@ -42,6 +42,8 @@ async function build(): Promise<void> {
     sourcemap: watching ? 'linked' : 'none',
     // `GV_DEV=1`: build de desarrollo con la recarga automática (src/dev-reload.ts). Sin eso el código de recarga no entra al paquete.
     define: { __GV_DEV__: process.env.GV_DEV === '1' ? 'true' : 'false' },
+    // Producción: sin `console.*` en el paquete (solo había avisos de diagnóstico de errores). En desarrollo se conservan.
+    drop: !watching && process.env.GV_DEV !== '1' ? ['console'] : [],
   });
   if (!result.success) {
     for (const log of result.logs) console.error(log);
@@ -64,6 +66,11 @@ async function build(): Promise<void> {
   if (problems.length > 0) throw new Error(`Paquete inválido:\n - ${problems.join('\n - ')}`);
   // Presupuesto de tamaño (solo con el código minificado: en `dev` queda legible y pesa de más)
   if (!watching) {
+    if (process.env.GV_DEV !== '1') {
+      for (const out of result.outputs) {
+        if (out.path.endsWith('.js') && /\bconsole\s*\./.test(await readFile(out.path, 'utf8'))) throw new Error(`Quedó un console.* en ${out.path}`);
+      }
+    }
     const over = verifyBudget('dist');
     if (over.length > 0) throw new Error(`Presupuesto de tamaño superado (ver scripts/verify-budget.ts):\n - ${over.join('\n - ')}`);
   }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { ACCESS_TTL_MS, EVENTS_TTL_MS, HEAVY_TTL_MS, ResponseCache, isHeavyList, listTtl } from '../src/shared/dedupe';
+import { ACCESS_TTL_MS, EVENTS_TTL_MS, HEAVY_TTL_MS, ResponseCache, isHeavyList, listTtl, warmPaths } from '../src/shared/dedupe';
 import { fixEmptySort } from '../src/shared/request-fixes';
 
 describe('fixEmptySort (la lista de cuentas no cargaba por un sortBy vacío)', () => {
@@ -17,6 +17,17 @@ describe('fixEmptySort (la lista de cuentas no cargaba por un sortBy vacío)', (
     expect(fixEmptySort('/api/accounts?sortBy=', 'POST')).toBe('/api/accounts?sortBy=');
     expect(fixEmptySort('/api/accounts')).toBe('/api/accounts');
     expect(fixEmptySort('/api/accounts?xsortBy=&sortBy=name')).toBe('/api/accounts?xsortBy=&sortBy=name');
+  });
+});
+
+describe('precarga al pasar el mouse por el menú', () => {
+  test('solo pantallas conocidas y solo listas de la lista cerrada', () => {
+    expect(warmPaths('/tickets')).toEqual(['/api/accounts?limit=100', '/api/users?limit=100']);
+    expect(warmPaths('/devices-inventory')).toEqual(['/api/cloud-devices-inventory']);
+    for (const href of ['/', '/devices-inventory', '/tickets', '/events']) {
+      for (const p of warmPaths(href)) expect(listTtl(p)).toBe(HEAVY_TTL_MS);
+    }
+    for (const href of ['/dashboard', '/accounts', '/map', '/video', '/security/two-factor', '', null, '/constructor']) expect(warmPaths(href)).toEqual([]);
   });
 });
 

@@ -11,7 +11,7 @@
  * versión de cada respuesta y se reenvía cuando el aislado lo pide (evento de repetición).
  */
 import { TAP_EVENT, TAP_REPLAY_EVENT } from '../shared/constants';
-import { ResponseCache, isApiPath, isMutation, listTtl } from '../shared/dedupe';
+import { ResponseCache, isApiPath, isMutation, listTtl, warmPaths } from '../shared/dedupe';
 import { fixEmptySort } from '../shared/request-fixes';
 import { parsePending } from '../shared/event-alerts';
 import { classifyUrl, parseAccount, parseCalls } from '../shared/gavriel-data';
@@ -37,6 +37,7 @@ const dedupeOn = (): boolean => document.documentElement.hasAttribute('data-gv-d
 
 export function installNetTap(): void {
   const responses = new ResponseCache();
+  const prefetching = new Map<string, Promise<void>>(); // precargas en camino, por clave de caché
   const lists = new Map<number, ResponseCache>(); // una caché por vida útil: ver listTtl
   const listCache = (ttl: number): ResponseCache => {
     let c = lists.get(ttl);
@@ -121,6 +122,22 @@ export function installNetTap(): void {
       const key = ResponseCache.key(url, ttl ? undefined : this.__gvAuth);
       const hit = cache.get(key);
       if (hit && serveFromCache(this, url, hit)) return; // el segundo pedido idéntico se responde desde memoria
+      const pending = hit ? undefined : prefetching.get(key);
+      if (pending) {
+        // Hay una precarga en camino de esta misma lista: se espera en vez de pedirla dos veces (y si no sirve, se manda de verdad)
+        const args2 = args;
+        void pending.then(() => {
+          if (this.readyState !== 1) return; // la página lo canceló mientras tanto
+          const ready = cache.get(key);
+          try {
+            if (ready && serveFromCache(this, url, ready)) return;
+            send.apply(this, args2);
+          } catch {
+            /* el pedido ya no es válido */
+          }
+        });
+        return;
+      }
       this.addEventListener('load', () => {
         try {
           // Solo texto o JSON: un arraybuffer o un blob no se puede guardar como texto (se serviría vacío)
@@ -149,6 +166,48 @@ export function installNetTap(): void {
     }
     return send.apply(this, args);
   };
+
+  // Precarga: al dejar el mouse 250 ms sobre un ítem del menú se piden (una vez, solo lectura) las listas pesadas de esa pantalla, con la
+  // misma sesión que usa la propia página, y quedan en la caché. Solo con el ajuste prendido, solo si hace falta y sin repetir.
+  const prefetch = (path: string): void => {
+    const ttl = listTtl(path);
+    if (!ttl || !lastAuth || !dedupeOn()) return;
+    const key = ResponseCache.key(path, undefined);
+    if (listCache(ttl).get(key) || prefetching.has(key)) return;
+    try {
+      const xhr = new XMLHttpRequest();
+      xhr.open('GET', path);
+      xhr.setRequestHeader('Authorization', lastAuth);
+      xhr.setRequestHeader('Accept', 'application/json, text/plain, */*');
+      const done = new Promise<void>((resolve) => {
+        const finish = (): void => {
+          prefetching.delete(key);
+          resolve();
+        };
+        xhr.addEventListener('loadend', finish);
+        setTimeout(finish, 20_000); // red de seguridad: nunca deja a la página esperando
+      });
+      xhr.send(); // el send parchado ya guarda la respuesta; `prefetching` se anota después para que no se espere a sí mismo
+      prefetching.set(key, done);
+    } catch {
+      /* sin precarga */
+    }
+  };
+  let warmTimer: ReturnType<typeof setTimeout> | undefined;
+  let warmHref: string | null = null;
+  document.addEventListener(
+    'pointerover',
+    (event) => {
+      const link = (event.target as Element | null)?.closest?.('nav a[href]');
+      const href = link?.getAttribute('href') ?? null;
+      if (href === warmHref) return;
+      warmHref = href;
+      clearTimeout(warmTimer);
+      const paths = warmPaths(href);
+      if (paths.length > 0) warmTimer = setTimeout(() => paths.forEach(prefetch), 250);
+    },
+    { passive: true },
+  );
 
   // El script aislado pide la repetición al arrancar (puede haber llegado tarde)
   document.addEventListener(TAP_REPLAY_EVENT, () => {

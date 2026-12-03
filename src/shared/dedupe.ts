@@ -81,6 +81,19 @@ export function isHeavyList(url: string): boolean {
   }
 }
 
+/**
+ * Precarga al pasar el mouse por el menú lateral: qué listas pesadas pide cada pantalla al entrar. Solo pedidos de la lista cerrada
+ * (todos son `isHeavyList`), nunca el Dashboard (consultas lentas del servidor) ni nada con filtros.
+ */
+const INVENTORY = '/api/cloud-devices-inventory';
+const WARM_BY_ROUTE: Readonly<Record<string, readonly string[]>> = {
+  '/': [INVENTORY],
+  '/devices-inventory': [INVENTORY],
+  '/tickets': ['/api/accounts?limit=100', '/api/users?limit=100'],
+  '/events': ['/api/connections?page=1&limit=30&sortBy=name&sortDirection=asc'],
+};
+export const warmPaths = (href: string | null): readonly string[] => (href ? (WARM_BY_ROUTE[href] ?? []) : []);
+
 /** Permisos del usuario: se piden en casi todas las pantallas y cada ~20 s en el panel; casi nunca cambian. */
 export const ACCESS_TTL_MS = 300_000;
 /**
