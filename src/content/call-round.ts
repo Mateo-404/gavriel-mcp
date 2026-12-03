@@ -38,7 +38,7 @@ export interface CallRoundDeps {
   /** Para volver a dibujar enseguida (tilde, reinicio). */
   repaint: () => void;
   /** Botón «Automático / Manual» de la barra (ver auto-round.ts): modo actual y cómo cambiarlo. Sin esto, no se dibuja. */
-  auto?: { mode: () => 'off' | 'test' | 'live'; toggle: () => void };
+  auto?: { mode: () => 'off' | 'test' | 'live'; toggle: () => void; armed?: () => boolean };
   /** Nombre de la cuenta (para el aviso «Volver»; se guarda al contar la primera llamada). */
   accountName?: (id: string) => string | undefined;
   /** Dónde se guarda la ronda para que una recarga no la pierda (por defecto sessionStorage: solo esta pestaña). */
@@ -91,17 +91,20 @@ export interface ActiveRound extends RoundProgress {
 }
 
 /** Texto y estado del botón «Automático / Manual». */
-function paintAuto(button: HTMLButtonElement, mode: 'off' | 'test' | 'live'): void {
-  const label = mode === 'live' ? 'Automático' : mode === 'test' ? 'Prueba' : 'Manual';
+function paintAuto(button: HTMLButtonElement, mode: 'off' | 'test' | 'live', armed: boolean): void {
+  const base = mode === 'live' ? 'Automático' : mode === 'test' ? 'Prueba' : 'Manual';
+  const label = armed && mode !== 'off' ? `${base} · mirando` : base;
   if (button.textContent !== label) button.textContent = label;
-  button.dataset.mode = mode;
+  if (button.dataset.mode !== mode) button.dataset.mode = mode;
+  button.toggleAttribute('data-armed', armed && mode !== 'off');
   button.setAttribute('aria-pressed', String(mode === 'live'));
   button.title =
-    mode === 'live'
+    (armed && mode !== 'off' ? 'Mirando esta llamada: si no atienden, da ocupado o suena el tiempo elegido, corta y sigue. ' : '') +
+    (mode === 'live'
       ? 'Automático: la ronda sigue sola (cuando cortás vos, o cuando no conecta, no hay timbrado o se cumple el tiempo). Tocá para pasar a manual.'
       : mode === 'test'
         ? 'Prueba: no actúa, solo anota qué haría. Tocá para pasar a automático.'
-        : 'Manual: la ronda avanza con Alt+Enter. Tocá para que siga sola.';
+        : 'Manual: la ronda avanza con Alt+Enter. Tocá para que siga sola.');
 }
 
 export function createCallRound({ isCalling, accountId, repaint, auto, accountName, storage = defaultStorage() }: CallRoundDeps): CallRound {
@@ -269,7 +272,7 @@ export function createCallRound({ isCalling, accountId, repaint, auto, accountNa
       const el = ensureBar();
       const label = progressLabel(progress(state));
       if (barText && barText.textContent !== label) barText.textContent = label;
-      if (autoBtn && auto) paintAuto(autoBtn, auto.mode());
+      if (autoBtn && auto) paintAuto(autoBtn, auto.mode(), auto.armed?.() ?? false);
       if (!el.isConnected || el.previousElementSibling !== heading) heading.after(el);
     },
 
