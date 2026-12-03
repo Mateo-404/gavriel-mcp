@@ -93,6 +93,36 @@ export function pickCategoryByCode(categories: readonly Category[], code: string
   return found.length === 1 ? found[0]! : null;
 }
 
+/** Por qué una cuenta está en observación, según su intervención abierta (solo lectura, para el cartelito de la tarjeta). */
+export interface ObservationInfo {
+  /** Quién la tiene asignada (usuario de Gavriel), si se informa. */
+  by: string | null;
+  /** Cuándo se la pasó a observación (ISO). */
+  since: string | null;
+  /** Lo que se escribió como motivo; null si quedó vacío o con solo un punto. */
+  reason: string | null;
+}
+
+/**
+ * De `GET /interventions/account/<id>/open`: solo si la intervención abierta está en observación. El motivo es la descripción de la
+ * última acción «en observación» de `interventionActions` (si no hay ninguna con ese nombre, la última acción a secas).
+ */
+export function parseObservation(body: unknown): ObservationInfo | null {
+  if (!isRecord(body) || !isRecord(body.openIntervention)) return null;
+  const open = body.openIntervention;
+  if (typeof open.currentStatus === 'string' && open.currentStatus !== 'observation') return null;
+  const actions = Array.isArray(open.interventionActions) ? open.interventionActions.filter(isRecord) : [];
+  const named = actions.filter((a) => typeof a.action === 'string' && /observaci/i.test(a.action));
+  const last = (named.length > 0 ? named : actions).slice().sort((a, b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? ''))).at(-1);
+  const text = typeof last?.description === 'string' ? last.description.replace(/\s+/g, ' ').trim() : '';
+  const user = isRecord(open.assignedUser) && typeof open.assignedUser.username === 'string' ? open.assignedUser.username.trim() : '';
+  return {
+    by: user || null,
+    since: typeof last?.createdAt === 'string' ? last.createdAt : typeof open.updatedAt === 'string' ? open.updatedAt : null,
+    reason: /^[\s.\-–—_,;:]*$/.test(text) ? null : text.slice(0, 300),
+  };
+}
+
 export interface Intervention {
   id: string;
   closedAt: string | null;

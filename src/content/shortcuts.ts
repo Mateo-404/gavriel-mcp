@@ -56,6 +56,7 @@ import {
 } from './page';
 import { createPanelActions } from './panel-actions';
 import { createSelectByType } from './select-by-type';
+import { createObservationTip } from './observation-tip';
 import { installPanelHide } from './panel-hide';
 import { guard, watchDom } from './runtime';
 import { bindSettings } from './settings-sync';
@@ -177,6 +178,8 @@ function main(): void {
     toast,
     clearSelection: () => [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => !b.disabled && visible(b) && ownText(b) === 'Limpiar')?.click(),
   });
+  // Cartelito con el motivo de observación al pasar el mouse por una tarjeta de «En observación»: ver observation-tip.ts
+  const observationTip = createObservationTip({ call: createActionCaller(), byNumber: indexFeature.byNumber });
   const round = createCallRound({
     isCalling,
     accountId: currentAccountId,
@@ -792,6 +795,7 @@ function main(): void {
       closeSelected.setEnabled(value);
       selectByType.setEnabled(value);
     },
+    observationTip: (value) => observationTip.setEnabled(value),
     autoRound: (value) => autoRound.setEnabled(value),
     autoRoundSeconds: (value) => {
       autoSeconds = value;

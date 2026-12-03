@@ -114,9 +114,17 @@
         <label class="row" for="opt-closesel">
           <span class="row-text">
             <strong>Cierre rápido de las cuentas seleccionadas (Ctrl+Enter)</strong>
-            <small>En el panel, seleccioná cuentas con Ctrl+clic y apretá Ctrl+Enter: aparece una ventana con la lista, la categoría 90 y la resolución «.»; con otro Ctrl+Enter se cierran todos los eventos pendientes de esas cuentas, sin entrar a cada una (máximo 20). Hace lo mismo que cerrar la intervención a mano, escribiendo en Gavriel con tu sesión. Apagado por defecto.</small>
+            <small>En el panel, seleccioná cuentas con Ctrl+clic y apretá Ctrl+Enter: aparece una ventana con la lista, la categoría 90 y la resolución «.»; con otro Ctrl+Enter se cierran todos los eventos pendientes de esas cuentas, sin entrar a cada una (máximo 20). Hace lo mismo que cerrar la intervención a mano, escribiendo en Gavriel con tu sesión. Siempre pide confirmación antes de cerrar.</small>
           </span>
           <input type="checkbox" id="opt-closesel" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <label class="row" for="opt-obstip">
+          <span class="row-text">
+            <strong>Motivo de observación al pasar el mouse</strong>
+            <small>En el panel, al dejar el mouse un instante sobre un evento de «En observación» aparece un cartelito con quién lo pasó a observación, hace cuánto y qué escribió como motivo. Solo lee de Gavriel (una consulta liviana por cuenta, con caché corta).</small>
+          </span>
+          <input type="checkbox" id="opt-obstip" role="switch">
           <span class="switch" aria-hidden="true"></span>
         </label>
         <label class="row" for="opt-keys">
