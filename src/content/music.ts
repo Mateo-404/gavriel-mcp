@@ -225,7 +225,9 @@ function main(): void {
   // Cambios sin evento (Spotify como control remoto, cambio de tema): una lectura barata cada 3 s. Con la pestaña oculta y la
   // música en pausa solo se mira una de cada 5 (cada 15 s): al reanudar llegan los eventos play/pause, que avisan al instante.
   let skipped = 0;
-  setInterval(() => {
+  const timer = setInterval(() => {
+    // Extensión recargada: este script quedó huérfano y deja de sondear
+    if (!chrome.runtime?.id) return clearInterval(timer);
     if (document.hidden && !playing && ++skipped % 5 !== 0) return;
     push();
   }, 3000);

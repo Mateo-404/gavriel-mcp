@@ -70,7 +70,10 @@ export function createObservationTip({ call, byNumber, doc = document, now = Dat
     const p = call({ method: 'GET', path: accountOpenPath(id) })
       .then((reply) => {
         const info = reply && reply.status >= 200 && reply.status < 300 ? parseObservation(reply.body) : null;
-        if (reply && reply.status >= 200 && reply.status < 300) cache.set(id, { at: now(), info });
+        if (reply && reply.status >= 200 && reply.status < 300) {
+          cache.set(id, { at: now(), info });
+          if (cache.size > 200) cache.delete(cache.keys().next().value as string); // turnos de 12 h: no crece sin límite
+        }
         return info;
       })
       .catch(() => null)
