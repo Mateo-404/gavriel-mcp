@@ -56,6 +56,18 @@ describe('ronda: Alt+Enter (siguiente contacto)', () => {
     expect(calls(w.log)).toEqual(['llamar:2']);
   });
 
+  test('si durante la cuenta regresiva arranca o entra otra llamada, o se abre un diálogo, no llama a nadie', async () => {
+    for (const change of ['llamada', 'dialogo'] as const) {
+      const w = world({ calling: true });
+      let n = 0;
+      w.deps.sleep = async () => {
+        if (++n === 3) change === 'llamada' ? (w.state.calling = true) : (w.state.modal = true);
+      };
+      await w.round.next();
+      expect(calls(w.log)).toEqual([]);
+    }
+  });
+
   test('con el motivo del avance automático hay cuenta regresiva aunque la llamada ya haya terminado, y lo dice', async () => {
     const w = world({ calling: false });
     await w.round.next('Ocupado');

@@ -11,6 +11,7 @@ import { TEST_ALERT, accountUrl, buildNotification, buildSummary } from './share
 
 let sentAt: number[] = [];
 const accountOf = new Map<string, string>(); // id de aviso -> cuenta, para abrirla al tocarlo
+const NOTIF_KEY = 'notifAccounts';
 
 const isAlert = (value: unknown): value is Alert => {
   const a = value as Partial<Alert> | null;
@@ -60,6 +61,8 @@ function show(spec: { id: string; title: string; message: string; contextMessage
   if (accountId) {
     accountOf.set(spec.id, accountId);
     if (accountOf.size > 50) accountOf.delete(accountOf.keys().next().value as string);
+    // El fondo (service worker) puede apagarse entre el aviso y el clic: se guarda también en la sesión del navegador
+    void chrome.storage.session?.set({ [NOTIF_KEY]: Object.fromEntries(accountOf) }).catch(() => {});
   }
   void tintedIcon(type).then((iconUrl) => {
     chrome.notifications.create(spec.id, {
@@ -96,14 +99,23 @@ export function installNotifications(): void {
     if (m?.type === 'gv-alerts' && Array.isArray(m.alerts)) {
       if (!fromGavriel(sender)) return false;
       notifyAlerts(m.alerts.filter(isAlert).slice(0, 200));
-    } else if (m?.type === 'gv-test-alert') {
+    } else if (m?.type === 'gv-test-alert' && (fromGavriel(sender) || (sender?.url ?? '').startsWith(chrome.runtime.getURL('')))) {
       show(buildNotification(TEST_ALERT, 0), undefined, TEST_ALERT.type);
     }
     return false;
   });
 
-  chrome.notifications.onClicked.addListener((id) => {
-    const accountId = accountOf.get(id);
+  chrome.notifications.onClicked.addListener(async (id) => {
+    let accountId = accountOf.get(id);
+    if (!accountId) {
+      try {
+        const saved = (await chrome.storage.session.get(NOTIF_KEY))[NOTIF_KEY] as Record<string, unknown> | undefined;
+        const value = saved?.[id];
+        if (typeof value === 'string') accountId = value;
+      } catch {
+        /* sin respaldo: abre el panel */
+      }
+    }
     chrome.notifications.clear(id);
     const url = accountId ? accountUrl(accountId) : 'https://app.gavriel.com.ar/monitoring-panel';
     void chrome.tabs.query({ url: 'https://app.gavriel.com.ar/*' }).then((tabs) => {
