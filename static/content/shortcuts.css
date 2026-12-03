@@ -601,7 +601,8 @@ button.gv-selall:hover { background: color-mix(in srgb, var(--foreground, #fff) 
 button.gv-selall[data-gv-on] { border-color: var(--primary, #a9e6bd); color: var(--primary, #a9e6bd); }
 
 /* ===== Ocultar la franja de números/búsqueda y el menú lateral (botones abajo a la izquierda, solo al pasar el mouse) ===== */
-.gv-panelbtns { position: fixed; left: 0; bottom: 0; z-index: 60; display: flex; gap: 6px; padding: 14px; opacity: 0; transition: opacity 0.15s; }
+.gv-panelbtns { position: fixed; left: 100px; bottom: 0; z-index: 60; display: flex; gap: 6px; padding: 14px; opacity: 0.28; transition: opacity 0.15s; }
+html[data-gv-hide-rail] .gv-panelbtns { left: 8px; }
 .gv-panelbtns:hover, .gv-panelbtns:focus-within { opacity: 1; }
 .gv-panelbtns button { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--border, #303030); border-radius: 8px; background: var(--card, #1b1b1b); color: var(--foreground, #f7f7f7); cursor: pointer; }
 .gv-panelbtns button:hover { background: color-mix(in srgb, var(--card, #1b1b1b) 85%, var(--foreground, #fff)); }
