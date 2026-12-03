@@ -23,3 +23,11 @@ describe('indicador «Tiempo real»: solo visible cuando algo anda mal', () => {
     expect(css).not.toMatch(/229, 72, 77|#e5484d[^;]*display/i);
   });
 });
+
+describe('campana de Avisos: oculta, y con avisos un contador sobre el círculo del usuario', () => {
+  test('sin avisos (aria-label exacto «Avisos») se oculta; con avisos («Avisos: N sin leer») se esconde la campana y queda la burbuja', () => {
+    expect(css).toContain('button[aria-label="Avisos"]:has(> svg.lucide-bell) { display: none !important; }');
+    expect(css).toContain('button[aria-label^="Avisos:"]:has(> svg.lucide-bell) > svg { display: none !important; }');
+    expect(css).toMatch(/button\[aria-label\^="Avisos:"\]:has\(> svg\.lucide-bell\) > span \{\s*position: static !important;/);
+  });
+});
