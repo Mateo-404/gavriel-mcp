@@ -2,9 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import {
   MAX_ACCOUNTS,
   parseCategories,
-  parseInterventions,
+  canTakeOver,
+  parseOpenState,
   pickCategoryByCode,
-  pickOpenIntervention,
   validateAction,
 } from '../src/shared/intervention-actions';
 
@@ -18,7 +18,7 @@ const post = (body: unknown, path = '/api/interventions/bulk-transition'): unkno
 describe('lista cerrada de acciones (validateAction)', () => {
   test('acepta exactamente las cuatro operaciones de la página', () => {
     expect(validateAction({ method: 'GET', path: '/api/intervention-categories/active' })).not.toBeNull();
-    expect(validateAction({ method: 'GET', path: '/api/interventions/account/a-1_B' })).not.toBeNull();
+    expect(validateAction({ method: 'GET', path: '/api/interventions/account/a-1_B/open' })).not.toBeNull();
     expect(validateAction(post({ accountIds: ['a', 'b'], targetStatus: 'in_progress' }))).not.toBeNull();
     expect(validateAction(patch())).toEqual({ method: 'PATCH', path: '/api/interventions/abc123', body: { currentStatus: 'closed', categoryId: 'cat-90', resolution: '.' } });
   });
@@ -28,9 +28,11 @@ describe('lista cerrada de acciones (validateAction)', () => {
       { method: 'DELETE', path: '/api/interventions/abc' },
       { method: 'PUT', path: '/api/interventions/abc', body: {} },
       { method: 'GET', path: '/api/interventions' },
-      { method: 'GET', path: '/api/interventions/account/' },
-      { method: 'GET', path: '/api/interventions/account/a/b' },
-      { method: 'GET', path: '/api/interventions/account/a?x=1' },
+      { method: 'GET', path: '/api/interventions/account/a-1' }, // la lista completa pesa megas: ya no se pide
+      { method: 'GET', path: '/api/interventions/account//open' },
+      { method: 'GET', path: '/api/interventions/account/a/b/open' },
+      { method: 'GET', path: '/api/interventions/account/a/open?x=1' },
+      { method: 'GET', path: '/api/interventions/account/a/open/extra' },
       { method: 'GET', path: 'https://otro.com/api/intervention-categories/active' },
       { method: 'GET', path: '/api/intervention-categories/active', body: { x: 1 } },
       { method: 'GET', path: '/api/accounts?page=1' }, // esa ya tiene su propio puente de lectura
@@ -115,14 +117,21 @@ describe('lectura de las respuestas de Gavriel', () => {
     expect(parseCategories({ data: 'x' })).toEqual([]);
   });
 
-  test('intervención abierta: la única sin closedAt y en progreso; con cero o con dos no se adivina', () => {
-    const row = (id: string, closedAt: string | null, currentStatus = 'in_progress'): Record<string, unknown> => ({ id, closedAt, currentStatus, createdAt: '2026-11-28T10:00:00Z' });
-    const open = parseInterventions([row('old', '2026-11-27T10:00:00Z', 'closed'), row('now', null)]);
-    expect(pickOpenIntervention(open)?.id).toBe('now');
-    expect(pickOpenIntervention(parseInterventions([row('a', '2026-11-27T10:00:00Z', 'closed')]))).toBeNull();
-    expect(pickOpenIntervention(parseInterventions([row('a', null), row('b', null)]))).toBeNull();
-    expect(pickOpenIntervention(parseInterventions([row('a', null, 'observation')]))).toBeNull();
-    expect(pickOpenIntervention(parseInterventions({ data: [row('x', null)] }))?.id).toBe('x');
-    expect(parseInterventions('basura')).toEqual([]);
+  test('intervención abierta (/open): con intervención, sin ella, o una forma rara que no se adivina', () => {
+    const row = (currentStatus: string, closedAt: string | null = null): Record<string, unknown> => ({ id: 'int-1', currentStatus, closedAt, createdAt: '2026-12-03T02:55:49Z', account: { id: 'a' } });
+    expect(parseOpenState({ openIntervention: row('observation'), pendingEventsCount: 2 })).toEqual({ open: { id: 'int-1', closedAt: null, currentStatus: 'observation' }, pending: 2 });
+    expect(parseOpenState({ openIntervention: null, pendingEventsCount: 1 })).toEqual({ open: null, pending: 1 });
+    expect(parseOpenState({ openIntervention: null })).toEqual({ open: null, pending: null });
+    for (const weird of [null, 'x', [], {}, { openIntervention: 'x' }, { openIntervention: { currentStatus: 'in_progress' } }, { openIntervention: { id: 'a b' } }]) {
+      expect(parseOpenState(weird), JSON.stringify(weird)).toBeNull();
+    }
+  });
+
+  test('una cuenta se puede tomar solo si no tiene intervención o está en observación; en intervención u otro estado se deja', () => {
+    const open = (currentStatus: string, closedAt: string | null = null) => ({ id: 'i', currentStatus, closedAt });
+    expect(canTakeOver(null)).toBe(true);
+    expect(canTakeOver(open('observation'))).toBe(true);
+    for (const state of ['in_progress', 'waiting', 'transferred', 'closed', '']) expect(canTakeOver(open(state)), state).toBe(false);
+    expect(canTakeOver(open('observation', '2026-12-03T00:00:00Z'))).toBe(false);
   });
 });
