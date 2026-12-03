@@ -201,7 +201,7 @@ describe('ronda de llamadas (DOM)', () => {
     round.commit(1, 1);
     const mine = account!;
     account = 'panel';
-    expect(round.active()).toEqual({ id: mine, label: 'Ronda 1 de 2 · 1/2 llamados' });
+    expect(round.active()).toMatchObject({ id: mine, label: 'Ronda 1 de 2 · 1/2 llamados', round: 1, done: 1, total: 2, calling: true });
     round.dismiss();
     expect(round.active()).toBeNull();
     account = mine;

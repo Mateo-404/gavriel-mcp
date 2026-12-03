@@ -127,33 +127,91 @@ html[data-gv-alt] .gv-kbd[data-gv-altonly] {
 @keyframes gv-callcard-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .gv-callcard { animation: none; } }
 
-/* «Volver a <cuenta>»: ronda de llamadas en curso mientras se hace otra cosa (abajo a la izquierda, lejos del teléfono) */
-.gv-round-return {
-  position: fixed;
-  left: 16px;
-  bottom: 16px;
-  display: flex;
-  align-items: stretch;
-  max-width: min(320px, calc(100vw - 32px));
-  border-radius: 12px;
-  font: 500 12px/1.3 system-ui, "Segoe UI", sans-serif;
-  color: #1f1500;
-  background: #fbd34d;
-  border: 1px solid #c99a06;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
-  z-index: 2147483000;
-  overflow: hidden;
-  animation: gv-callcard-in 0.16s ease-out;
+/* «Volver a la ronda»: pastilla en vivo arriba al centro (hueco libre de la barra superior; no tapa el menú lateral ni el
+   teléfono). El color sigue el de las tarjetas de la ronda: verde llamando, amarillo en espera (ronda 1), rojo ronda 2. */
+.gv-rr {
+  --rr-c: #eab308;
+  --rr-fg: var(--popover-foreground, var(--foreground, #e7efe9));
+  --rr-muted: var(--muted-foreground, #9aa8a0);
+  position: fixed; top: 7px; left: 50%; z-index: 2147483000;
+  display: flex; align-items: center; gap: 2px;
+  height: 42px; max-width: min(600px, calc(100vw - 32px)); padding: 4px; box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--rr-c) 42%, transparent); border-radius: 9999px;
+  background: color-mix(in srgb, var(--rr-c) 7%, var(--popover, var(--card, #121815)));
+  box-shadow: 0 12px 32px -10px rgba(0, 0, 0, 0.65), 0 0 0 4px color-mix(in srgb, var(--rr-c) 7%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  color: var(--rr-fg); font-size: 12px; line-height: 1.2; -webkit-font-smoothing: antialiased;
+  transform: translateX(-50%);
+  animation: gv-rr-in 0.28s cubic-bezier(0.2, 1.1, 0.3, 1);
+  transition: border-color 0.25s, background-color 0.25s, box-shadow 0.25s;
 }
-.gv-round-return[hidden] { display: none; }
-.gv-round-return button { all: unset; cursor: pointer; }
-.gv-round-return-go { display: grid; gap: 1px; padding: 8px 12px; min-width: 0; }
-.gv-round-return-go:hover, .gv-round-return-x:hover { background: rgba(0, 0, 0, 0.08); }
-.gv-round-return-go:focus-visible, .gv-round-return-x:focus-visible { outline: 2px solid #1f1500; outline-offset: -2px; }
-.gv-round-return-name { font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gv-round-return-sub { font-size: 11px; opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gv-round-return-x { display: grid; place-items: center; padding: 0 10px; font-size: 16px; border-left: 1px solid rgba(0, 0, 0, 0.15); }
-@media (prefers-reduced-motion: reduce) { .gv-round-return { animation: none; } }
+.gv-rr[hidden] { display: none; }
+.gv-rr[data-state="calling"] { --rr-c: #22c55e; }
+.gv-rr[data-round="2"]:not([data-state="calling"]) { --rr-c: #ef4444; }
+.gv-rr[data-state="done"] { --rr-c: var(--rr-muted); }
+@keyframes gv-rr-in { from { opacity: 0; transform: translate(-50%, -10px) scale(0.96); } to { opacity: 1; transform: translateX(-50%); } }
+
+.gv-rr svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.gv-rr-main {
+  display: flex; align-items: center; gap: 12px; min-width: 0; height: 100%;
+  margin: 0; padding: 0 4px 0 0; border: 0; border-radius: 9999px;
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  transition: background-color 0.15s;
+}
+.gv-rr-main:hover { background: color-mix(in srgb, var(--rr-c) 9%, transparent); }
+.gv-rr-main:focus-visible, .gv-rr-x:focus-visible { outline: 2px solid var(--rr-c); outline-offset: 2px; }
+
+.gv-rr-badge {
+  position: relative; display: grid; place-items: center; flex: none;
+  width: 32px; height: 32px; border-radius: 9999px;
+  background: color-mix(in srgb, var(--rr-c) 20%, transparent); color: var(--rr-c);
+}
+.gv-rr-phone { width: 15px; height: 15px; }
+.gv-rr[data-state="calling"] .gv-rr-badge::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit;
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--rr-c) 55%, transparent);
+  animation: gv-rr-ring 1.6s ease-out infinite;
+}
+.gv-rr[data-state="calling"] .gv-rr-phone { animation: gv-rr-shake 1.6s ease-in-out infinite; }
+@keyframes gv-rr-ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--rr-c) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 8px transparent; } }
+@keyframes gv-rr-shake { 0%, 60%, 100% { transform: none; } 8%, 24% { transform: rotate(-12deg); } 16%, 32% { transform: rotate(12deg); } }
+
+.gv-rr-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gv-rr-status { font-size: 10px; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; color: var(--rr-c); white-space: nowrap; }
+.gv-rr-name { max-width: 240px; font-size: 13.5px; font-weight: 650; letter-spacing: -0.005em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.gv-rr-progress {
+  display: flex; align-items: center; gap: 8px; flex: none;
+  height: 22px; padding-left: 12px; border-left: 1px solid color-mix(in srgb, var(--rr-fg) 12%, transparent);
+}
+.gv-rr-track { display: flex; gap: 3px; }
+.gv-rr-track[hidden] { display: none; }
+.gv-rr-track i { display: block; width: 10px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--rr-fg) 16%, transparent); transition: background-color 0.2s; }
+.gv-rr-track i.gv-on { background: var(--rr-c); }
+.gv-rr-count { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--rr-muted); }
+
+.gv-rr-cta {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  height: 30px; padding: 0 13px 0 11px; border-radius: 9999px;
+  background: var(--rr-c); color: #10140f; font-size: 12.5px; font-weight: 650;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: filter 0.15s, transform 0.15s;
+}
+.gv-rr-main:hover .gv-rr-cta { filter: brightness(1.08); }
+.gv-rr-main:active .gv-rr-cta { transform: scale(0.97); }
+.gv-rr-back { width: 14px; height: 14px; stroke-width: 2.4; }
+
+.gv-rr-x {
+  display: grid; place-items: center; flex: none;
+  width: 30px; height: 30px; margin: 0; padding: 0; border: 0; border-radius: 9999px;
+  background: transparent; color: var(--rr-muted); cursor: pointer; transition: background-color 0.15s, color 0.15s;
+}
+.gv-rr-x:hover { background: color-mix(in srgb, var(--rr-fg) 9%, transparent); color: var(--rr-fg); }
+.gv-rr-xicon { width: 14px; height: 14px; }
+
+@media (max-width: 980px) { .gv-rr-track { display: none; } .gv-rr-name { max-width: 150px; } }
+@media (max-width: 720px) { .gv-rr-progress { display: none; } }
+@media (prefers-reduced-motion: reduce) { .gv-rr, .gv-rr-badge::after, .gv-rr-phone { animation: none !important; } }
+html[data-gv-noanim] .gv-rr, html[data-gv-noanim] .gv-rr-badge::after, html[data-gv-noanim] .gv-rr-phone { animation: none !important; }
 
 /* Panel de monitoreo más tranquilo (se activan desde Ajustes mediante atributos de <html>) */
 html[data-gv-nobanner] div[role="status"]:has(> button[aria-label="Cerrar alerta sonora"]) {

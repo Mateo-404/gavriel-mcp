@@ -1,7 +1,17 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
-import { createRoundReturn, spaNavigate } from '../../src/content/round-return';
+import { type ActiveRoundView, createRoundReturn, spaNavigate } from '../../src/content/round-return';
 
-let active: { id: string; label: string } | null = null;
+const roundOf = (over: Partial<ActiveRoundView> = {}): ActiveRoundView => ({
+  id: 'A1',
+  round: 1,
+  done: 2,
+  total: 4,
+  finished: false,
+  roundComplete: false,
+  calling: false,
+  ...over,
+});
+let active: ActiveRoundView | null = null;
 let current: string | null = null;
 let calling = false;
 let arrived = true;
@@ -26,12 +36,12 @@ const ui = createRoundReturn({
   settleMs: 0,
 });
 
-const box = (): HTMLElement | null => document.querySelector('.gv-round-return');
+const box = (): HTMLElement | null => document.querySelector('.gv-rr');
 const shown = (): boolean => !!box() && !box()!.hidden;
 const URL_A1 = 'https://app.gavriel.com.ar/monitoring-panel/account-analysis?accountId=A1';
 
 beforeEach(() => {
-  active = { id: 'A1', label: 'Ronda 1 de 2 · 2/4 llamados' };
+  active = roundOf();
   current = null;
   calling = false;
   arrived = true;
@@ -43,12 +53,24 @@ beforeEach(() => {
 describe('«Volver a la cuenta» de la ronda', () => {
   test('aparece fuera de la cuenta de la ronda, con su nombre y avance; en la cuenta, no', () => {
     expect(shown()).toBe(true);
-    expect(box()!.textContent).toContain('Volver a PALOMA BOVIER');
-    expect(box()!.textContent).toContain('2/4 llamados');
+    expect(box()!.querySelector('.gv-rr-name')!.textContent).toBe('PALOMA BOVIER');
+    expect(box()!.querySelector('.gv-rr-count')!.textContent).toBe('2/4');
+    expect(box()!.querySelectorAll('.gv-rr-track i.gv-on').length).toBe(2);
+    expect(box()!.querySelectorAll('.gv-rr-track i').length).toBe(4);
+    expect(box()!.dataset.state).toBe('waiting');
+    expect(box()!.querySelector('.gv-rr-status')!.textContent).toBe('Ronda en espera · Ronda 1 de 2');
     current = 'OTRA';
     calling = true;
+    active = roundOf({ calling: true });
     ui.update();
-    expect(box()!.textContent).toContain('llamada en curso');
+    expect(box()!.dataset.state).toBe('calling');
+    calling = false; // la llamada terminó aunque la marca siga: ya no dice «Llamando»
+    ui.update();
+    expect(box()!.dataset.state).toBe('waiting');
+    active = roundOf({ round: 2, done: 0 });
+    ui.update();
+    expect(box()!.dataset.round).toBe('2');
+    expect(box()!.querySelectorAll('.gv-rr-track i.gv-on').length).toBe(0);
     current = 'A1';
     ui.update();
     expect(shown()).toBe(false);
@@ -78,7 +100,7 @@ describe('«Volver a la cuenta» de la ronda', () => {
   });
 
   test('la «×» lo saca sin tocar la ronda', () => {
-    box()!.querySelector<HTMLButtonElement>('.gv-round-return-x')!.click();
+    box()!.querySelector<HTMLButtonElement>('.gv-rr-x')!.click();
     ui.update();
     expect(log).toEqual(['dismiss']);
     expect(shown()).toBe(false);
