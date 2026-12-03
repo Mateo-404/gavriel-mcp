@@ -402,6 +402,8 @@ span.text-sm:has(> i.pi-wifi[style*="63, 157, 87"]),
 span.text-sm:has(> i.pi-download[style*="63, 157, 87"]),
 span.text-sm:has(> i.pi-wifi[style*="#3f9d57"]),
 span.text-sm:has(> i.pi-download[style*="#3f9d57"]) { display: none !important; }
+/* Campana «Avisos» de la barra superior (pedido del usuario): se saca el botón entero */
+button[aria-label="Avisos"]:has(> svg.lucide-bell) { display: none !important; }
 /* y el botón que lo contiene (deshabilitado: «No tenés permiso para desactivar el sonido»), para que no quede un hueco */
 button:has(> i.pi-volume-up.text-success),
 button[title="No tenés permiso para desactivar el sonido"] { display: none !important; }
