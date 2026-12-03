@@ -257,9 +257,24 @@ export function installNetTap(): void {
 
   // Precarga: al dejar el mouse 250 ms sobre un ítem del menú se piden (una vez, solo lectura) las listas pesadas de esa pantalla, con la
   // misma sesión que usa la propia página, y quedan en la caché. Solo con el ajuste prendido, solo si hace falta y sin repetir.
+  // Cómo le fue a la precarga, en <html data-gv-warm> (solo números: sin rutas ni token), para medir en vivo que no provoca 401.
+  // Si el servidor rechaza una precarga (401/403), se apaga sola hasta recargar la pestaña: nunca insiste con una sesión dudosa
+  const warm = { ok: 0, auth: 0, other: 0, off: false };
+  const noteWarm = (status: number): void => {
+    if (status >= 200 && status < 300) warm.ok++;
+    else if (status === 401 || status === 403) {
+      warm.auth++;
+      warm.off = true;
+    } else warm.other++;
+    try {
+      document.documentElement.setAttribute('data-gv-warm', `ok:${warm.ok} 401:${warm.auth} otros:${warm.other}${warm.off ? ' apagada' : ''}`);
+    } catch {
+      /* solo diagnóstico */
+    }
+  };
   const prefetch = (path: string): void => {
     const ttl = listTtl(path);
-    if (!ttl || !lastAuth || !dedupeOn()) return;
+    if (!ttl || !lastAuth || !dedupeOn() || warm.off) return;
     const key = ResponseCache.key(path, undefined);
     if (listCache(ttl).get(key) || prefetching.has(key)) return;
     try {
@@ -272,7 +287,10 @@ export function installNetTap(): void {
           if (prefetching.get(key) === done) prefetching.delete(key); // nunca borra una precarga más nueva de la misma lista
           resolve();
         };
-        xhr.addEventListener('loadend', finish);
+        xhr.addEventListener('loadend', () => {
+          noteWarm(xhr.status);
+          finish();
+        });
         setTimeout(() => {
           if (xhr.readyState !== 4) xhr.abort(); // red de seguridad: una precarga colgada se corta
           finish();
