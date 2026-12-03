@@ -109,7 +109,9 @@ export function installNetTap(): void {
     // La cuenta (10 s, segundo pedido idéntico) y las listas pesadas de la lista cerrada (2 min) se responden desde memoria
     const cache = url && method.toUpperCase() === 'GET' && dedupeOn() ? (classifyUrl(url) === 'account' ? responses : isHeavyList(url) ? heavy : undefined) : undefined;
     if (url && cache) {
-      const key = ResponseCache.key(url, this.__gvAuth);
+      // Gavriel rota el token en cada pedido (medido el 3/12/2026): con el token en la clave las listas pesadas nunca coincidían entre
+      // visitas. Esas listas se guardan sin él: viven solo en esta pestaña, 2 min, y cualquier escritura (login/logout incluidos) las vacía.
+      const key = ResponseCache.key(url, cache === heavy ? undefined : this.__gvAuth);
       const hit = cache.get(key);
       if (hit && serveFromCache(this, url, hit)) return; // el segundo pedido idéntico se responde desde memoria
       this.addEventListener('load', () => {
