@@ -6,6 +6,8 @@ import { type CachedResponse, headerValue } from '../shared/dedupe';
  * Devuelve false (sin tocar nada) si algo falla antes de empezar; el llamador manda el pedido de verdad.
  */
 export function serveFromCache(xhr: XMLHttpRequest, url: string, cached: CachedResponse): boolean {
+  // Solo texto o JSON (lo único que se guarda); un blob o arraybuffer va por la red
+  if (xhr.responseType !== '' && xhr.responseType !== 'text' && xhr.responseType !== 'json') return false;
   try {
     const define = (name: string, value: unknown): void => {
       Object.defineProperty(xhr, name, { value, configurable: true, writable: true });
@@ -18,7 +20,9 @@ export function serveFromCache(xhr: XMLHttpRequest, url: string, cached: CachedR
 
     define('getAllResponseHeaders', () => cached.headers);
     define('getResponseHeader', (name: string) => headerValue(cached.headers, name));
+    xhr.dispatchEvent(new ProgressEvent('loadstart'));
     setTimeout(() => {
+      if ((xhr as XMLHttpRequest & { __gvAborted?: boolean }).__gvAborted) return; // la página lo canceló: no se responde
       define('status', cached.status);
       define('statusText', cached.statusText);
       define('responseURL', new URL(url, location.href).href);

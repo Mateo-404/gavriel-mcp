@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { ACCESS_TTL_MS, EVENTS_TTL_MS, HEAVY_TTL_MS, ResponseCache, isHeavyList, listTtl, warmPaths } from '../src/shared/dedupe';
+import { ACCESS_TTL_MS,HEAVY_TTL_MS, ResponseCache, isHeavyList, listTtl, warmPaths } from '../src/shared/dedupe';
 import { fixEmptySort } from '../src/shared/request-fixes';
 
 describe('fixEmptySort (la lista de cuentas no cargaba por un sortBy vacío)', () => {
@@ -50,7 +50,7 @@ describe('listas pesadas con caché de 2 minutos', () => {
     expect(listTtl('/api/users?limit=100')).toBe(HEAVY_TTL_MS);
     expect(listTtl('/api/users?limit=100&page=2')).toBeNull();
     expect(listTtl('/api/users')).toBeNull();
-    expect(listTtl('/api/events?page=1&limit=25&includeTotal=false&excludeOperationalEvents=true&sortBy=receivedAt')).toBe(EVENTS_TTL_MS);
+    expect(listTtl('/api/events?page=1&limit=25&includeTotal=false&excludeOperationalEvents=true&sortBy=receivedAt')).toBeNull(); // eventos en vivo: nunca desde memoria
     expect(listTtl('/api/events?accountId=5&page=1')).toBeNull();
     expect(listTtl('/api/events/accounts-with-pending-events')).toBeNull();
     expect(listTtl('/api/me/companies?type=x')).toBeNull();

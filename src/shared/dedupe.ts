@@ -117,25 +117,13 @@ export const isAccessPath = (url: string): boolean => {
   }
 };
 
-/**
- * La lista de eventos de la pantalla «Eventos» se pide 3 veces idéntica en ~3 s al entrar (medido el 3/12/2026). Vive 4 s: solo
- * junta los repetidos. Excluye todo pedido con `accountId` (eventos de una cuenta), que siempre se pide de verdad.
- */
-export const EVENTS_TTL_MS = 4_000;
-export const isEventsList = (url: string): boolean => {
-  try {
-    const u = new URL(url, 'https://app.gavriel.com.ar');
-    return u.origin === 'https://app.gavriel.com.ar' && u.pathname === '/api/events' && !u.searchParams.has('accountId');
-  } catch {
-    return false;
-  }
-};
 
 /** Vida en memoria de una lista sin token en la clave, o null si no corresponde guardarla. */
 export function listTtl(url: string): number | null {
   if (isHeavyList(url)) return HEAVY_TTL_MS;
   if (isAccessPath(url)) return ACCESS_TTL_MS;
-  if (isEventsList(url)) return EVENTS_TTL_MS;
+  // La lista de Eventos NO se guarda (v0.63.1): cuando el socket avisa un evento nuevo Gavriel la vuelve a pedir, y una copia de
+  // hasta 4 s podía mostrar la alarma tarde. Ahorraba dos pedidos de 60 KB: no vale el riesgo.
   return null;
 }
 
