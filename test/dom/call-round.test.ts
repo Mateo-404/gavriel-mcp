@@ -5,7 +5,7 @@ let calling = false;
 let n = 0;
 let account: string | null = 'acc0';
 let repaints = 0;
-const round = createCallRound({ isCalling: () => calling, accountId: () => account, repaint: () => void repaints++ });
+const round = createCallRound({ isCalling: () => calling, accountId: () => account, repaint: () => void repaints++, storage: null });
 
 function mount(names: string[]): { contacts: RoundContact[]; heading: HTMLElement } {
   document.body.innerHTML = '<section><p id="h">Contactos de emergencia</p></section>';
@@ -25,6 +25,7 @@ const states = (contacts: RoundContact[]): string[] => contacts.map((c) => c.car
 const label = (): string => document.querySelector('.gv-round-text')?.textContent ?? '';
 
 afterEach(() => {
+  round.forget(true);
   round.setEnabled(false);
   round.setEnabled(true);
   calling = false;
@@ -194,7 +195,7 @@ describe('ronda de llamadas (DOM)', () => {
     expect(round.peek(contacts)).toEqual({ position: 1, round: 1 });
   });
 
-  test('la ronda en curso se recuerda para volver; se olvida al cerrar o con la «×»', () => {
+  test('la ronda en curso se recuerda para volver; la «×» la oculta solo hasta volver a la cuenta; cerrar la olvida', () => {
     const { contacts, heading } = mount(['A', 'B']);
     round.paint(contacts, heading);
     expect(round.active()).toBeNull();
@@ -204,11 +205,35 @@ describe('ronda de llamadas (DOM)', () => {
     expect(round.active()).toMatchObject({ id: mine, label: 'Ronda 1 de 2 · 1/2 llamados', round: 1, done: 1, total: 2, calling: true });
     round.dismiss();
     expect(round.active()).toBeNull();
+    account = 'otra';
+    expect(round.active()).toBeNull(); // sigue oculto mientras no vuelvas
     account = mine;
-    round.commit(2, 1);
-    expect(round.active()?.id).toBe(mine);
+    round.active(); // volviste
+    account = 'panel';
+    expect(round.active()?.id).toBe(mine); // al salir otra vez, reaparece
+    account = mine;
     round.forget(false, mine);
+    account = 'panel';
     expect(round.active()).toBeNull();
+  });
+
+  test('una recarga de la página no pierde la ronda (se guarda en la pestaña), y cerrarla la borra', () => {
+    const saved = new Map<string, string>();
+    const storage = { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => void saved.set(k, v), removeItem: (k: string) => void saved.delete(k) };
+    const deps = { isCalling: () => false, accountId: () => account, repaint: () => {}, storage, accountName: () => 'ACASTELLO GUIDO' };
+    const before = createCallRound(deps);
+    const { contacts, heading } = mount(['A', 'B', 'C']);
+    before.paint(contacts, heading);
+    before.commit(1, 1);
+    const mine = account!;
+    account = 'panel';
+    const after = createCallRound({ ...deps, accountName: () => undefined }); // la página se recargó
+    expect(after.active()).toMatchObject({ id: mine, name: 'ACASTELLO GUIDO', done: 1, total: 3 });
+    account = mine;
+    after.forget(false, mine);
+    account = 'panel';
+    expect(createCallRound(deps).active()).toBeNull();
+    expect(saved.size).toBe(0);
   });
 
   test('un contacto sin teléfono (botón deshabilitado) se salta', () => {

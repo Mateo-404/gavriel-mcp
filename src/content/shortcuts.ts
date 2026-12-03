@@ -183,6 +183,7 @@ function main(): void {
     repaint: () => schedule(),
     // Botón «Automático / Manual» de la barra: alterna entre la ronda de siempre y la que sigue sola
     auto: { mode: () => autoMode, toggle: () => void writeSettings({ autoRoundMode: autoMode === 'live' ? 'off' : 'live' }) },
+    accountName: (id) => dataStore.account(id)?.name,
   });
   // «Volver a <cuenta>»: con una ronda en curso y el operador en otra pantalla (ver round-return.ts)
   const roundReturn = createRoundReturn({
@@ -191,7 +192,6 @@ function main(): void {
     accountName: (id) => dataStore.account(id)?.name,
     isCalling,
     dismiss: () => round.dismiss(),
-    arrived: () => !!menuToggle() || findContacts().length > 0,
     say: toast,
   });
   const badges = createBadges();

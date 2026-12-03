@@ -126,15 +126,48 @@ export function progressLabel(p: RoundProgress): string {
   return `Ronda ${p.round} de ${MAX_ROUNDS} · ${p.done}/${p.total} llamados`;
 }
 
+/** Lo que se guarda de la ronda en la pestaña (sessionStorage) para que una recarga no la pierda. */
+export interface SavedRounds {
+  account: string | null;
+  name: string | null;
+  states: [string, RoundState][];
+}
+
+/** Lee lo guardado sin confiar en su forma: cualquier cosa rara se descarta. */
+export function parseSavedRounds(raw: string | null): SavedRounds | null {
+  if (!raw) return null;
+  try {
+    const data = JSON.parse(raw) as Partial<SavedRounds>;
+    const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 && v.length < 200 ? v : null);
+    if (!Array.isArray(data.states)) return null;
+    const states: [string, RoundState][] = [];
+    for (const entry of data.states.slice(-8)) {
+      if (!Array.isArray(entry) || !str(entry[0])) continue;
+      const state = entry[1] as RoundState;
+      if (!state || (state.round !== 1 && state.round !== 2) || !Array.isArray(state.rows)) continue;
+      const rows = state.rows
+        .filter((r) => r && typeof r.name === 'string' && typeof r.included === 'boolean' && [0, 1, 2].includes(r.calls) && typeof r.callable === 'boolean')
+        .slice(0, 30);
+      states.push([entry[0] as string, { round: state.round, rows }]);
+    }
+    return { account: str(data.account), name: str(data.name), states };
+  } catch {
+    return null;
+  }
+}
+
 /** Estados por cuenta, en memoria; se descartan los más viejos. */
 export function createRoundStore(limit = 8): {
   get: (accountId: string) => RoundState;
   set: (accountId: string, state: RoundState) => void;
   /** Olvida la ronda de una cuenta (o de todas, sin argumento). */
   clear: (accountId?: string) => void;
+  /** Todas, de la más vieja a la más nueva (para guardarlas). */
+  entries: () => [string, RoundState][];
 } {
   const map = new Map<string, RoundState>();
   return {
+    entries: () => [...map.entries()],
     get: (accountId) => map.get(accountId) ?? newRound(),
     set(accountId, state) {
       map.delete(accountId);
