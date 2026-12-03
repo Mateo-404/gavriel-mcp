@@ -119,11 +119,3 @@ export function parseOpenState(body: unknown): OpenState | null {
     pending,
   };
 }
-
-/**
- * ¿Se puede cerrar esta cuenta con un solo paso? Sí si no tiene intervención (evento nuevo) o si está «en observación»: el
- * paso a «En intervención» la toma. Una que ya está en intervención (tuya o de otro operador) o en otro estado se deja en paz.
- */
-export function canTakeOver(open: Intervention | null): boolean {
-  return open === null || (open.closedAt === null && open.currentStatus === 'observation');
-}
