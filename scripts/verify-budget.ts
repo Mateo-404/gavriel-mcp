@@ -1,0 +1,52 @@
+/**
+ * Presupuesto de tamaño: corre en cada `bun run build` y lo hace fallar si un archivo (o el total de JS) pasa su tope en gzip.
+ * Los topes están ~12 % por encima de lo medido el 3/12/2026 (v0.58.0, ver docs/INFORME-OPTIMIZACION.md): sirven para que un
+ * crecimiento no pase desapercibido, no para trabar el trabajo normal. Si una función nueva lo justifica, se mide, se anota en
+ * docs/perf-baseline.md y se sube el tope acá en el mismo cambio.
+ */
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
+
+const KB = 1024;
+/** Tope de gzip por archivo, en bytes (ruta relativa a `dist/`). */
+export const FILE_BUDGET: Record<string, number> = {
+  'content/main.js': 51 * KB, // medido 45,4 KB
+  'content/mute.js': 14 * KB, // 11,9 KB
+  'content/bridge.js': 8 * KB, // 6,9 KB
+  'content/music.js': 4 * KB, // 3,1 KB
+  'background.js': 10 * KB, // 8,7 KB
+  'options/options.js': 14 * KB, // 12,0 KB
+  'content/shortcuts.css': 8 * KB, // 6,9 KB
+};
+/** Tope del total de JS (todo `dist/`), en bytes. Medido ≈ 97 KB. */
+export const TOTAL_JS_BUDGET = 110 * KB;
+
+const walk = (dir: string): string[] =>
+  readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? walk(path) : [path];
+  });
+
+const kb = (bytes: number): string => `${(bytes / KB).toFixed(1)} KB`;
+
+/** Lista de problemas (vacía = dentro del presupuesto). Un archivo del presupuesto que no existe también es un problema. */
+export function verifyBudget(dist = 'dist', gz: (data: Uint8Array) => number = (d) => gzipSync(d).length): string[] {
+  const problems: string[] = [];
+  for (const [file, limit] of Object.entries(FILE_BUDGET)) {
+    const path = join(dist, file);
+    if (!existsSync(path)) {
+      problems.push(`falta ${file} (está en el presupuesto de tamaño)`);
+      continue;
+    }
+    const size = gz(readFileSync(path));
+    if (size > limit) problems.push(`${file} pesa ${kb(size)} en gzip y el tope es ${kb(limit)}`);
+  }
+  if (existsSync(dist)) {
+    const total = walk(dist)
+      .filter((f) => f.endsWith('.js'))
+      .reduce((sum, f) => sum + gz(readFileSync(f)), 0);
+    if (total > TOTAL_JS_BUDGET) problems.push(`el JS total pesa ${kb(total)} en gzip y el tope es ${kb(TOTAL_JS_BUDGET)}`);
+  }
+  return problems;
+}

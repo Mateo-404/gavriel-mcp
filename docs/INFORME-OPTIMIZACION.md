@@ -32,7 +32,7 @@ Tamaños de `dist/` (crudo / gzip): `main.js` 125.356 / 45.420 · `mute.js` 31.9
 
 ## 4. Candidatos, por prioridad
 
-1. **Tope de tamaño automático (hacer).** `main.js` crece versión a versión. Un test/gate que falle si `main.js` pasa de un presupuesto (p. ej. 50 KB gzip) o el total de JS de 150 KB gzip; usa `scripts/measure.ts`. Es el paso «proteger» del método. Presupuesto sugerido por la skill: JS inicial < 200 KB gzip (hoy ≈85 KB de content + fondo: bien).
+1. **Tope de tamaño automático (HECHO en v0.58.1: `scripts/verify-budget.ts`, corre en cada `bun run build` de producción y lo hace fallar; tope ≈12 % sobre lo medido, p. ej. `main.js` 51 KB gzip y JS total 110 KB). Para subirlo: medir, anotar en `docs/perf-baseline.md` y cambiar el tope en el mismo commit.** Texto original: `main.js` crece versión a versión. Un test/gate que falle si `main.js` pasa de un presupuesto (p. ej. 50 KB gzip) o el total de JS de 150 KB gzip; usa `scripts/measure.ts`. Es el paso «proteger» del método. Presupuesto sugerido por la skill: JS inicial < 200 KB gzip (hoy ≈85 KB de content + fondo: bien).
 2. **Medir antes de tocar: `:has()` del CSS** (barra de avisos, franja). Antes dio ruido (5,70 vs 5,47 ms). Solo cambiar si una grabación con la página llena muestra diferencia.
 3. **Partir `main.js` por función (descartado otra vez).** La compilación cuesta ≈4 ms por pestaña; partirlo vuelve asíncronas piezas que disparan llamadas. Revisar solo si pasa de ≈160 KB.
 4. **`permissions`:** hay `declarativeContent` (acción desactivada fuera de Gavriel) y `notifications`: están usados. Nada que quitar.

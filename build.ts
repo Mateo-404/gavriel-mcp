@@ -10,6 +10,7 @@ import { watch } from 'node:fs';
 import { cp, readFile, rm, writeFile } from 'node:fs/promises';
 import { forChrome, forFirefox, type Manifest } from './manifest-targets';
 import { requestReload } from './scripts/dev-reload';
+import { verifyBudget } from './scripts/verify-budget';
 import { verifyPackage } from './scripts/verify-package';
 
 const ENTRYPOINTS = [
@@ -61,6 +62,11 @@ async function build(): Promise<void> {
   const base = JSON.parse(await readFile('static/manifest.json', 'utf8')) as Manifest;
   const problems = verifyPackage(base);
   if (problems.length > 0) throw new Error(`Paquete inválido:\n - ${problems.join('\n - ')}`);
+  // Presupuesto de tamaño (solo con el código minificado: en `dev` queda legible y pesa de más)
+  if (!watching) {
+    const over = verifyBudget('dist');
+    if (over.length > 0) throw new Error(`Presupuesto de tamaño superado (ver scripts/verify-budget.ts):\n - ${over.join('\n - ')}`);
+  }
   const write = (dir: string, manifest: Manifest): Promise<void> =>
     writeFile(`${dir}/manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`);
   await write('dist', forChrome(base, pkg.version));
