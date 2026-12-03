@@ -112,8 +112,9 @@ export function installNetTap(): void {
       for (const c of lists.values()) c.clear();
     }
     // La cuenta (10 s, segundo pedido idéntico) y las listas de la lista cerrada (ver listTtl) se responden desde memoria
-    const ttl = url && method.toUpperCase() === 'GET' && dedupeOn() && classifyUrl(url) !== 'account' ? listTtl(url) : null;
-    const cache = url && method.toUpperCase() === 'GET' && dedupeOn() ? (classifyUrl(url) === 'account' ? responses : ttl ? listCache(ttl) : undefined) : undefined;
+    // Ojo: classifyUrl toma como «cuenta» cualquier /api/accounts/<texto> (p. ej. map-markers o technical-companies): la lista cerrada manda primero
+    const ttl = url && method.toUpperCase() === 'GET' && dedupeOn() ? listTtl(url) : null;
+    const cache = url && method.toUpperCase() === 'GET' && dedupeOn() ? (ttl ? listCache(ttl) : classifyUrl(url) === 'account' ? responses : undefined) : undefined;
     if (url && cache) {
       // Gavriel rota el token en cada pedido (medido el 3/12/2026): con el token en la clave estas listas nunca coincidían entre
       // visitas. Se guardan sin él: viven solo en esta pestaña, poco tiempo, y cualquier escritura (login/logout incluidos) las vacía.
