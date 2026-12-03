@@ -22,10 +22,10 @@ describe('fixEmptySort (la lista de cuentas no cargaba por un sortBy vacío)', (
 
 describe('listas pesadas con caché de 2 minutos', () => {
   test('solo los cuatro pedidos exactos de la lista cerrada', () => {
-    for (const ok of ['/api/accounts?limit=100', '/api/cloud-devices-inventory', '/api/accounts/map-markers', '/api/connections?page=1&limit=30&sortBy=name&sortDirection=asc', 'https://app.gavriel.com.ar/api/cloud-devices-inventory']) {
+    for (const ok of ['/api/accounts?limit=100', '/api/cloud-devices-inventory', '/api/connections?page=1&limit=30&sortBy=name&sortDirection=asc', 'https://app.gavriel.com.ar/api/cloud-devices-inventory']) {
       expect(isHeavyList(ok)).toBe(true);
     }
-    for (const no of ['/api/accounts?limit=25', '/api/accounts?limit=100&page=2', '/api/accounts', '/api/events?page=1&limit=25', '/api/accounts/123', 'https://otro.com/api/cloud-devices-inventory', '/api/connections']) {
+    for (const no of ['/api/accounts/map-markers','/api/accounts?limit=25', '/api/accounts?limit=100&page=2', '/api/accounts', '/api/events?page=1&limit=25', '/api/accounts/123', 'https://otro.com/api/cloud-devices-inventory', '/api/connections']) {
       expect(isHeavyList(no)).toBe(false);
     }
   });

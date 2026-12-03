@@ -64,7 +64,7 @@ const HEAVY_LISTS = new Set([
   '/api/accounts?limit=100',
   '/api/users?limit=100', // Tickets: desplegable de usuarios (39 KB)
   '/api/cloud-devices-inventory',
-  '/api/accounts/map-markers',
+  // '/api/accounts/map-markers' NO: servido desde memoria, el Mapa no dibuja los marcadores (probado en vivo el 3/12/2026)
   '/api/connections?page=1&limit=30&sortBy=name&sortDirection=asc',
   // Dashboard (medido el 3/12/2026): históricos que tardan 1,2 a 1,7 s en el servidor
   '/api/monitoring/all-connections-events-chart',
