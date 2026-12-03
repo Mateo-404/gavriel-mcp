@@ -593,12 +593,24 @@ button[title="No tenés permiso para desactivar el sonido"] { display: none !imp
 .gv-closesel-footer button:disabled { opacity: 0.5; cursor: not-allowed; }
 @media (max-width: 520px) { .gv-closesel-hints { display: none; } .gv-closesel-footer { justify-content: flex-end; } }
 
-/* ===== Seleccionar por tipo (fila debajo de los filtros del panel) ===== */
-.gv-seltype { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.gv-seltype-label { color: var(--muted-foreground, #9a9a9a); font-size: 0.8125rem; }
-.gv-seltype-btn { max-width: 22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 10px; border: 1px solid var(--border, #303030); border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 0.8125rem; cursor: pointer; }
-.gv-seltype-btn:hover { background: color-mix(in srgb, var(--foreground, #fff) 8%, transparent); }
-.gv-seltype-btn.gv-on { border-color: var(--primary, #a9e6bd); background: color-mix(in srgb, var(--primary, #a9e6bd) 16%, transparent); color: var(--primary, #a9e6bd); }
+/* ===== Seleccionar por tipo: los filtros del panel son multiselección y suman «Seleccionar todas» ===== */
+button.monitoring-panel-filter-btn[data-gv-on] { background: color-mix(in srgb, currentColor 20%, transparent); box-shadow: inset 0 0 0 1px currentColor; font-weight: 600; }
+button.gv-selall { padding: 5.6px 10.5px; border: 1px solid var(--border, #303030); border-radius: 6px; background: transparent; color: var(--muted-foreground, #bdbdbd); font: inherit; font-size: 12.25px; cursor: pointer; margin-left: auto; }
+button.gv-selall:hover { background: color-mix(in srgb, var(--foreground, #fff) 8%, transparent); color: var(--foreground, #f7f7f7); }
+button.gv-selall[data-gv-on] { border-color: var(--primary, #a9e6bd); color: var(--primary, #a9e6bd); }
+
+/* ===== Ocultar la franja de números/búsqueda y el menú lateral (botones abajo a la izquierda, solo al pasar el mouse) ===== */
+.gv-panelbtns { position: fixed; left: 0; bottom: 0; z-index: 60; display: flex; gap: 6px; padding: 14px; opacity: 0; transition: opacity 0.15s; }
+.gv-panelbtns:hover, .gv-panelbtns:focus-within { opacity: 1; }
+.gv-panelbtns button { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--border, #303030); border-radius: 8px; background: var(--card, #1b1b1b); color: var(--foreground, #f7f7f7); cursor: pointer; }
+.gv-panelbtns button:hover { background: color-mix(in srgb, var(--card, #1b1b1b) 85%, var(--foreground, #fff)); }
+.gv-panelbtns button[aria-pressed="true"] { border-color: var(--primary, #a9e6bd); color: var(--primary, #a9e6bd); }
+html:not([data-gv-hide-strip]):not(:has(.monitoring-panel-kpi-card)) .gv-panelbtns button[data-act="strip"] { display: none; }
+html[data-gv-hide-strip] div.grid:has(> .monitoring-panel-kpi-card),
+html[data-gv-hide-strip] .monitoring-panel-toolbar > div:first-child:not(.monitoring-panel-toolbar-filters) { display: none !important; }
+html[data-gv-hide-rail] .layout-content-wrapper { padding-left: 0 !important; }
+html[data-gv-hide-rail] nav.app-rail { transform: translateX(calc(-100% + 6px)); transition: transform 0.18s; z-index: 50; box-shadow: none; }
+html[data-gv-hide-rail] nav.app-rail:hover { transform: none; box-shadow: 8px 0 24px rgb(0 0 0 / 0.45); }
 
 /* ===== Resaltar dirección, Clave y Contraclave (Opciones › Panel de monitoreo) =====
    Solo actúa con html[data-gv-keys]. Estructura de Gavriel verificada: la dirección es el span.account-analysis-text-wrap de la tarjeta
