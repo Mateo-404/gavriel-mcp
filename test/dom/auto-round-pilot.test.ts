@@ -199,14 +199,27 @@ describe('piloto del avance automático', () => {
     expect(t.pilot.armed()).toBe(false);
   });
 
-  test('si abrís otra cuenta mientras suena, se desarma y nunca corta ni llama en la otra', async () => {
+  test('si abrís otra cuenta mientras suena, corta la llamada de la ronda pero nunca llama en la otra (queda en espera)', async () => {
     const t = setup();
     t.pilot.arm();
     t.openAccount('cuenta-b');
     t.set({ voice: voice({ verdict: 'busy' }) });
     await t.wait();
     expect(t.pilot.armed()).toBe(false);
-    expect(t.log).toEqual(['voiceStop', 'say:Cambiaste de cuenta: ronda automática detenida']);
+    expect(t.log).toEqual(['voiceStop', 'say:Ocupado → siguiente', 'run:hangup', 'say:Ocupado: ronda en espera. Volvé a la cuenta y Alt+Enter para seguir']);
+    expect(t.log.some((l) => l.startsWith('next:'))).toBe(false);
+  });
+
+  test('si abrís otra cuenta y volvés antes de que decida, sigue normal', async () => {
+    const t = setup();
+    t.pilot.arm();
+    t.openAccount(null); // panel
+    await t.wait(30);
+    expect(t.pilot.armed()).toBe(true);
+    t.openAccount('cuenta-a');
+    t.set({ voice: voice({ verdict: 'busy' }) });
+    await t.wait();
+    expect(t.log).toContain('next:Ocupado');
   });
 
   test('si entra una llamada, se desarma sin cortar nada (el corte le caería a esa)', async () => {
