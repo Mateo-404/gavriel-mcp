@@ -593,13 +593,6 @@ button[title="No tenés permiso para desactivar el sonido"] { display: none !imp
 .gv-closesel-footer button:disabled { opacity: 0.5; cursor: not-allowed; }
 @media (max-width: 520px) { .gv-closesel-hints { display: none; } .gv-closesel-footer { justify-content: flex-end; } }
 
-/* ===== Seleccionar por tipo: los filtros del panel son multiselección y aparece «Quitar selección» ===== */
-button.monitoring-panel-filter-btn[data-gv-on] { background: color-mix(in srgb, currentColor 20%, transparent); box-shadow: inset 0 0 0 1px currentColor; font-weight: 600; }
-.monitoring-panel-event-card[data-gv-hide] { display: none !important; }
-button.gv-selall { padding: 5.6px 10.5px; border: 1px solid var(--border, #303030); border-radius: 6px; background: transparent; color: var(--muted-foreground, #bdbdbd); font: inherit; font-size: 12.25px; cursor: pointer; margin-left: auto; }
-button.gv-selall:hover { background: color-mix(in srgb, var(--foreground, #fff) 8%, transparent); color: var(--foreground, #f7f7f7); }
-button.gv-selall[data-gv-on] { border-color: var(--primary, #a9e6bd); color: var(--primary, #a9e6bd); }
-
 /* ===== Cartelito del motivo de observación (al pasar el mouse por una tarjeta de «En observación») ===== */
 .gv-obstip { position: fixed; z-index: 70; max-width: 26rem; padding: 9px 12px; border: 1px solid var(--border, #303030); border-radius: 10px; background: var(--popover, var(--card, #1b1b1b)); color: var(--foreground, #f7f7f7); box-shadow: 0 12px 32px rgb(0 0 0 / 0.5); pointer-events: none; font-size: 0.8125rem; line-height: 1.35; }
 .gv-obstip-title { color: var(--muted-foreground, #9a9a9a); font-size: 0.75rem; }

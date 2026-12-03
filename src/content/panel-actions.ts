@@ -58,10 +58,7 @@ export function createPanelActions({ visible, ownText }: Deps): PanelActions {
     toggleFilter(n) {
       const button = filters()[n - 1];
       if (!button) return null;
-      // Los números del teclado siguen filtrando como siempre: la marca le dice a «seleccionar por tipo» que no intervenga
-      button.setAttribute('data-gv-native', '');
       button.click();
-      button.removeAttribute('data-gv-native');
       return button;
     },
     clearFilters() {
