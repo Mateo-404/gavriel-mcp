@@ -393,6 +393,9 @@ html[data-gv-noanim] .gv-mutebtn { animation: none !important; transition: none 
 }
 /* Ícono verde de volumen de Gavriel (<i class="pi pi-volume-up text-success">): pedido del usuario, se saca siempre */
 i.pi-volume-up.text-success { display: none !important; }
+/* y el botón que lo contiene (deshabilitado: «No tenés permiso para desactivar el sonido»), para que no quede un hueco */
+button:has(> i.pi-volume-up.text-success),
+button[title="No tenés permiso para desactivar el sonido"] { display: none !important; }
 
 /* Desplegable del buscador a fondo (lista de cuentas) y aviso de llamada entrante */
 .gv-asearch,
