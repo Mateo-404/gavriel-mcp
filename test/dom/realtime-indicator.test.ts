@@ -31,3 +31,9 @@ describe('campana de Avisos: oculta, y con avisos un contador sobre el círculo 
     expect(css).toMatch(/button\[aria-label\^="Avisos:"\]:has\(> svg\.lucide-bell\) > span \{\s*position: static !important;/);
   });
 });
+
+describe('ventana del cierre rápido', () => {
+  test('el <select> que guarda el valor queda siempre oculto (con display: block se veía una segunda lista)', () => {
+    expect(css).toMatch(/\.gv-closesel-picker \{ display: none !important; \}/);
+  });
+});
