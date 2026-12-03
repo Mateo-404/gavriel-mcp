@@ -56,6 +56,8 @@ export const SWITCH_DEFAULTS = {
    * del usuario, 28/11/2026); siempre pide confirmación en una ventana antes de escribir en la API de Gavriel.
    */
   closeSelected: true,
+  /** Cartelito con el motivo de observación al dejar el mouse sobre un evento de «En observación» (ver observation-tip.ts). Solo lectura. */
+  observationTip: true,
 } as const;
 
 export type SwitchKey = keyof typeof SWITCH_DEFAULTS;

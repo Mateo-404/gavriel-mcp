@@ -22,7 +22,7 @@ const root = document.documentElement;
 
 /** Interruptores visuales: el CSS (shortcuts.css) actúa según estos atributos de <html>. */
 function applyLook(
-  settings: Pick<Settings, 'hideSoundBanner' | 'hideToasts' | 'comfortUi' | 'comfortSize' | 'comfortFont' | 'plainEvents' | 'hideGridView' | 'liteMode' | 'localFonts' | 'dedupeAccount' | 'disableAnimations' | 'blockPush' | 'accountHighlight' | 'closeSelected'>,
+  settings: Pick<Settings, 'hideSoundBanner' | 'hideToasts' | 'comfortUi' | 'comfortSize' | 'comfortFont' | 'plainEvents' | 'hideGridView' | 'liteMode' | 'localFonts' | 'dedupeAccount' | 'disableAnimations' | 'blockPush' | 'accountHighlight' | 'closeSelected' | 'observationTip'>,
 ): void {
   setLocalFonts(settings.localFonts);
   root.toggleAttribute('data-gv-dedupe', settings.dedupeAccount);
@@ -31,7 +31,8 @@ function applyLook(
   root.toggleAttribute('data-gv-nobanner', settings.hideSoundBanner);
   root.toggleAttribute('data-gv-notoast', settings.hideToasts);
   root.toggleAttribute('data-gv-keys', settings.accountHighlight);
-  root.toggleAttribute('data-gv-closesel', settings.closeSelected);
+  // El puente de lectura/escritura de la página solo trabaja con este atributo: lo prende el cierre rápido o el cartelito de observación
+  root.toggleAttribute('data-gv-closesel', settings.closeSelected || settings.observationTip);
   root.toggleAttribute('data-gv-comfort', settings.comfortUi);
   if (settings.comfortUi) root.setAttribute('data-gv-comfort-size', settings.comfortSize);
   else root.removeAttribute('data-gv-comfort-size');
@@ -72,7 +73,7 @@ void load();
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && 'netStatus' in changes) void showNetStatus();
-  if (touches(changes, area, 'muteEnabled', 'mutedSounds', 'soundVolumes', 'hideSoundBanner', 'hideToasts', 'comfortUi', 'comfortSize', 'comfortFont', 'plainEvents', 'hideGridView', 'liteMode', 'localFonts', 'dedupeAccount', 'disableAnimations', 'blockPush', 'accountHighlight', 'closeSelected')) void load();
+  if (touches(changes, area, 'muteEnabled', 'mutedSounds', 'soundVolumes', 'hideSoundBanner', 'hideToasts', 'comfortUi', 'comfortSize', 'comfortFont', 'plainEvents', 'hideGridView', 'liteMode', 'localFonts', 'dedupeAccount', 'disableAnimations', 'blockPush', 'accountHighlight', 'closeSelected', 'observationTip')) void load();
 });
 
 // Sonidos de reemplazo: se leen del almacenamiento y se le pasan a mute.ts como JSON {nombre: dataURL}
