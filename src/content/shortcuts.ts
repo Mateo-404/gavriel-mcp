@@ -55,7 +55,6 @@ import {
   visible,
 } from './page';
 import { createPanelActions } from './panel-actions';
-import { createSelectByType } from './select-by-type';
 import { createObservationTip } from './observation-tip';
 import { installPanelHide } from './panel-hide';
 import { guard, watchDom } from './runtime';
@@ -165,7 +164,6 @@ function main(): void {
     },
   });
   const panel = createPanelActions({ visible, ownText });
-  const selectByType = createSelectByType();
   const dialogConfirm = createDialogConfirm({ visible, ownText, toast });
   const sip = createSipClient();
   const callMute = createCallMute({ sip, toast });
@@ -791,10 +789,7 @@ function main(): void {
     mediaPlayer: (value) => mediaBar.setEnabled(value),
     accountIndex: (value) => indexFeature.setEnabled(value),
     mascot: (value) => mascot.setEnabled(value),
-    closeSelected: (value) => {
-      closeSelected.setEnabled(value);
-      selectByType.setEnabled(value);
-    },
+    closeSelected: (value) => closeSelected.setEnabled(value),
     observationTip: (value) => observationTip.setEnabled(value),
     autoRound: (value) => autoRound.setEnabled(value),
     autoRoundSeconds: (value) => {

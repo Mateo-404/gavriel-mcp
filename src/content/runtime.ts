@@ -34,7 +34,6 @@ const OWN = [
   '.gv-hidebtn',
   '.gv-hidemenu',
   '.gv-obstip',
-  'button.gv-selall',
 ].join(', ');
 const reported = new Set<string>();
 
