@@ -135,7 +135,7 @@ export function createPage() {
    * la llamada y Gavriel cierra el menú solo.
    */
   const findMenuContacts = (): Contact[] => {
-    const menu = [...document.querySelectorAll<HTMLElement>('[role="menu"]')].find((m) => /Llamar a/.test(m.innerText));
+    const menu = [...document.querySelectorAll<HTMLElement>('[role="menu"]')].find((m) => /Llamar a/.test(m.textContent ?? '')); // textContent: no fuerza a recalcular el diseño en cada pasada
     const heading =
       menu &&
       [...menu.querySelectorAll<HTMLElement>('div')].find((el) => el.children.length === 0 && ACCOUNT_CONTACTS_HEADING.test(el.textContent?.trim() ?? ''));
