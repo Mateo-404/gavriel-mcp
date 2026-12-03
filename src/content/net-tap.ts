@@ -11,7 +11,8 @@
  * versión de cada respuesta y se reenvía cuando el aislado lo pide (evento de repetición).
  */
 import { TAP_EVENT, TAP_REPLAY_EVENT } from '../shared/constants';
-import { ResponseCache, isApiPath, isMutation, listTtl, warmPaths } from '../shared/dedupe';
+import { ResponseCache, isApiPath, isMutation, listTtl, sanitizeHeaders, warmPaths } from '../shared/dedupe';
+import { type LiveEntry, LiveVersions, canReuse, liveAccountOf, parseFrame } from '../shared/live-cache';
 import { fixEmptySort } from '../shared/request-fixes';
 import { parsePending } from '../shared/event-alerts';
 import { classifyUrl, parseAccount, parseCalls } from '../shared/gavriel-data';
@@ -48,11 +49,49 @@ export function installNetTap(): void {
   };
   // Cada escritura sube la generación: una respuesta que salió antes de la escritura no se guarda (traería datos viejos)
   let generation = 0;
+  const live = new LiveVersions(); // pantalla de la cuenta: caché por evento (ver shared/live-cache.ts)
+  const liveCache = new Map<string, LiveEntry>();
   const dropAll = (): void => {
     generation++;
     responses.clear();
     for (const c of lists.values()) c.clear();
+    liveCache.clear();
+    live.bump(null);
   };
+
+  // Se escuchan (solo lectura) los avisos del socket que la propia página ya tiene abierto: no se abre otro ni se envía nada.
+  // Se engancha la primera vez que la página usa el socket (socket.io manda un «ping» cada ~25 s).
+  const wsSend = typeof WebSocket === 'undefined' ? undefined : WebSocket.prototype.send;
+  if (wsSend) WebSocket.prototype.send = function (this: WebSocket & { __gvLive?: boolean }, ...a: Parameters<WebSocket['send']>) {
+    try {
+      if (!this.__gvLive && new URL(this.url).host === 'app.gavriel.com.ar') {
+        this.__gvLive = true;
+        this.addEventListener('message', (event: MessageEvent) => {
+          live.alive(Date.now());
+          const frame = parseFrame(event.data);
+          if (frame) live.bump(frame.accountId); // sin cuenta clara: global (todo se vuelve a pedir)
+        });
+        this.addEventListener('close', () => live.bump(null));
+      }
+    } catch {
+      /* sin caché por evento */
+    }
+    return wsSend!.apply(this, a);
+  };
+
+  // Gavriel escribe en la consola con cada aviso del socket: con el modo liviano se silencian log/info/debug (warn y error siguen)
+  try {
+    const c = (globalThis as unknown as { console: Record<'log' | 'info' | 'debug', (...x: unknown[]) => void> }).console;
+    for (const level of ['log', 'info', 'debug'] as const) {
+      const original = c[level];
+      c[level] = function (...x: unknown[]) {
+        if (document.documentElement.hasAttribute('data-gv-lite')) return;
+        return original.apply(this, x);
+      };
+    }
+  } catch {
+    /* consola intacta */
+  }
   const latest = new Map<string, string>(); // 'calls' | 'account:<id>' -> detalle ya serializado
 
   const emit = (key: string, detail: string): void => {
@@ -128,6 +167,34 @@ export function installNetTap(): void {
     // Cualquier escritura a la API puede cambiar lo guardado: se descarta todo
     if (url && isMutation(method) && isApiPath(url)) dropAll();
     this.__gvAborted = false;
+    // Pantalla de la cuenta: eventos e intervención abierta se reutilizan mientras no llegue un aviso que pueda tocar esta cuenta
+    const liveAccount = url && method.toUpperCase() === 'GET' && dedupeOn() ? liveAccountOf(url) : null;
+    if (url && liveAccount) {
+      const key = new URL(url, location.href).href;
+      const now = Date.now();
+      const stamp = live.stamp(liveAccount);
+      const entry = liveCache.get(key);
+      if (canReuse(entry, stamp, live.isAlive(now), now) && serveFromCache(this, url, entry!)) return;
+      const gen = generation;
+      this.addEventListener('load', () => {
+        try {
+          if (gen !== generation || this.status < 200 || this.status >= 300) return;
+          if (this.responseType !== '' && this.responseType !== 'text' && this.responseType !== 'json') return;
+          liveCache.set(key, {
+            stamp, // la huella de CUANDO SE PIDIÓ: si llegó un aviso mientras viajaba, no se reutiliza
+            at: Date.now(),
+            status: this.status,
+            statusText: this.statusText,
+            text: this.responseType === 'json' ? JSON.stringify(this.response) : this.responseText,
+            headers: sanitizeHeaders(this.getAllResponseHeaders()),
+          });
+          if (liveCache.size > 40) liveCache.delete(liveCache.keys().next().value as string);
+        } catch {
+          /* sin caché */
+        }
+      });
+      return send.apply(this, args);
+    }
     // La cuenta (10 s, segundo pedido idéntico) y las listas de la lista cerrada (ver listTtl) se responden desde memoria
     // Ojo: classifyUrl toma como «cuenta» cualquier /api/accounts/<texto> (p. ej. map-markers o technical-companies): la lista cerrada manda primero
     const ttl = url && method.toUpperCase() === 'GET' && dedupeOn() ? listTtl(url) : null;
