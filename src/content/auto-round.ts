@@ -125,7 +125,12 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
       // Justo antes de cortar se vuelve a mirar: si entró otra llamada o el registro ya es de otra, no se corta nada
       const fresh = await deps.sip.poll();
       if (!fresh || fresh.incoming || (fresh.lines[0] ?? '') !== callId) return deps.say('La llamada cambió: la ronda automática no cortó nada');
-      if (!(await deps.sip.run('hangup'))) await deps.hangUp();
+      if (!(await deps.sip.run('hangup'))) {
+        // Respaldo por la pantalla: se vuelve a mirar justo antes (el sondeo anterior puede tener medio segundo)
+        const again = await deps.sip.poll();
+        if (!again || again.incoming || (again.lines[0] ?? '') !== callId) return deps.say('La llamada cambió: la ronda automática no cortó nada');
+        await deps.hangUp();
+      }
       await new Promise((resolve) => setTimeout(resolve, deps.settleMs ?? 600));
     }
     deps.next(d.reason);

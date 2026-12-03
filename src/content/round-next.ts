@@ -79,9 +79,12 @@ export function createRoundNext(deps: RoundNextDeps): RoundNext {
         countdown = false;
       }
       if (!sameAccount()) return;
+      // Durante la cuenta pudo arrancar o entrar otra llamada, o abrirse un diálogo: en ese caso no se llama a nadie
+      if (deps.isCalling()) return deps.toast('Hay una llamada en curso: ronda detenida');
+      if (deps.modalOpen()) return deps.toast('Cerrá el menú o diálogo abierto para llamar');
       const pick = deps.peek();
       if ('message' in pick) return deps.toast(pick.message);
-      deps.resetCallLock();
+      deps.resetCallLock(); // la ronda decide a quién llamar (busy evita dos Alt+Enter a la vez)
       if (await deps.callContact(pick.position)) {
         deps.commit(pick.position, pick.round);
         deps.armAuto(); // desde acá mira la llamada para saber si hay que cortar y seguir solo

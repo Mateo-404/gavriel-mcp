@@ -457,6 +457,7 @@ function main(): void {
   // Avance automático de la ronda (ver auto-round.ts): decide solo cuándo cortar y seguir; en modo prueba solo avisa
   let autoMode: AutoMode = 'test';
   let autoSeconds = 50;
+  let logQueue: Promise<unknown> = Promise.resolve();
   const autoRound = createAutoRound({
     sip,
     mode: () => autoMode,
@@ -469,11 +470,13 @@ function main(): void {
     say: toast,
     record: (entry) => {
       // Se guarda en el registro de Opciones (las últimas ROUND_LOG_MAX llamadas)
-      try {
-        void chrome.storage.local.get(ROUND_LOG_KEY).then((saved) => chrome.storage.local.set({ [ROUND_LOG_KEY]: [...sanitizeLog(saved[ROUND_LOG_KEY]), entry].slice(-ROUND_LOG_MAX) }));
-      } catch {
-        /* contexto invalidado */
-      }
+      // En fila: dos registros seguidos (apertura y cierre de la misma llamada) no se pisan al leer y escribir
+      logQueue = logQueue
+        .then(() => chrome.storage.local.get(ROUND_LOG_KEY))
+        .then((saved) => chrome.storage.local.set({ [ROUND_LOG_KEY]: [...sanitizeLog(saved[ROUND_LOG_KEY]), entry].slice(-ROUND_LOG_MAX) }))
+        .catch(() => {
+          /* contexto invalidado */
+        });
     },
   });
 
