@@ -34,6 +34,11 @@ describe('listas pesadas con caché de 2 minutos', () => {
     expect(listTtl('/api/monitoring/all-connections-events-chart')).toBe(HEAVY_TTL_MS);
     expect(listTtl('/api/monitoring/bridge-health-logs?limit=100&sortBy=checkTimestamp&sortDirection=desc')).toBe(HEAVY_TTL_MS);
     expect(listTtl('/api/me/access')).toBe(ACCESS_TTL_MS);
+    for (const p of ['/api/ticket-categories', '/api/tickets/status-options', '/api/accounts/technical-companies', '/api/accounts/monitoring-companies', '/api/states']) expect(listTtl(p)).toBe(ACCESS_TTL_MS);
+    expect(listTtl('/api/states?x=1')).toBeNull();
+    expect(listTtl('/api/users?limit=100')).toBe(HEAVY_TTL_MS);
+    expect(listTtl('/api/users?limit=100&page=2')).toBeNull();
+    expect(listTtl('/api/users')).toBeNull();
     expect(listTtl('/api/events?page=1&limit=25&includeTotal=false&excludeOperationalEvents=true&sortBy=receivedAt')).toBe(EVENTS_TTL_MS);
     expect(listTtl('/api/events?accountId=5&page=1')).toBeNull();
     expect(listTtl('/api/events/accounts-with-pending-events')).toBeNull();

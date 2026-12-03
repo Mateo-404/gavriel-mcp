@@ -62,6 +62,7 @@ export const HEAVY_TTL_MS = 120_000;
  */
 const HEAVY_LISTS = new Set([
   '/api/accounts?limit=100',
+  '/api/users?limit=100', // Tickets: desplegable de usuarios (39 KB)
   '/api/cloud-devices-inventory',
   '/api/accounts/map-markers',
   '/api/connections?page=1&limit=30&sortBy=name&sortDirection=asc',
@@ -82,10 +83,22 @@ export function isHeavyList(url: string): boolean {
 
 /** Permisos del usuario: se piden en casi todas las pantallas y cada ~20 s en el panel; casi nunca cambian. */
 export const ACCESS_TTL_MS = 300_000;
+/**
+ * Catálogos chicos que casi no cambian y que Gavriel vuelve a pedir en cada visita (medido el 3/12/2026, ~0,2 s cada uno), sin consulta:
+ * categorías y estados de tickets, empresas técnicas y de monitoreo (Cuentas), provincias (Jurisdicciones) y los permisos.
+ */
+const CATALOG_PATHS = new Set([
+  '/api/me/access',
+  '/api/ticket-categories',
+  '/api/tickets/status-options',
+  '/api/accounts/technical-companies',
+  '/api/accounts/monitoring-companies',
+  '/api/states',
+]);
 export const isAccessPath = (url: string): boolean => {
   try {
     const u = new URL(url, 'https://app.gavriel.com.ar');
-    return u.origin === 'https://app.gavriel.com.ar' && u.pathname === '/api/me/access';
+    return u.origin === 'https://app.gavriel.com.ar' && !u.search && CATALOG_PATHS.has(u.pathname);
   } catch {
     return false;
   }
