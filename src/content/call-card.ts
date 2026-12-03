@@ -24,7 +24,8 @@ interface Deps {
   isCalling: () => boolean;
   visible: (el: Element) => boolean;
   /** Se llama al iniciar una llamada saliente a un contacto conocido (para recordar a quién se llamó). */
-  onCallStart?: (contact: CalledContact) => void;
+  /** `button`: el botón del contacto o el ítem del menú «Llamar a» que se tocó (null si fue el marcador o la cuenta). */
+  onCallStart?: (contact: CalledContact, button: HTMLButtonElement | null) => void;
 }
 
 /** Líneas de texto de un componente (una por elemento hoja), sin íconos ni nuestros indicadores. */
@@ -91,27 +92,30 @@ export function createCallCard({ isCalling, visible, onCallStart }: Deps): {
     return match ?? { name: number, description: '', phone: number };
   };
 
-  const contactFromClick = (target: EventTarget | null): CalledContact | null => {
+  const contactFromClick = (target: EventTarget | null): { contact: CalledContact; button: HTMLButtonElement | null } | null => {
     if (!(target instanceof Element)) return null;
     const button = target.closest('button');
-    if (!button || (button as HTMLButtonElement).disabled) return null;
+    if (!button || button.disabled) return null;
 
     if (button.matches(CALL_BUTTON)) {
       const contact = fromCardButton(button);
       if (contact) remember(contact);
-      return contact;
+      return contact ? { contact, button } : null;
     }
     const menuContact = fromMenuItem(button);
     if (menuContact) {
       remember(menuContact);
-      return menuContact;
+      return { contact: menuContact, button };
     }
     const title = button.getAttribute('title') ?? '';
     const account = /^Llamar a (.+)/.exec(title)?.[1]?.trim();
     if (account && button.closest(FAB) === null && button.parentElement?.querySelector('[aria-label="Elegir otro contacto"]')) {
-      return { name: account, description: 'Cuenta', phone: '' };
+      return { contact: { name: account, description: 'Cuenta', phone: '' }, button: null };
     }
-    if (button.textContent?.trim() === 'Llamar') return fromDialer(button);
+    if (button.textContent?.trim() === 'Llamar') {
+      const dialed = fromDialer(button);
+      return dialed ? { contact: dialed, button: null } : null;
+    }
     return null;
   };
 
@@ -134,11 +138,11 @@ export function createCallCard({ isCalling, visible, onCallStart }: Deps): {
     'click',
     (event) => {
       if (!enabled || isCalling()) return;
-      const contact = contactFromClick(event.target);
-      if (!contact) return;
-      pending = contact;
+      const hit = contactFromClick(event.target);
+      if (!hit) return;
+      pending = hit.contact;
       pendingAt = Date.now();
-      onCallStart?.(contact);
+      onCallStart?.(hit.contact, hit.button);
     },
     true,
   );

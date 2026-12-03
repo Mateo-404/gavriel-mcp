@@ -12,6 +12,7 @@ import {
   type RoundNumber,
   type RoundState,
   createRoundStore,
+  manualRound,
   markCalled,
   pickNext,
   progress,
@@ -47,8 +48,17 @@ export interface CallRound {
   paint: (contacts: RoundContact[], heading: HTMLElement | null) => void;
   /** A quién toca llamar ahora (posición 1…N) o por qué no hay nadie. No cambia nada. */
   peek: (contacts: RoundContact[]) => { position: number; round: RoundNumber } | { message: string };
-  /** La llamada a `position` arrancó: cuenta una llamada y la pinta «llamando». */
+  /** La llamada a `position` arrancó: cuenta una llamada y la pinta «llamando» (solo en esta cuenta). */
   commit: (position: number, round: RoundNumber) => void;
+  /**
+   * Se llamó a mano (botón del contacto, menú, Alt+N) al contacto `position` llamado `name`: si es un contacto pendiente de
+   * la ronda de esta cuenta cuenta como Alt+Enter. Si el nombre no coincide con la fila, no cuenta. Devuelve true si contó.
+   */
+  commitManual: (position: number, name: string) => boolean;
+  /** Cuenta donde corre la ronda (la de la última llamada contada), mientras tenga llamadas y no se haya cerrado. */
+  active: () => { id: string; label: string } | null;
+  /** «×» del botón «Volver a la cuenta»: deja de recordarla (los conteos no se tocan). */
+  dismiss: () => void;
   /** La intervención terminó: la ronda de la cuenta vuelve a cero (sin cuenta abierta, todas). */
   forget: (all?: boolean, accountId?: string | null) => void;
 }
@@ -73,7 +83,10 @@ export function createCallRound({ isCalling, accountId, repaint, auto }: CallRou
   let bar: HTMLDivElement | undefined;
   let barText: HTMLSpanElement | undefined;
   let autoBtn: HTMLButtonElement | undefined;
-  let calling: { index: number; at: number; seen: boolean } | null = null;
+  /** «Llamando ahora»: atado a la cuenta y al nombre, así nunca se pinta en otra cuenta que tenga un contacto en esa posición. */
+  let calling: { accountId: string; index: number; name: string; at: number; seen: boolean } | null = null;
+  /** Cuenta de la ronda en curso (para «Volver a la cuenta»). */
+  let roundAccount: string | null = null;
   const checks = new WeakMap<HTMLElement, HTMLInputElement>();
   const positions = new WeakMap<HTMLInputElement, number>(); // fila a la que pertenece cada tilde
   const decorated = new Set<HTMLElement>();
@@ -111,7 +124,7 @@ export function createCallRound({ isCalling, accountId, repaint, auto }: CallRou
     reset.addEventListener('click', () => {
       const id = accountId();
       if (!id) return;
-      calling = null;
+      if (calling?.accountId === id) calling = null;
       update(id, resetRound);
     });
     bar.append(barText, keys);
@@ -157,10 +170,14 @@ export function createCallRound({ isCalling, accountId, repaint, auto }: CallRou
     return input;
   };
 
-  return {
+  const api: CallRound = {
     setEnabled(on) {
       enabled = on;
-      if (!on) clearAll();
+      if (!on) {
+        roundAccount = null;
+        calling = null;
+        clearAll();
+      }
     },
 
     paint(contacts, heading) {
@@ -177,9 +194,10 @@ export function createCallRound({ isCalling, accountId, repaint, auto }: CallRou
       }
 
       const seen = new Set<HTMLElement>();
+      const callingHere = calling && calling.accountId === current.id ? calling : null;
       contacts.forEach((contact, index) => {
         const row = state.rows[index]!;
-        const status = calling?.index === index ? 'calling' : rowStatus(row);
+        const status = callingHere?.index === index && callingHere.name === row.name ? 'calling' : rowStatus(row);
         seen.add(contact.card);
         decorated.add(contact.card);
         const value = status === 'none' ? '' : status;
@@ -217,16 +235,43 @@ export function createCallRound({ isCalling, accountId, repaint, auto }: CallRou
     commit(position, round) {
       const id = accountId();
       if (!id) return;
-      calling = { index: position - 1, at: Date.now(), seen: false };
+      const name = store.get(id).rows[position - 1]?.name ?? '';
+      calling = { accountId: id, index: position - 1, name, at: Date.now(), seen: false };
+      roundAccount = id;
       update(id, (s) => markCalled(s, position - 1, round));
+    },
+
+    commitManual(position, name) {
+      const id = accountId();
+      if (!enabled || !id) return false;
+      const state = store.get(id);
+      if (state.rows[position - 1]?.name !== name) return false;
+      const round = manualRound(state, position - 1);
+      if (!round) return false;
+      api.commit(position, round);
+      return true;
+    },
+
+    active() {
+      if (!roundAccount) return null;
+      const state = store.get(roundAccount);
+      if (!state.rows.some((row) => row.calls > 0)) return null;
+      return { id: roundAccount, label: progressLabel(progress(state)) };
+    },
+
+    dismiss() {
+      roundAccount = null;
+      repaint();
     },
 
     forget(all = false, id = accountId()) {
       if (all) store.clear();
       else if (id) store.clear(id);
       else return;
-      calling = null;
+      if (all || id === roundAccount) roundAccount = null;
+      if (all || calling?.accountId === id) calling = null;
       repaint();
     },
   };
+  return api;
 }
