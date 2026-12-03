@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { HEAVY_TTL_MS, ResponseCache, isHeavyList } from '../src/shared/dedupe';
+import { ACCESS_TTL_MS, EVENTS_TTL_MS, HEAVY_TTL_MS, ResponseCache, isHeavyList, listTtl } from '../src/shared/dedupe';
 import { fixEmptySort } from '../src/shared/request-fixes';
 
 describe('fixEmptySort (la lista de cuentas no cargaba por un sortBy vacío)', () => {
@@ -28,6 +28,18 @@ describe('listas pesadas con caché de 2 minutos', () => {
     for (const no of ['/api/accounts?limit=25', '/api/accounts?limit=100&page=2', '/api/accounts', '/api/events?page=1&limit=25', '/api/accounts/123', 'https://otro.com/api/cloud-devices-inventory', '/api/connections']) {
       expect(isHeavyList(no)).toBe(false);
     }
+  });
+
+  test('vida de cada lista: pesadas 2 min, permisos 5 min, eventos 4 s; las demás no se guardan', () => {
+    expect(listTtl('/api/monitoring/all-connections-events-chart')).toBe(HEAVY_TTL_MS);
+    expect(listTtl('/api/monitoring/bridge-health-logs?limit=100&sortBy=checkTimestamp&sortDirection=desc')).toBe(HEAVY_TTL_MS);
+    expect(listTtl('/api/me/access')).toBe(ACCESS_TTL_MS);
+    expect(listTtl('/api/events?page=1&limit=25&includeTotal=false&excludeOperationalEvents=true&sortBy=receivedAt')).toBe(EVENTS_TTL_MS);
+    expect(listTtl('/api/events?accountId=5&page=1')).toBeNull();
+    expect(listTtl('/api/events/accounts-with-pending-events')).toBeNull();
+    expect(listTtl('/api/me/companies?type=x')).toBeNull();
+    expect(listTtl('https://otro.com/api/me/access')).toBeNull();
+    expect(listTtl('/api/tickets/stats')).toBeNull();
   });
 
   test('vive 2 minutos, depende de la sesión y una escritura lo vacía', () => {

@@ -65,6 +65,10 @@ const HEAVY_LISTS = new Set([
   '/api/cloud-devices-inventory',
   '/api/accounts/map-markers',
   '/api/connections?page=1&limit=30&sortBy=name&sortDirection=asc',
+  // Dashboard (medido el 3/12/2026): históricos que tardan 1,2 a 1,7 s en el servidor
+  '/api/monitoring/all-connections-events-chart',
+  '/api/monitoring/bridge-health-logs?limit=100&sortBy=checkTimestamp&sortDirection=desc',
+  '/api/monitoring/connection-health-logs?limit=100&sortBy=checkTimestamp&sortDirection=desc',
 ]);
 
 export function isHeavyList(url: string): boolean {
@@ -74,6 +78,39 @@ export function isHeavyList(url: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Permisos del usuario: se piden en casi todas las pantallas y cada ~20 s en el panel; casi nunca cambian. */
+export const ACCESS_TTL_MS = 300_000;
+export const isAccessPath = (url: string): boolean => {
+  try {
+    const u = new URL(url, 'https://app.gavriel.com.ar');
+    return u.origin === 'https://app.gavriel.com.ar' && u.pathname === '/api/me/access';
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * La lista de eventos de la pantalla «Eventos» se pide 3 veces idéntica en ~3 s al entrar (medido el 3/12/2026). Vive 4 s: solo
+ * junta los repetidos. Excluye todo pedido con `accountId` (eventos de una cuenta), que siempre se pide de verdad.
+ */
+export const EVENTS_TTL_MS = 4_000;
+export const isEventsList = (url: string): boolean => {
+  try {
+    const u = new URL(url, 'https://app.gavriel.com.ar');
+    return u.origin === 'https://app.gavriel.com.ar' && u.pathname === '/api/events' && !u.searchParams.has('accountId');
+  } catch {
+    return false;
+  }
+};
+
+/** Vida en memoria de una lista sin token en la clave, o null si no corresponde guardarla. */
+export function listTtl(url: string): number | null {
+  if (isHeavyList(url)) return HEAVY_TTL_MS;
+  if (isAccessPath(url)) return ACCESS_TTL_MS;
+  if (isEventsList(url)) return EVENTS_TTL_MS;
+  return null;
 }
 
 export class ResponseCache {
