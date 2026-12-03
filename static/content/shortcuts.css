@@ -127,6 +127,34 @@ html[data-gv-alt] .gv-kbd[data-gv-altonly] {
 @keyframes gv-callcard-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .gv-callcard { animation: none; } }
 
+/* «Volver a <cuenta>»: ronda de llamadas en curso mientras se hace otra cosa (abajo a la izquierda, lejos del teléfono) */
+.gv-round-return {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: stretch;
+  max-width: min(320px, calc(100vw - 32px));
+  border-radius: 12px;
+  font: 500 12px/1.3 system-ui, "Segoe UI", sans-serif;
+  color: #1f1500;
+  background: #fbd34d;
+  border: 1px solid #c99a06;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+  z-index: 2147483000;
+  overflow: hidden;
+  animation: gv-callcard-in 0.16s ease-out;
+}
+.gv-round-return[hidden] { display: none; }
+.gv-round-return button { all: unset; cursor: pointer; }
+.gv-round-return-go { display: grid; gap: 1px; padding: 8px 12px; min-width: 0; }
+.gv-round-return-go:hover, .gv-round-return-x:hover { background: rgba(0, 0, 0, 0.08); }
+.gv-round-return-go:focus-visible, .gv-round-return-x:focus-visible { outline: 2px solid #1f1500; outline-offset: -2px; }
+.gv-round-return-name { font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gv-round-return-sub { font-size: 11px; opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gv-round-return-x { display: grid; place-items: center; padding: 0 10px; font-size: 16px; border-left: 1px solid rgba(0, 0, 0, 0.15); }
+@media (prefers-reduced-motion: reduce) { .gv-round-return { animation: none; } }
+
 /* Panel de monitoreo más tranquilo (se activan desde Ajustes mediante atributos de <html>) */
 html[data-gv-nobanner] div[role="status"]:has(> button[aria-label="Cerrar alerta sonora"]) {
   display: none !important;

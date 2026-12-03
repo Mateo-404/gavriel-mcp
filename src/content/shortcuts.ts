@@ -28,6 +28,7 @@ import { createEventsNav, FOCUS_ATTR } from './events-nav';
 import { createCallCard } from './call-card';
 import { createCallMute } from './call-mute';
 import { createCallRound } from './call-round';
+import { createRoundReturn } from './round-return';
 import { plainDigit, typeDigit } from './dial-input';
 import { createClientCopy } from './client-copy';
 import { createAlertSender } from './alerts';
@@ -192,6 +193,16 @@ function main(): void {
     // Botón «Automático / Manual» de la barra: alterna entre la ronda de siempre y la que sigue sola
     auto: { mode: () => autoMode, toggle: () => void writeSettings({ autoRoundMode: autoMode === 'live' ? 'off' : 'live' }) },
   });
+  // «Volver a <cuenta>»: con una ronda en curso y el operador en otra pantalla (ver round-return.ts)
+  const roundReturn = createRoundReturn({
+    active: () => (enabled && roundOn ? round.active() : null),
+    currentAccountId,
+    accountName: (id) => dataStore.account(id)?.name,
+    isCalling,
+    dismiss: () => round.dismiss(),
+    arrived: () => !!menuToggle() || findContacts().length > 0,
+    say: toast,
+  });
   const badges = createBadges();
 
   // Al cerrar la intervención la ronda de esa cuenta vuelve a cero, y se vuelve a lo que sigue: cierre masivo → «Limpiar
@@ -265,6 +276,7 @@ function main(): void {
     indexFeature.paint(findAnswer() !== undefined);
     mascot.ensureMounted(); // la barra de arriba se redibuja con la pantalla
     mascot.sense({ calling: isCalling() }); // solo cambia la vincha: su vida sigue igual
+    roundReturn.update();
     // Con un diálogo abierto no hay nada que indicar y escribir ahí dispara muchos cambios: no se toca el DOM
     if (dialogOpen()) {
       const wantedNow = new Map<Element, string>();

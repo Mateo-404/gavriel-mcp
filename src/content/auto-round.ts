@@ -29,7 +29,7 @@ export interface AutoRoundDeps {
   /** Sigue con el próximo contacto de la ronda (el mismo camino de Alt+Enter). */
   next: (reason: string) => void;
   say: (message: string) => void;
-  /** Cuenta abierta ahora (id de la URL). Si cambia mientras la ronda mira una llamada, se desarma: nunca sigue en otra cuenta. */
+  /** Cuenta abierta ahora (id de la URL). Si no es la de la ronda, se sigue mirando la llamada pero nunca se llama al siguiente. */
   accountId?: () => string | null;
   /** Guarda una llamada terminada en el registro de Opciones. */
   record?: (entry: RoundLogEntry) => void;
@@ -134,6 +134,8 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
       }
       await new Promise((resolve) => setTimeout(resolve, deps.settleMs ?? 600));
     }
+    // El siguiente solo se llama en la cuenta de la ronda: si estás en otra pantalla, la ronda queda en espera
+    if (deps.accountId && deps.accountId() !== account) return deps.say(`${d.reason}: ronda en espera. Volvé a la cuenta y Alt+Enter para seguir`);
     deps.next(d.reason);
   };
 
@@ -153,11 +155,8 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
         return;
       }
       missedSince = null;
-      // Cambiaste de cuenta, o entró una llamada: la ronda automática se aparta (el corte podría caerle a otra cosa)
-      if (deps.accountId && deps.accountId() !== account) {
-        disarm();
-        return deps.say('Cambiaste de cuenta: ronda automática detenida');
-      }
+      // Si cambiaste de cuenta se sigue mirando la MISMA llamada (es del softphone, no de la pantalla): puede cortarla, pero
+      // nunca llama al siguiente fuera de la cuenta de la ronda (ver act). Si entró una llamada, se aparta (el corte le caería a esa)
       if (poll.incoming) {
         disarm();
         return deps.say('Entró una llamada: ronda automática detenida');
