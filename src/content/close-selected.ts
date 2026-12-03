@@ -1,29 +1,35 @@
 /**
  * Cierre rápido de las cuentas seleccionadas en el panel de monitoreo (mundo aislado).
  *
- * Qué hace: con cuentas seleccionadas (Ctrl+clic en las tarjetas) y Ctrl+Enter, abre una ventana con la lista, la categoría «90» y
- * la resolución «.»; con otro Ctrl+Enter cierra todos los eventos pendientes de esas cuentas, sin entrar a cada una. Es lo mismo
- * que hace la página al cerrar una intervención a mano (ver shared/intervention-actions.ts): primero «En intervención» para todas,
- * y después, cuenta por cuenta, cerrar su intervención con categoría y resolución. Corta en el primer error.
+ * Qué hace: con cuentas seleccionadas (Ctrl+clic o la casilla de las tarjetas) y Ctrl+Enter, abre una ventana con la lista, la categoría
+ * (la «90» viene elegida, pero sirve cualquiera) y la resolución («.»); con otro Ctrl+Enter cierra todos los eventos pendientes de esas
+ * cuentas, sin entrar a cada una. Es lo mismo que hace la página al cerrar una intervención a mano (ver shared/intervention-actions.ts).
+ *
+ * Rendimiento (medido en vivo): la lista completa de intervenciones de una cuenta pesa hasta 5 MB y tarda 3 s; la intervención abierta
+ * (`/open`) pesa ~5 KB. Por eso: al abrir la ventana se revisan todas las cuentas a la vez (lecturas livianas, 5 en paralelo) y se leen
+ * las categorías (con caché), y al confirmar solo quedan «En intervención» para todas juntas y, por cuenta, leer `/open` y cerrar
+ * (3 cuentas en paralelo). La ventana muestra el estado de cada cuenta antes de confirmar.
+ *
+ * Seguridad: una cuenta que ya está «en intervención» (tuya o de otro operador) o en otro estado no se toca; solo se cierran las que
+ * no tenían intervención (evento nuevo) o estaban «en observación». Nunca actúa sin la ventana; máximo 20 cuentas; el puente del mundo de
+ * la página (gavriel-actions.ts) solo ejecuta las cuatro operaciones fijas y solo con el ajuste prendido. Corta al primer error.
  *
  * Cómo está armada la tarjeta de Gavriel (verificado en su código): `.monitoring-panel-event-card`, con la clase
  * `monitoring-panel-event-card-selected` cuando está seleccionada; su título (`.monitoring-panel-card-title`) lleva el nombre como
  * texto directo y el número de abonado en un `span.font-normal`. El id de la cuenta no está en el DOM: se saca del índice de
  * cuentas por número y nombre, y si no coincide exactamente no se toca esa cuenta (se rechaza todo el pedido).
- *
- * Seguridad: nunca actúa sin la ventana de confirmación; máximo 20 cuentas; el puente del mundo de la página (gavriel-actions.ts)
- * solo ejecuta las cuatro operaciones fijas y solo con el ajuste prendido.
  */
 import {
   type Category,
+  type Intervention,
   MAX_ACCOUNTS,
-  accountInterventionsPath,
+  accountOpenPath,
+  canTakeOver,
   categoriesPath,
   closePath,
   parseCategories,
-  parseInterventions,
+  parseOpenState,
   pickCategoryByCode,
-  pickOpenIntervention,
   transitionPath,
 } from '../shared/intervention-actions';
 import { norm } from '../shared/account-search';
@@ -42,8 +48,13 @@ export function createActionCaller(timeoutMs = 20_000): ActionCall {
 export const CATEGORY_CODE = '90';
 export const DEFAULT_RESOLUTION = '.';
 const CARD_SELECTED = '.monitoring-panel-event-card-selected';
-/** Margen para el reloj de esta computadora contra el de Gavriel: una intervención creada hasta 5 minutos antes de empezar cuenta como de esta acción. */
-export const FRESH_MS = 5 * 60_000;
+/** Lecturas en paralelo al revisar las cuentas, y cuentas que se cierran a la vez (el servidor limita los pedidos: 429). */
+const INSPECT_PARALLEL = 5;
+const CLOSE_PARALLEL = 3;
+/** Pasado este tiempo desde que se revisaron las cuentas, se vuelven a revisar antes de escribir. */
+const STALE_MS = 30_000;
+/** Las categorías cambian casi nunca: se reutilizan este tiempo entre aperturas de la ventana. */
+const CATEGORIES_TTL_MS = 10 * 60_000;
 
 export interface SelectedAccount {
   id: string;
@@ -95,6 +106,67 @@ export function readSelection(byNumber: (number: string) => { id: string; number
   return { accounts, problems };
 }
 
+const ok = (reply: ActionReply): reply is NonNullable<ActionReply> => !!reply && reply.status >= 200 && reply.status < 300;
+const errorText = (reply: ActionReply): string => {
+  if (!reply) return 'no hubo respuesta de la página';
+  const body = reply.body as { message?: unknown } | undefined;
+  const message = typeof body?.message === 'string' ? ` — ${body.message.slice(0, 120)}` : '';
+  return reply.status === 0 ? (reply.error === 'sin-sesion' ? 'sin sesión de Gavriel (recargá la página)' : 'error de red') : `HTTP ${reply.status}${message}`;
+};
+
+/** Corre `fn` sobre cada elemento con a lo sumo `limit` a la vez; con `stop()` verdadero no arranca los que faltan. El orden del resultado es el de la entrada. */
+export async function runPool<T, R>(items: readonly T[], limit: number, fn: (item: T, index: number) => Promise<R>, stop: () => boolean = () => false): Promise<(R | undefined)[]> {
+  const out: (R | undefined)[] = new Array(items.length).fill(undefined);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < items.length && !stop()) {
+      const i = next++;
+      out[i] = await fn(items[i]!, i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+// ---------- Revisión de las cuentas (solo lecturas) ----------
+
+/** Cómo está la cuenta antes de cerrar. `nueva` y `observacion` se cierran; `ocupada` y `error` se dejan en paz. */
+export type AccountKind = 'nueva' | 'observacion' | 'ocupada' | 'error';
+
+export interface AccountStatus {
+  account: SelectedAccount;
+  kind: AccountKind;
+  /** Eventos pendientes, si Gavriel lo informa. */
+  pending: number | null;
+  /** Id de la intervención abierta que había al revisar (para comprobar que después es la misma). */
+  openId: string | null;
+  /** Explicación corta para mostrar. */
+  detail: string;
+}
+
+const kindOf = (open: Intervention | null): AccountKind => (open === null ? 'nueva' : canTakeOver(open) ? 'observacion' : 'ocupada');
+
+/** Lee la intervención abierta de cada cuenta (≈5 KB cada una, en paralelo). Cualquier respuesta rara deja la cuenta como `error`. */
+export async function inspectAccounts(call: ActionCall, accounts: readonly SelectedAccount[], onEach: (index: number, status: AccountStatus) => void = () => {}): Promise<AccountStatus[]> {
+  const out = await runPool(accounts, INSPECT_PARALLEL, async (account, index) => {
+    const reply = await call({ method: 'GET', path: accountOpenPath(account.id) });
+    let status: AccountStatus;
+    if (!ok(reply)) {
+      status = { account, kind: 'error', pending: null, openId: null, detail: `No se pudo revisar (${errorText(reply)})` };
+    } else {
+      const state = parseOpenState(reply.body);
+      status = !state
+        ? { account, kind: 'error', pending: null, openId: null, detail: 'Gavriel contestó algo que no se entiende: no se toca' }
+        : { account, kind: kindOf(state.open), pending: state.pending, openId: state.open?.id ?? null, detail: state.open && !canTakeOver(state.open) ? 'Ya está en intervención: se omite' : '' };
+    }
+    onEach(index, status);
+    return status;
+  });
+  return out.map((s, i) => s ?? { account: accounts[i]!, kind: 'error' as const, pending: null, openId: null, detail: 'No se revisó' });
+}
+
+// ---------- Cierre ----------
+
 export interface StepResult {
   account: SelectedAccount;
   outcome: 'cerrada' | 'omitida' | 'fallo' | 'no-intentada';
@@ -109,23 +181,68 @@ export interface CloseReport {
   message?: string;
 }
 
-const ok = (reply: ActionReply): reply is NonNullable<ActionReply> => !!reply && reply.status >= 200 && reply.status < 300;
-const errorText = (reply: ActionReply): string => {
-  if (!reply) return 'no hubo respuesta de la página';
-  const body = reply.body as { message?: unknown } | undefined;
-  const message = typeof body?.message === 'string' ? ` — ${body.message.slice(0, 120)}` : '';
-  return reply.status === 0 ? (reply.error === 'sin-sesion' ? 'sin sesión de Gavriel (recargá la página)' : 'error de red') : `HTTP ${reply.status}${message}`;
-};
+const skipDetail = (s: AccountStatus): string => (s.kind === 'ocupada' ? 'Ya estaba en intervención: no se tocó (cerrala a mano)' : s.detail || 'No se pudo revisar: no se tocó');
 
-/** Busca la categoría por código con una lectura (no cambia nada). */
-export async function loadCategory(call: ActionCall, code = CATEGORY_CODE): Promise<{ category: Category } | { error: string }> {
-  const reply = await call({ method: 'GET', path: categoriesPath() });
-  if (!ok(reply)) return { error: `No pude leer las categorías (${errorText(reply)})` };
-  const category = pickCategoryByCode(parseCategories(reply.body), code);
-  return category ? { category } : { error: `No encontré una única categoría que empiece con «${code}»` };
+/**
+ * Cierra las cuentas ya revisadas: 1) «En intervención» para las que se pueden tomar (todas juntas), 2) por cada una, en paralelo de a
+ * pocas, lee su intervención (`/open`, liviana), comprueba que quedó en progreso y es la misma que se vio, y 3) la cierra con la
+ * categoría y la resolución. Corta en el primer error: lo que no se alcanzó queda `no-intentada`.
+ */
+export async function closeAccounts(
+  call: ActionCall,
+  statuses: readonly AccountStatus[],
+  category: Category,
+  resolution: string,
+  onUpdate: (index: number, result: StepResult | { account: SelectedAccount; outcome: 'trabajando'; detail: string }) => void = () => {},
+): Promise<CloseReport> {
+  const results: StepResult[] = statuses.map((s) =>
+    s.kind === 'nueva' || s.kind === 'observacion'
+      ? { account: s.account, outcome: 'no-intentada', detail: 'No se intentó' }
+      : { account: s.account, outcome: 'omitida', detail: skipDetail(s) },
+  );
+  const todo = statuses.map((s, index) => ({ s, index })).filter((t) => t.s.kind === 'nueva' || t.s.kind === 'observacion');
+  if (todo.length === 0) return { results, transitioned: false, message: 'Ninguna de las cuentas se puede cerrar desde acá.' };
+
+  const start = await call({ method: 'POST', path: transitionPath(), body: { accountIds: todo.map((t) => t.s.account.id), targetStatus: 'in_progress' } });
+  if (!ok(start)) return { results, transitioned: false, message: `No se pudo pasar las cuentas a «En intervención» (${errorText(start)}). No se cerró nada.` };
+  const message = typeof (start.body as { message?: unknown } | undefined)?.message === 'string' ? String((start.body as { message: string }).message) : undefined;
+
+  let stopped = false;
+  const set = (index: number, result: StepResult): void => {
+    results[index] = result;
+    onUpdate(index, result);
+  };
+  await runPool(
+    todo,
+    CLOSE_PARALLEL,
+    async ({ s, index }) => {
+      const account = s.account;
+      onUpdate(index, { account, outcome: 'trabajando', detail: 'Cerrando…' });
+      const reply = await call({ method: 'GET', path: accountOpenPath(account.id) });
+      if (!ok(reply)) {
+        stopped = true;
+        return set(index, { account, outcome: 'fallo', detail: `No pude leer su intervención (${errorText(reply)}). Quedó «En intervención»` });
+      }
+      const open = parseOpenState(reply.body)?.open ?? null;
+      // Tiene que ser una intervención abierta y en progreso, y la misma que se vio al revisar (si ya había una)
+      if (!open || open.closedAt !== null || open.currentStatus !== 'in_progress' || (s.openId !== null && open.id !== s.openId)) {
+        return set(index, { account, outcome: 'omitida', detail: 'No quedó en intervención como se esperaba: no se tocó (cerrala a mano)' });
+      }
+      const closed = await call({ method: 'PATCH', path: closePath(open.id), body: { currentStatus: 'closed', categoryId: category.id, resolution } });
+      if (!ok(closed)) {
+        stopped = true;
+        return set(index, { account, outcome: 'fallo', detail: `No se pudo cerrar (${errorText(closed)}). Quedó «En intervención»` });
+      }
+      set(index, { account, outcome: 'cerrada', detail: 'Cerrada' });
+    },
+    () => stopped,
+  );
+  return { results, transitioned: true, ...(message ? { message } : {}) };
 }
 
-/** Lee todas las categorías de Gavriel (no cambia nada) y marca la «90» como sugerida si es única. */
+// ---------- Categorías ----------
+
+/** Todas las categorías de Gavriel (lectura) y la «90» sugerida si es única. */
 export async function loadCategories(call: ActionCall, code = CATEGORY_CODE): Promise<{ categories: Category[]; preferred: Category | null } | { error: string }> {
   const reply = await call({ method: 'GET', path: categoriesPath() });
   if (!ok(reply)) return { error: `No pude leer las categorías (${errorText(reply)})` };
@@ -134,60 +251,17 @@ export async function loadCategories(call: ActionCall, code = CATEGORY_CODE): Pr
   return { categories, preferred: pickCategoryByCode(categories, code) };
 }
 
-/**
- * Cierra las cuentas: 1) «En intervención» para todas, 2) por cada una busca su única intervención abierta y 3) la cierra con la
- * categoría y la resolución. Corta en el primer error; lo que no se alcanzó queda «no-intentada».
- */
-export async function closeAccounts(
-  call: ActionCall,
-  accounts: readonly SelectedAccount[],
-  category: Category,
-  resolution: string,
-  onProgress: (done: number, total: number) => void = () => {},
-  sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-  now: () => number = Date.now,
-): Promise<CloseReport> {
-  const startedAt = now();
-  const results: StepResult[] = accounts.map((account) => ({ account, outcome: 'no-intentada', detail: 'No se intentó' }));
-  const start = await call({ method: 'POST', path: transitionPath(), body: { accountIds: accounts.map((a) => a.id), targetStatus: 'in_progress' } });
-  if (!ok(start)) return { results, transitioned: false, message: `No se pudo pasar las cuentas a «En intervención» (${errorText(start)}). No se cerró nada.` };
-  const message = typeof (start.body as { message?: unknown } | undefined)?.message === 'string' ? String((start.body as { message: string }).message) : undefined;
+/** Busca la categoría por código con una lectura (no cambia nada). */
+export async function loadCategory(call: ActionCall, code = CATEGORY_CODE): Promise<{ category: Category } | { error: string }> {
+  const found = await loadCategories(call, code);
+  if ('error' in found) return found;
+  return found.preferred ? { category: found.preferred } : { error: `No encontré una única categoría que empiece con «${code}»` };
+}
 
-  // Solo se cierra la intervención que creó esta acción: si la cuenta ya tenía una abierta de antes (tuya o de otro operador) no se toca
-  const since = startedAt - FRESH_MS;
-  let stopped = false;
-  for (let i = 0; i < accounts.length; i++) {
-    const account = accounts[i]!;
-    if (stopped) break;
-    onProgress(i, accounts.length);
-    const list = await call({ method: 'GET', path: accountInterventionsPath(account.id) });
-    if (!ok(list)) {
-      results[i] = { account, outcome: 'fallo', detail: `No pude leer sus intervenciones (${errorText(list)})` };
-      stopped = true;
-      break;
-    }
-    const open = pickOpenIntervention(parseInterventions(list.body));
-    if (!open) {
-      // Sin una única intervención abierta no se adivina: esa cuenta queda como estaba y se sigue con las demás
-      results[i] = { account, outcome: 'omitida', detail: 'No tiene una única intervención abierta: no se tocó' };
-      continue;
-    }
-    const createdAt = Date.parse(open.createdAt);
-    if (!Number.isFinite(createdAt) || createdAt < since) {
-      results[i] = { account, outcome: 'omitida', detail: 'Ya estaba en intervención desde antes: no se tocó (cerrala a mano)' };
-      continue;
-    }
-    const closed = await call({ method: 'PATCH', path: closePath(open.id), body: { currentStatus: 'closed', categoryId: category.id, resolution } });
-    if (!ok(closed)) {
-      results[i] = { account, outcome: 'fallo', detail: `No se pudo cerrar (${errorText(closed)}). Quedó «En intervención»` };
-      stopped = true;
-      break;
-    }
-    results[i] = { account, outcome: 'cerrada', detail: 'Cerrada' };
-    await sleep(120);
-  }
-  onProgress(accounts.length, accounts.length);
-  return { results, transitioned: true, ...(message ? { message } : {}) };
+/** «22.Falsa Alerta - …» → { code: '22', label: 'Falsa Alerta - …' }; sin número delante queda todo como etiqueta. */
+export function splitCategory(name: string): { code: string; label: string } {
+  const m = /^\s*(\d{1,3})\s*(?:[.\-–:)]\s*)?(.*)$/.exec(name);
+  return m && m[2] ? { code: m[1]!, label: m[2].trim() } : { code: '', label: name.trim() };
 }
 
 // ---------- La ventana de confirmación ----------
@@ -199,7 +273,6 @@ export interface CloseSelectedDeps {
   /** Aprieta «Limpiar» del panel (suelta la selección) cuando todo salió bien. */
   clearSelection?: () => void;
   doc?: Document;
-  sleep?: (ms: number) => Promise<void>;
   now?: () => number;
 }
 
@@ -215,7 +288,9 @@ export interface CloseSelected {
   onKey: (event: KeyboardEvent) => boolean;
 }
 
-export function createCloseSelected({ call, byNumber, toast, clearSelection, doc = document, sleep, now }: CloseSelectedDeps): CloseSelected {
+const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+export function createCloseSelected({ call, byNumber, toast, clearSelection, doc = document, now }: CloseSelectedDeps): CloseSelected {
   let enabled = false;
   let box: HTMLElement | null = null;
   let phase: 'cargando' | 'listo' | 'cerrando' | 'terminado' = 'cargando';
@@ -223,6 +298,8 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
   /** Teclado del selector de categoría de la ventana abierta, y cierre de su lista (null sin ventana o sin lista abierta). */
   let keys: ((event: KeyboardEvent) => boolean) | null = null;
   let closeMenuFn: (() => boolean) | null = null;
+  let categoriesCache: { at: number; value: { categories: Category[]; preferred: Category | null } } | null = null;
+  const clock = (): number => (now ? now() : Date.now());
 
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] => {
     const node = doc.createElement(tag);
@@ -239,23 +316,51 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
     closeMenuFn = null;
   };
 
+  const getCategories = async (): Promise<{ categories: Category[]; preferred: Category | null } | { error: string }> => {
+    if (categoriesCache && clock() - categoriesCache.at < CATEGORIES_TTL_MS) return categoriesCache.value;
+    const found = await loadCategories(call);
+    if (!('error' in found)) categoriesCache = { at: clock(), value: found };
+    return found;
+  };
+
   const open = async (): Promise<void> => {
     if (!enabled || box) return;
     const selection = readSelection(byNumber, doc);
     if (selection.problems.length > 0 || selection.accounts.length === 0) {
       return toast(selection.problems[0] ?? 'No hay cuentas seleccionadas');
     }
+    const accounts = selection.accounts;
     phase = 'cargando';
     box = el('div', 'gv-closesel');
-    box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-modal', 'true');
+    const local = box;
     const card = el('div', 'gv-closesel-card');
-    const title = el('h2', 'gv-closesel-title', `Cerrar ${selection.accounts.length} cuenta${selection.accounts.length === 1 ? '' : 's'}`);
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    card.setAttribute('aria-labelledby', 'gv-closesel-title');
+    const title = el('h2', 'gv-closesel-title', `Cerrar ${plural(accounts.length, 'cuenta', 'cuentas')}`);
+    title.id = 'gv-closesel-title';
+
+    // Una fila por cuenta, con su estado real (se completa con las lecturas livianas de /open)
     const list = el('ul', 'gv-closesel-list');
-    for (const a of selection.accounts) list.append(el('li', undefined, `#${a.number} · ${a.name}`));
+    const rows = accounts.map((a) => {
+      const row = el('li', 'gv-cs-row');
+      row.dataset.state = 'revisando';
+      const name = el('span', 'gv-cs-name', `#${a.number} · ${a.name}`);
+      const chip = el('span', 'gv-cs-chip', 'Revisando…');
+      row.append(name, chip);
+      list.append(row);
+      return { row, chip };
+    });
+    const paint = (index: number, state: string, text: string): void => {
+      const r = rows[index];
+      if (!r) return;
+      r.row.dataset.state = state;
+      r.chip.textContent = text;
+    };
+
     // Mismos textos, ids y forma que el diálogo «Cerrar Intervención» de Gavriel (label «Categoría *» → #category, «Resolución *» → #resolution)
-    const categoryLine = el('label', 'gv-closesel-category', 'Categoría *');
-    categoryLine.htmlFor = 'category';
+    const categoryLabel = el('label', 'gv-closesel-category', 'Categoría *');
+    categoryLabel.htmlFor = 'category';
     /** El valor real vive en un <select> oculto (lo leen el cierre y los tests); lo que se ve es el botón con su lista. */
     const picker = el('select', 'gv-closesel-picker');
     picker.hidden = true;
@@ -270,43 +375,97 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
     trigger.append(triggerText, el('span', 'gv-closesel-chevron', '⌄'));
     const field = el('div', 'gv-closesel-field');
     field.append(trigger, picker);
-    const resolutionLabel = el('div', 'gv-closesel-label');
-    const resolutionTitle = el('label', 'gv-closesel-category', 'Resolución *');
-    resolutionTitle.htmlFor = 'resolution';
+
+    const resolutionBlock = el('div', 'gv-closesel-block');
+    const resolutionLabel = el('label', 'gv-closesel-category', 'Resolución *');
+    resolutionLabel.htmlFor = 'resolution';
     const resolution = el('textarea', 'gv-closesel-resolution');
     resolution.id = 'resolution';
     resolution.value = DEFAULT_RESOLUTION;
     resolution.placeholder = 'Describa la resolución de la intervención...';
-    resolution.rows = 4;
-    resolutionLabel.append(resolutionTitle, resolution);
-    const note = el('p', 'gv-closesel-note', 'Se cierran todos los eventos pendientes de estas cuentas, como al cerrar la intervención a mano. Si una cuenta falla se corta ahí y las siguientes no se tocan.');
+    resolution.rows = 2;
+    resolutionBlock.append(resolutionLabel, resolution);
+
     const status = el('p', 'gv-closesel-status');
     status.setAttribute('aria-live', 'polite');
     const footer = el('div', 'gv-closesel-footer');
-    const cancel = el('button', 'gv-closesel-cancel', 'Cancelar (Esc)');
+    const hints = el('span', 'gv-closesel-hints');
+    const k1 = el('kbd', undefined, 'Ctrl+Enter');
+    const k2 = el('kbd', undefined, 'Esc');
+    hints.append(k1, ' cierra · ', k2, ' cancela');
+    const cancel = el('button', 'gv-closesel-cancel', 'Cancelar');
     cancel.type = 'button';
-    const go = el('button', 'gv-closesel-go', `Cerrar (Ctrl+Enter)`);
+    const go = el('button', 'gv-closesel-go', 'Cerrar');
     go.type = 'button';
     go.disabled = true;
-    footer.append(cancel, go);
-    card.append(title, list, categoryLine, field, resolutionLabel, note, status, footer);
-    box.append(card);
-    doc.body.append(box);
+    const buttons = el('span', 'gv-closesel-buttons');
+    buttons.append(cancel, go);
+    footer.append(hints, buttons);
+    card.append(title, list, categoryLabel, field, resolutionBlock, status, footer);
+    local.append(card);
+    doc.body.append(local);
+    // Un clic fuera de la tarjeta cancela (como el fondo de los diálogos de Gavriel), salvo mientras cierra
+    local.addEventListener('mousedown', (e) => {
+      if (e.target === local && phase !== 'cerrando') close();
+    });
 
-    const local = box;
     cancel.addEventListener('click', () => (phase === 'cerrando' ? undefined : close()));
     let categories: Category[] = [];
+    let statuses: AccountStatus[] = [];
+    let inspectedAt = 0;
+
+    const eligible = (): number => statuses.filter((s) => s.kind === 'nueva' || s.kind === 'observacion').length;
+    const describe = (s: AccountStatus, index: number): void => {
+      if (s.kind === 'nueva') paint(index, 'ok', s.pending ? `Nuevo · ${plural(s.pending, 'evento', 'eventos')}` : 'Nuevo');
+      else if (s.kind === 'observacion') paint(index, 'ok', s.pending ? `En observación · ${plural(s.pending, 'evento', 'eventos')}` : 'En observación');
+      else paint(index, s.kind === 'ocupada' ? 'skip' : 'error', s.kind === 'ocupada' ? 'Ya en intervención · se omite' : 'No se pudo revisar');
+    };
+    const refreshGo = (): void => {
+      if (phase !== 'listo') return;
+      const n = eligible();
+      go.disabled = n === 0;
+      go.textContent = n === 0 ? 'Nada para cerrar' : n === accounts.length ? 'Cerrar' : `Cerrar ${n} de ${accounts.length}`;
+    };
+
+    const finish = (report: CloseReport): void => {
+      phase = 'terminado';
+      const closed = report.results.filter((r) => r.outcome === 'cerrada').length;
+      const skipped = report.results.filter((r) => r.outcome === 'omitida').length;
+      const failed = report.results.some((r) => r.outcome === 'fallo' || r.outcome === 'no-intentada');
+      if (closed > 0 && !failed) {
+        // Todo lo que se podía cerrar salió bien: la ventana se va sola y el aviso cuenta el resultado
+        clearSelection?.();
+        close();
+        toast(skipped ? `Cerradas ${plural(closed, 'cuenta', 'cuentas')} · ${plural(skipped, 'omitida', 'omitidas')}` : `Cerradas ${plural(closed, 'cuenta', 'cuentas')}`);
+        return;
+      }
+      // Algo falló o no se pudo cerrar nada: la ventana queda con el detalle por cuenta
+      status.textContent = [report.message, ...report.results.filter((r) => r.outcome !== 'cerrada').map((r) => `#${r.account.number}: ${r.detail}`)].filter(Boolean).join('\n');
+      status.dataset.tone = 'error';
+      go.disabled = false;
+      go.textContent = 'Listo';
+      cancel.disabled = true;
+      toast(closed > 0 ? `Cerradas ${closed} de ${report.results.length}: revisá la ventana` : 'No se cerró ninguna cuenta: revisá la ventana');
+    };
+
     confirmRun = (): void => {
       if (phase === 'terminado') return close();
       if (phase !== 'listo' || box !== local) return;
       const category = categories.find((c) => c.id === picker.value);
       if (!category) {
         status.textContent = 'Elegí una categoría.';
+        status.dataset.tone = 'error';
         return;
       }
       const text = resolution.value.trim();
       if (!text) {
         status.textContent = 'Escribí una resolución.';
+        status.dataset.tone = 'error';
+        return;
+      }
+      if (eligible() === 0) {
+        status.textContent = 'Ninguna de las cuentas se puede cerrar desde acá.';
+        status.dataset.tone = 'error';
         return;
       }
       phase = 'cerrando';
@@ -315,32 +474,34 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
       resolution.disabled = true;
       picker.disabled = true;
       trigger.disabled = true;
-      status.textContent = 'Cerrando…';
-      void closeAccounts(call, selection.accounts, category, text, (done, total) => (status.textContent = `Cerrando ${Math.min(done + 1, total)} de ${total}…`), sleep, now).then((report) => {
-        phase = 'terminado';
-        const lines = report.results.map((r) => `${r.outcome === 'cerrada' ? '✔' : r.outcome === 'omitida' ? '–' : r.outcome === 'fallo' ? '✘' : '·'} #${r.account.number} ${r.detail}`);
-        const closed = report.results.filter((r) => r.outcome === 'cerrada').length;
-        const allClosed = closed === report.results.length;
-        status.textContent = `${report.message ? `${report.message}\n` : ''}${closed} de ${report.results.length} cerradas.\n${lines.join('\n')}`;
-        status.style.whiteSpace = 'pre-line';
-        go.disabled = false;
-        go.textContent = 'Listo (Ctrl+Enter)';
-        cancel.disabled = true;
-        if (allClosed) {
-          // Todo salió bien: sin pantalla de «Listo», se cierra sola y el aviso lo cuenta. Si algo falló, la ventana queda con el detalle.
-          clearSelection?.();
-          close();
+      status.textContent = '';
+      status.dataset.tone = '';
+      go.textContent = 'Cerrando…';
+      void (async () => {
+        // Lo que se vio al abrir puede haber cambiado (otro operador tomó la cuenta): si pasó un rato se revisa de nuevo antes de escribir
+        if (clock() - inspectedAt > STALE_MS) {
+          statuses = await inspectAccounts(call, accounts, (i, s) => describe(s, i));
+          inspectedAt = clock();
         }
-        toast(allClosed ? `Cerradas ${closed} cuentas` : `Cerradas ${closed} de ${report.results.length}: revisá la ventana`);
-      });
+        const report = await closeAccounts(call, statuses, category, text, (index, r) => {
+          if (r.outcome === 'trabajando') paint(index, 'work', 'Cerrando…');
+          else if (r.outcome === 'cerrada') paint(index, 'done', 'Cerrada');
+          else if (r.outcome === 'fallo') paint(index, 'error', 'Falló');
+          else paint(index, 'skip', 'Omitida');
+        });
+        if (box === local) finish(report);
+        else if (report.results.some((r) => r.outcome === 'cerrada')) toast(`Cerradas ${plural(report.results.filter((r) => r.outcome === 'cerrada').length, 'cuenta', 'cuentas')}`);
+      })();
     };
     go.addEventListener('click', () => confirmRun?.());
 
-    // Lectura (no cambia nada): la categoría tiene que estar antes de poder confirmar
-    const found = await loadCategories(call);
+    // Lecturas (no cambian nada): estado de cada cuenta y categorías, a la vez
+    const [inspected, found] = await Promise.all([inspectAccounts(call, accounts, (i, s) => describe(s, i)), getCategories()]);
     if (box !== local) return; // se cerró mientras tanto
+    statuses = inspected;
+    inspectedAt = clock();
     if ('error' in found) {
-      categoryLine.textContent = found.error;
+      triggerText.textContent = found.error;
       phase = 'terminado';
       go.disabled = false;
       go.textContent = 'Cerrar ventana';
@@ -362,9 +523,16 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
     let typed = '';
     let typedAt = 0;
     const PLACEHOLDER = 'Seleccionar categoría';
+    const fill = (target: HTMLElement, name: string): void => {
+      const { code, label } = splitCategory(name);
+      target.replaceChildren();
+      if (code) target.append(el('span', 'gv-cs-code', code));
+      target.append(el('span', 'gv-cs-label', label));
+    };
     const show = (): void => {
       const current = categories.find((c) => c.id === picker.value);
-      triggerText.textContent = current ? current.name : PLACEHOLDER;
+      if (current) fill(triggerText, current.name);
+      else triggerText.textContent = PLACEHOLDER;
       trigger.dataset.empty = current ? 'false' : 'true';
     };
     const choose = (index: number): void => {
@@ -392,7 +560,8 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
       menu = el('div', 'gv-closesel-menu');
       menu.setAttribute('role', 'listbox');
       categories.forEach((c, i) => {
-        const item = el('div', 'gv-closesel-opt', c.name);
+        const item = el('div', 'gv-closesel-opt');
+        fill(item, c.name);
         item.setAttribute('role', 'option');
         item.dataset.value = c.id;
         item.addEventListener('mousedown', (e) => e.preventDefault()); // no le saca el foco al botón
@@ -407,7 +576,7 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
       choose(Math.max(0, categories.findIndex((c) => c.id === picker.value)));
     };
     trigger.addEventListener('click', () => (menu ? closeMenu() : openMenu()));
-    local.addEventListener('mousedown', (e) => {
+    card.addEventListener('mousedown', (e) => {
       if (menu && !field.contains(e.target as Node)) closeMenu();
     });
     /** Teclado del selector (Esc y Ctrl+Enter los resuelve onKey antes): escribir «22» elige la categoría que empieza con 22. */
@@ -416,7 +585,7 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
       const k = event.key;
       if (k.length !== 1 || k === ' ') {
         // lo escrito hace más de 0,8 s (o interrumpido por otra tecla) ya no cuenta para la búsqueda
-        if (k !== ' ' || (now ? now() : Date.now()) - typedAt > 800) typed = '';
+        if (k !== ' ' || clock() - typedAt > 800) typed = '';
       }
       const at = categories.findIndex((c) => c.id === picker.value);
       if (k === 'ArrowDown' || k === 'ArrowUp') {
@@ -438,11 +607,10 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
         return false;
       }
       if (k.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
-        const t = now ? now() : Date.now();
+        const t = clock();
         typed = t - typedAt > 800 ? k : typed + k;
         typedAt = t;
-        const prefix = norm(typed);
-        let hit = categories.findIndex((c) => norm(c.name).startsWith(prefix));
+        let hit = categories.findIndex((c) => norm(c.name).startsWith(norm(typed)));
         if (hit < 0 && typed.length > 1) {
           typed = k;
           hit = categories.findIndex((c) => norm(c.name).startsWith(norm(k)));
@@ -458,7 +626,7 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
     show();
     trigger.disabled = false;
     phase = 'listo';
-    go.disabled = false;
+    refreshGo();
     // El foco queda en la categoría: escribir «22» la elige, flechas la cambian, Tab pasa a la resolución, Ctrl+Enter cierra
     trigger.focus();
   };

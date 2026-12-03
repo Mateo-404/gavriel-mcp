@@ -4,7 +4,7 @@
  *
  *   1. GET   /api/intervention-categories/active          → categorías (se busca la «90»)
  *   2. POST  /api/interventions/bulk-transition           → «En intervención» para las cuentas elegidas
- *   3. GET   /api/interventions/account/<id>              → la intervención abierta de cada cuenta
+ *   3. GET   /api/interventions/account/<id>/open         → la intervención abierta de cada cuenta (≈5 KB)
  *   4. PATCH /api/interventions/<id>  { currentStatus:'closed', categoryId, resolution }
  *
  * `validateAction` es la lista cerrada: el mundo de la página (que tiene la cabecera de sesión) solo ejecuta un pedido que pase
@@ -29,7 +29,8 @@ const onlyKeys = (value: object, keys: string[]): boolean => {
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export const categoriesPath = (): string => '/api/intervention-categories/active';
-export const accountInterventionsPath = (accountId: string): string => `/api/interventions/account/${accountId}`;
+/** La intervención abierta de la cuenta (liviana). La lista completa `/interventions/account/<id>` no se usa: pesa megas. */
+export const accountOpenPath = (accountId: string): string => `/api/interventions/account/${accountId}/open`;
 export const transitionPath = (): string => '/api/interventions/bulk-transition';
 export const closePath = (interventionId: string): string => `/api/interventions/${interventionId}`;
 
@@ -41,7 +42,7 @@ export function validateAction(raw: unknown): ActionRequest | null {
   if (method === 'GET') {
     if ('body' in raw && raw.body !== undefined) return null;
     if (path === categoriesPath()) return { method, path };
-    const account = /^\/api\/interventions\/account\/([^/?#]+)$/.exec(path);
+    const account = /^\/api\/interventions\/account\/([^/?#]+)\/open$/.exec(path);
     return account && isId(account[1]) ? { method, path } : null;
   }
 
@@ -96,29 +97,33 @@ export interface Intervention {
   id: string;
   closedAt: string | null;
   currentStatus: string;
-  createdAt: string;
 }
 
-export function parseInterventions(body: unknown): Intervention[] {
-  const list = Array.isArray(body) ? body : isRecord(body) && Array.isArray(body.data) ? body.data : [];
-  const out: Intervention[] = [];
-  for (const item of list) {
-    if (!isRecord(item) || !isId(item.id)) continue;
-    out.push({
-      id: item.id,
-      closedAt: typeof item.closedAt === 'string' ? item.closedAt : null,
-      currentStatus: typeof item.currentStatus === 'string' ? item.currentStatus : '',
-      createdAt: typeof item.createdAt === 'string' ? item.createdAt : '',
-    });
-  }
-  return out;
+/** Lo que contesta `GET /interventions/account/<id>/open` (unos 5 KB; la lista completa de la cuenta llega a pesar 5 MB). */
+export interface OpenState {
+  /** La intervención abierta de la cuenta, o null si no tiene (evento nuevo todavía sin atender). */
+  open: Intervention | null;
+  /** Eventos pendientes de la cuenta, si la respuesta lo informa. */
+  pending: number | null;
+}
+
+/** `{ openIntervention: {...} | null, pendingEventsCount }`. Con cualquier otra forma devuelve null: no se adivina. */
+export function parseOpenState(body: unknown): OpenState | null {
+  if (!isRecord(body) || !('openIntervention' in body)) return null;
+  const pending = typeof body.pendingEventsCount === 'number' && Number.isFinite(body.pendingEventsCount) ? body.pendingEventsCount : null;
+  const raw = body.openIntervention;
+  if (raw === null) return { open: null, pending };
+  if (!isRecord(raw) || !isId(raw.id)) return null;
+  return {
+    open: { id: raw.id, closedAt: typeof raw.closedAt === 'string' ? raw.closedAt : null, currentStatus: typeof raw.currentStatus === 'string' ? raw.currentStatus : '' },
+    pending,
+  };
 }
 
 /**
- * La intervención que hay que cerrar: la única abierta (sin `closedAt`) y en progreso. Con ninguna o con más de una no se
- * adivina nada: devuelve null y la cuenta queda sin tocar.
+ * ¿Se puede cerrar esta cuenta con un solo paso? Sí si no tiene intervención (evento nuevo) o si está «en observación»: el
+ * paso a «En intervención» la toma. Una que ya está en intervención (tuya o de otro operador) o en otro estado se deja en paz.
  */
-export function pickOpenIntervention(list: readonly Intervention[]): Intervention | null {
-  const open = list.filter((i) => i.closedAt === null && i.currentStatus === 'in_progress');
-  return open.length === 1 ? open[0]! : null;
+export function canTakeOver(open: Intervention | null): boolean {
+  return open === null || (open.closedAt === null && open.currentStatus === 'observation');
 }
