@@ -10,9 +10,13 @@
  * las categorías (con caché), y al confirmar solo quedan «En intervención» para todas juntas y, por cuenta, leer `/open` y cerrar
  * (3 cuentas en paralelo). La ventana muestra el estado de cada cuenta antes de confirmar.
  *
- * Seguridad: una cuenta que ya está «en intervención» (tuya o de otro operador) o en otro estado no se toca; solo se cierran las que
- * no tenían intervención (evento nuevo) o estaban «en observación». Nunca actúa sin la ventana; máximo 20 cuentas; el puente del mundo de
- * la página (gavriel-actions.ts) solo ejecuta las cuatro operaciones fijas y solo con el ajuste prendido. Corta al primer error.
+ * Estados: se puede cerrar una cuenta en cualquier estado (decisión del usuario, 3/12/2026): sin intervención (evento nuevo), en observación,
+ * en espera o transferida pasan primero a «En intervención» (un solo pedido para todas); la que ya está en intervención se cierra directo.
+ * La ventana muestra el estado de cada una antes de confirmar. Solo se deja sin tocar la que no se pudo revisar.
+ *
+ * Seguridad: nunca actúa sin la ventana; máximo 20 cuentas; el puente del mundo de la página (gavriel-actions.ts) solo ejecuta las cuatro
+ * operaciones fijas y solo con el ajuste prendido; después del paso previo se comprueba que quedó la misma intervención en progreso;
+ * corta al primer error.
  *
  * Cómo está armada la tarjeta de Gavriel (verificado en su código): `.monitoring-panel-event-card`, con la clase
  * `monitoring-panel-event-card-selected` cuando está seleccionada; su título (`.monitoring-panel-card-title`) lleva el nombre como
@@ -24,7 +28,6 @@ import {
   type Intervention,
   MAX_ACCOUNTS,
   accountOpenPath,
-  canTakeOver,
   categoriesPath,
   closePath,
   parseCategories,
@@ -130,8 +133,13 @@ export async function runPool<T, R>(items: readonly T[], limit: number, fn: (ite
 
 // ---------- Revisión de las cuentas (solo lecturas) ----------
 
-/** Cómo está la cuenta antes de cerrar. `nueva` y `observacion` se cierran; `ocupada` y `error` se dejan en paz. */
-export type AccountKind = 'nueva' | 'observacion' | 'ocupada' | 'error';
+/**
+ * Cómo está la cuenta antes de cerrar. Todas se pueden cerrar menos `error` (no se pudo revisar). `activa` ya está «En intervención» (se
+ * cierra directo, sin el paso previo); `nueva`, `observacion` y `otra` (en espera, transferida…) pasan primero a «En intervención».
+ */
+export type AccountKind = 'nueva' | 'observacion' | 'activa' | 'otra' | 'error';
+
+export const isClosable = (s: { kind: AccountKind }): boolean => s.kind !== 'error';
 
 export interface AccountStatus {
   account: SelectedAccount;
@@ -144,7 +152,8 @@ export interface AccountStatus {
   detail: string;
 }
 
-const kindOf = (open: Intervention | null): AccountKind => (open === null ? 'nueva' : canTakeOver(open) ? 'observacion' : 'ocupada');
+const kindOf = (open: Intervention | null): AccountKind => (open === null ? 'nueva' : open.currentStatus === 'observation' ? 'observacion' : open.currentStatus === 'in_progress' ? 'activa' : 'otra');
+const STATUS_NAMES: Record<string, string> = { waiting: 'En espera', transferred: 'Transferida', observation: 'En observación', in_progress: 'En intervención' };
 
 /** Lee la intervención abierta de cada cuenta (≈5 KB cada una, en paralelo). Cualquier respuesta rara deja la cuenta como `error`. */
 export async function inspectAccounts(call: ActionCall, accounts: readonly SelectedAccount[], onEach: (index: number, status: AccountStatus) => void = () => {}): Promise<AccountStatus[]> {
@@ -157,7 +166,7 @@ export async function inspectAccounts(call: ActionCall, accounts: readonly Selec
       const state = parseOpenState(reply.body);
       status = !state
         ? { account, kind: 'error', pending: null, openId: null, detail: 'Gavriel contestó algo que no se entiende: no se toca' }
-        : { account, kind: kindOf(state.open), pending: state.pending, openId: state.open?.id ?? null, detail: state.open && !canTakeOver(state.open) ? 'Ya está en intervención: se omite' : '' };
+        : { account, kind: kindOf(state.open), pending: state.pending, openId: state.open?.id ?? null, detail: state.open ? (STATUS_NAMES[state.open.currentStatus] ?? state.open.currentStatus) : '' };
     }
     onEach(index, status);
     return status;
@@ -181,7 +190,7 @@ export interface CloseReport {
   message?: string;
 }
 
-const skipDetail = (s: AccountStatus): string => (s.kind === 'ocupada' ? 'Ya estaba en intervención: no se tocó (cerrala a mano)' : s.detail || 'No se pudo revisar: no se tocó');
+const skipDetail = (s: AccountStatus): string => s.detail || 'No se pudo revisar: no se tocó';
 
 /**
  * Cierra las cuentas ya revisadas: 1) «En intervención» para las que se pueden tomar (todas juntas), 2) por cada una, en paralelo de a
@@ -196,16 +205,21 @@ export async function closeAccounts(
   onUpdate: (index: number, result: StepResult | { account: SelectedAccount; outcome: 'trabajando'; detail: string }) => void = () => {},
 ): Promise<CloseReport> {
   const results: StepResult[] = statuses.map((s) =>
-    s.kind === 'nueva' || s.kind === 'observacion'
+    isClosable(s)
       ? { account: s.account, outcome: 'no-intentada', detail: 'No se intentó' }
       : { account: s.account, outcome: 'omitida', detail: skipDetail(s) },
   );
-  const todo = statuses.map((s, index) => ({ s, index })).filter((t) => t.s.kind === 'nueva' || t.s.kind === 'observacion');
-  if (todo.length === 0) return { results, transitioned: false, message: 'Ninguna de las cuentas se puede cerrar desde acá.' };
+  const todo = statuses.map((s, index) => ({ s, index })).filter((t) => isClosable(t.s));
+  if (todo.length === 0) return { results, transitioned: false, message: 'No se pudo revisar ninguna de las cuentas: no se tocó nada.' };
 
-  const start = await call({ method: 'POST', path: transitionPath(), body: { accountIds: todo.map((t) => t.s.account.id), targetStatus: 'in_progress' } });
-  if (!ok(start)) return { results, transitioned: false, message: `No se pudo pasar las cuentas a «En intervención» (${errorText(start)}). No se cerró nada.` };
-  const message = typeof (start.body as { message?: unknown } | undefined)?.message === 'string' ? String((start.body as { message: string }).message) : undefined;
+  // Las que ya están «En intervención» se cierran directo; el resto pasa primero (todas juntas, en un solo pedido)
+  const toTransition = todo.filter((t) => t.s.kind !== 'activa');
+  let message: string | undefined;
+  if (toTransition.length > 0) {
+    const start = await call({ method: 'POST', path: transitionPath(), body: { accountIds: toTransition.map((t) => t.s.account.id), targetStatus: 'in_progress' } });
+    if (!ok(start)) return { results, transitioned: false, message: `No se pudo pasar las cuentas a «En intervención» (${errorText(start)}). No se cerró nada.` };
+    message = typeof (start.body as { message?: unknown } | undefined)?.message === 'string' ? String((start.body as { message: string }).message) : undefined;
+  }
 
   let stopped = false;
   const set = (index: number, result: StepResult): void => {
@@ -218,12 +232,17 @@ export async function closeAccounts(
     async ({ s, index }) => {
       const account = s.account;
       onUpdate(index, { account, outcome: 'trabajando', detail: 'Cerrando…' });
-      const reply = await call({ method: 'GET', path: accountOpenPath(account.id) });
-      if (!ok(reply)) {
-        stopped = true;
-        return set(index, { account, outcome: 'fallo', detail: `No pude leer su intervención (${errorText(reply)}). Quedó «En intervención»` });
+      let open: Intervention | null;
+      if (s.kind === 'activa' && s.openId) {
+        open = { id: s.openId, closedAt: null, currentStatus: 'in_progress' }; // ya estaba en progreso: se cierra directo, sin otra lectura
+      } else {
+        const reply = await call({ method: 'GET', path: accountOpenPath(account.id) });
+        if (!ok(reply)) {
+          stopped = true;
+          return set(index, { account, outcome: 'fallo', detail: `No pude leer su intervención (${errorText(reply)}). Quedó «En intervención»` });
+        }
+        open = parseOpenState(reply.body)?.open ?? null;
       }
-      const open = parseOpenState(reply.body)?.open ?? null;
       // Tiene que ser una intervención abierta y en progreso, y la misma que se vio al revisar (si ya había una)
       if (!open || open.closedAt !== null || open.currentStatus !== 'in_progress' || (s.openId !== null && open.id !== s.openId)) {
         return set(index, { account, outcome: 'omitida', detail: 'No quedó en intervención como se esperaba: no se tocó (cerrala a mano)' });
@@ -237,7 +256,7 @@ export async function closeAccounts(
     },
     () => stopped,
   );
-  return { results, transitioned: true, ...(message ? { message } : {}) };
+  return { results, transitioned: toTransition.length > 0, ...(message ? { message } : {}) };
 }
 
 // ---------- Categorías ----------
@@ -414,11 +433,13 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
     let statuses: AccountStatus[] = [];
     let inspectedAt = 0;
 
-    const eligible = (): number => statuses.filter((s) => s.kind === 'nueva' || s.kind === 'observacion').length;
+    const eligible = (): number => statuses.filter(isClosable).length;
     const describe = (s: AccountStatus, index: number): void => {
       if (s.kind === 'nueva') paint(index, 'ok', s.pending ? `Nuevo · ${plural(s.pending, 'evento', 'eventos')}` : 'Nuevo');
       else if (s.kind === 'observacion') paint(index, 'ok', s.pending ? `En observación · ${plural(s.pending, 'evento', 'eventos')}` : 'En observación');
-      else paint(index, s.kind === 'ocupada' ? 'skip' : 'error', s.kind === 'ocupada' ? 'Ya en intervención · se omite' : 'No se pudo revisar');
+      else if (s.kind === 'activa') paint(index, 'ok', s.pending ? `En intervención · ${plural(s.pending, 'evento', 'eventos')}` : 'En intervención');
+      else if (s.kind === 'otra') paint(index, 'ok', s.pending ? `${s.detail} · ${plural(s.pending, 'evento', 'eventos')}` : s.detail);
+      else paint(index, 'error', 'No se pudo revisar');
     };
     const refreshGo = (): void => {
       if (phase !== 'listo') return;
@@ -464,7 +485,7 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
         return;
       }
       if (eligible() === 0) {
-        status.textContent = 'Ninguna de las cuentas se puede cerrar desde acá.';
+        status.textContent = 'No se pudo revisar ninguna de las cuentas.';
         status.dataset.tone = 'error';
         return;
       }

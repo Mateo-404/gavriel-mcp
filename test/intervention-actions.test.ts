@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import {
   MAX_ACCOUNTS,
   parseCategories,
-  canTakeOver,
   parseOpenState,
   pickCategoryByCode,
   validateAction,
@@ -125,13 +124,5 @@ describe('lectura de las respuestas de Gavriel', () => {
     for (const weird of [null, 'x', [], {}, { openIntervention: 'x' }, { openIntervention: { currentStatus: 'in_progress' } }, { openIntervention: { id: 'a b' } }]) {
       expect(parseOpenState(weird), JSON.stringify(weird)).toBeNull();
     }
-  });
-
-  test('una cuenta se puede tomar solo si no tiene intervención o está en observación; en intervención u otro estado se deja', () => {
-    const open = (currentStatus: string, closedAt: string | null = null) => ({ id: 'i', currentStatus, closedAt });
-    expect(canTakeOver(null)).toBe(true);
-    expect(canTakeOver(open('observation'))).toBe(true);
-    for (const state of ['in_progress', 'waiting', 'transferred', 'closed', '']) expect(canTakeOver(open(state)), state).toBe(false);
-    expect(canTakeOver(open('observation', '2026-12-03T00:00:00Z'))).toBe(false);
   });
 });

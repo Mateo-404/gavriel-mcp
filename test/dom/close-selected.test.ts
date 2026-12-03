@@ -120,10 +120,10 @@ describe('revisión de las cuentas (solo lecturas livianas)', () => {
   test('clasifica cada cuenta: nueva, en observación, ya en intervención, o con error; todas por /open', async () => {
     const g = fakeGavriel({ states: { 'id-2626': 'observation', 'id-2627': 'in_progress' }, open: (id) => (id === 'id-2628' ? { status: 500 } : id === 'id-2629' ? { status: 200, body: { raro: true } } : undefined) });
     const result = await inspected(g, '2625', '2626', '2627', '2628', '2629');
-    expect(result.map((r) => r.kind)).toEqual(['nueva', 'observacion', 'ocupada', 'error', 'error']);
+    expect(result.map((r) => r.kind)).toEqual(['nueva', 'observacion', 'activa', 'error', 'error']);
     expect(result[0]!.pending).toBe(2);
     expect(result[1]!.openId).toBe('int-id-2626');
-    expect(result[2]!.detail).toContain('se omite');
+    expect(result[2]!.detail).toBe('En intervención');
     expect(result[3]!.detail).toContain('500');
     expect(result[4]!.detail).toContain('no se entiende');
     expect(g.log.every((l) => l.method === 'GET' && l.path.endsWith('/open'))).toBe(true); // jamás la lista completa (megas)
@@ -190,26 +190,37 @@ describe('cierre de las cuentas (closeAccounts)', () => {
     expect(report.transitioned).toBe(true);
   });
 
-  test('una cuenta que ya está en intervención (tuya o de otro operador) no se toca ni entra al paso «En intervención»', async () => {
-    const g = fakeGavriel({ states: { 'id-2626': 'in_progress' } });
+  test('en cualquier estado se puede cerrar: la que ya está en intervención se cierra directa, sin el paso previo ni otra lectura', async () => {
+    const g = fakeGavriel({ states: { 'id-2626': 'in_progress', 'id-2627': 'observation' } });
     const statuses = await inspected(g, '2625', '2626', '2627');
     g.log.length = 0;
     const report = await closeAccounts(g.call, statuses, category, '.');
-    expect(report.results.map((r) => r.outcome)).toEqual(['cerrada', 'omitida', 'cerrada']);
-    expect(report.results[1]!.detail).toContain('Ya estaba en intervención');
-    expect(g.log[0]!.body).toEqual({ accountIds: ['id-2625', 'id-2627'], targetStatus: 'in_progress' });
-    expect(g.log.some((l) => l.path.includes('int-id-2626') || l.path.includes('id-2626/open'))).toBe(false); // ni se la lee ni se la cierra
+    expect(report.results.map((r) => r.outcome)).toEqual(['cerrada', 'cerrada', 'cerrada']);
+    expect(g.log[0]!.body).toEqual({ accountIds: ['id-2625', 'id-2627'], targetStatus: 'in_progress' }); // la ya activa no entra al paso
+    expect(g.log.some((l) => l.path.includes('id-2626/open'))).toBe(false); // y no se la vuelve a leer
+    expect(g.writes().filter((w) => w.method === 'PATCH').map((w) => w.path).sort()).toEqual(['/api/interventions/int-id-2625', '/api/interventions/int-id-2626', '/api/interventions/int-id-2627']);
   });
 
-  test('si ninguna se puede cerrar, no se escribe nada', async () => {
+  test('si todas ya están en intervención no hay paso previo: se cierran directo', async () => {
     const g = fakeGavriel({ states: { 'id-2626': 'in_progress' } });
     const statuses = await inspected(g, '2626');
     g.log.length = 0;
     const report = await closeAccounts(g.call, statuses, category, '.');
-    expect(g.log).toHaveLength(0);
+    expect(g.log.map((l) => l.method)).toEqual(['PATCH']);
+    expect(report.results[0]!.outcome).toBe('cerrada');
     expect(report.transitioned).toBe(false);
-    expect(report.results[0]!.outcome).toBe('omitida');
-    expect(report.message).toContain('Ninguna');
+  });
+
+  test('una cuenta que no se pudo revisar no se toca; si ninguna se pudo revisar, no se escribe nada', async () => {
+    const g = fakeGavriel({ open: (id) => (id === 'id-2626' ? { status: 500 } : undefined) });
+    const mixed = await inspected(g, '2625', '2626');
+    g.log.length = 0;
+    const report = await closeAccounts(g.call, mixed, category, '.');
+    expect(report.results.map((r) => r.outcome)).toEqual(['cerrada', 'omitida']);
+    expect(g.log.some((l) => l.path.includes('id-2626'))).toBe(false);
+    const none = await closeAccounts(g.call, mixed.filter((s) => s.kind === 'error'), category, '.');
+    expect(none.transitioned).toBe(false);
+    expect(none.message).toContain('No se pudo revisar');
   });
 
   test('si no se puede pasar a «En intervención», no se cierra nada y se dice', async () => {
@@ -492,22 +503,34 @@ describe('la ventana de confirmación', () => {
     expect(box()).toBeNull();
   });
 
-  test('cada cuenta muestra su estado antes de confirmar; la que ya está en intervención se omite y el botón dice cuántas se cierran', async () => {
+  test('cada cuenta muestra su estado real antes de confirmar y se cierran todas, estén como estén', async () => {
     const t = setup({ states: { 'id-2626': 'in_progress', 'id-2627': 'observation' } });
     mount(card('HERNAN POMBA (VV)', '2625', true), card('Cuenta Dos', '2626', true), card('Cuenta Tres', '2627', true));
     await t.feature.open();
     const chips = [...document.querySelectorAll('.gv-cs-row')].map((r) => (r as HTMLElement).dataset.state + '|' + r.querySelector('.gv-cs-chip')!.textContent);
-    expect(chips).toEqual(['ok|Nuevo · 2 eventos', 'skip|Ya en intervención · se omite', 'ok|En observación · 2 eventos']);
-    expect(document.querySelector('.gv-closesel-go')!.textContent).toBe('Cerrar 2 de 3');
+    expect(chips).toEqual(['ok|Nuevo · 2 eventos', 'ok|En intervención · 2 eventos', 'ok|En observación · 2 eventos']);
+    expect(document.querySelector('.gv-closesel-go')!.textContent).toBe('Cerrar');
     t.feature.onKey(key({ key: 'Enter', ctrlKey: true }));
     await wait(80);
-    expect(t.g.writes().filter((w) => w.method === 'PATCH').map((w) => w.path).sort()).toEqual(['/api/interventions/int-id-2625', '/api/interventions/int-id-2627']);
-    expect(box()).toBeNull(); // lo que se podía cerrar salió bien: se va sola
-    expect(t.toasts.at(-1)).toBe('Cerradas 2 cuentas · 1 omitida');
+    expect(t.g.writes().filter((w) => w.method === 'PATCH').map((w) => w.path).sort()).toEqual(['/api/interventions/int-id-2625', '/api/interventions/int-id-2626', '/api/interventions/int-id-2627']);
+    expect(box()).toBeNull();
+    expect(t.toasts.at(-1)).toBe('Cerradas 3 cuentas');
   });
 
-  test('si todas ya están en intervención el botón dice que no hay nada para cerrar y no escribe', async () => {
-    const t = setup({ states: { 'id-2626': 'in_progress' } });
+  test('una cuenta que no se pudo revisar no se cierra y el botón dice cuántas sí', async () => {
+    const t = setup({ open: (id) => (id === 'id-2626' ? { status: 500 } : undefined) });
+    mount(card('HERNAN POMBA (VV)', '2625', true), card('Cuenta Dos', '2626', true));
+    await t.feature.open();
+    expect(document.querySelector('.gv-closesel-go')!.textContent).toBe('Cerrar 1 de 2');
+    expect(document.querySelectorAll('.gv-cs-row')[1]!.querySelector('.gv-cs-chip')!.textContent).toBe('No se pudo revisar');
+    t.feature.onKey(key({ key: 'Enter', ctrlKey: true }));
+    await wait(80);
+    expect(t.g.writes().filter((w) => w.method === 'PATCH').map((w) => w.path)).toEqual(['/api/interventions/int-id-2625']);
+    expect(t.toasts.at(-1)).toBe('Cerradas 1 cuenta · 1 omitida');
+  });
+
+  test('si ninguna se pudo revisar el botón dice que no hay nada para cerrar y no escribe', async () => {
+    const t = setup({ open: () => ({ status: 500 }) });
     mount(card('Cuenta Dos', '2626', true));
     await t.feature.open();
     const go = document.querySelector('.gv-closesel-go') as HTMLButtonElement;
@@ -515,7 +538,7 @@ describe('la ventana de confirmación', () => {
     expect(go.disabled).toBe(true);
     t.feature.onKey(key({ key: 'Enter', ctrlKey: true }));
     await wait();
-    expect(status()).toContain('Ninguna');
+    expect(status()).toContain('No se pudo revisar ninguna');
     expect(t.g.writes()).toHaveLength(0);
   });
 
