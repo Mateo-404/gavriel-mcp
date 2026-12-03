@@ -3,7 +3,7 @@
  *  - cada contacto tiene un tilde (entra o no en la ronda) y un contador de llamadas de la ronda;
  *  - «siguiente» es el primer contacto tildado, que se pueda llamar y al que aún no se llamó en la ronda actual;
  *  - cuando no queda ninguno en la ronda 1 se pasa a la 2; después de la 2 se termina.
- * Las llamadas manuales (Alt+N) no pasan por acá: no mueven nada.
+ * Una llamada a mano a un contacto pendiente cuenta igual que Alt+Enter (ver `manualRound`).
  */
 
 export const MAX_ROUNDS = 2;
@@ -53,6 +53,18 @@ export function pickNext(state: RoundState): { index: number; round: RoundNumber
     if (index >= 0) return { index, round: round as RoundNumber };
   }
   return null;
+}
+
+/**
+ * Llamada hecha a mano (botón del contacto, menú «Llamar a» o Alt+N) a la fila `index`: en qué ronda cuenta, o null si no
+ * cuenta (destildada, sin teléfono, ronda terminada o ya llamada en la ronda que corre). Nunca adelanta la ronda por sí sola:
+ * cuenta en la ronda que toca ahora (la que diría «siguiente»).
+ */
+export function manualRound(state: RoundState, index: number): RoundNumber | null {
+  const row = state.rows[index];
+  const next = pickNext(state);
+  if (!row || !next || !row.included || !row.callable) return null;
+  return row.calls < next.round ? next.round : null;
 }
 
 export function markCalled(state: RoundState, index: number, round: RoundNumber): RoundState {

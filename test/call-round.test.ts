@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   createRoundStore,
+  manualRound,
   markCalled,
   newRound,
   pickNext,
@@ -109,5 +110,22 @@ describe('ronda de llamadas', () => {
     store.set('c', start('C'));
     expect(store.get('a').rows).toEqual([]); // la más vieja se fue
     expect(store.get('c').rows).toHaveLength(1);
+  });
+});
+
+describe('llamada a mano', () => {
+  test('a un pendiente cuenta en la ronda que corre, aunque no sea el «siguiente»', () => {
+    const state = start('A', 'B', 'C');
+    expect(manualRound(state, 2)).toBe(1);
+  });
+
+  test('no cuenta si ya se lo llamó en esta ronda, si está destildado o si la ronda terminó', () => {
+    let state = markCalled(start('A', 'B'), 0, 1);
+    expect(manualRound(state, 0)).toBeNull();
+    expect(manualRound(toggleRow(state, 1), 1)).toBeNull();
+    state = markCalled(state, 1, 1); // ronda 1 completa: el siguiente cae en la 2
+    expect(manualRound(state, 1)).toBe(2);
+    expect(manualRound(drain(state).state, 0)).toBeNull();
+    expect(manualRound(state, 9)).toBeNull();
   });
 });

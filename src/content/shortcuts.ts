@@ -94,6 +94,8 @@ function main(): void {
   let lastHangupShownAt = 0;
   let closing = false;
   let callingFromMenu = false;
+  /** La llamada en marcha la pidió la ronda (Alt+Enter): la cuenta round-next, no el oyente de clics. */
+  let roundCalling = false;
   let peekTimer: number | undefined;
   let peekOpened = false; // el menú lo abrimos nosotros al mantener Alt
 
@@ -158,9 +160,14 @@ function main(): void {
   const callCard = createCallCard({
     isCalling,
     visible,
-    onCallStart: (contact) => {
+    onCallStart: (contact, button) => {
       const id = currentAccountId();
       if (id) dataStore.recordLocalCall(id, contact.name);
+      // Llamada a mano a un contacto (botón, menú «Llamar a» o Alt+N): si está pendiente en la ronda, cuenta igual que
+      // Alt+Enter y arma el piloto. La de Alt+Enter ya la cuenta round-next (roundCalling evita contarla dos veces)
+      if (!button || roundCalling || !enabled || !roundOn) return;
+      const hit = [...findContacts(), ...findMenuContacts()].find((c) => c.button === button);
+      if (hit && round.commitManual(hit.position, hit.name)) autoRound.arm();
     },
   });
   const panel = createPanelActions({ visible, ownText });
@@ -443,7 +450,14 @@ function main(): void {
     toast,
     peek: () => round.peek(findContacts().map((c) => ({ name: c.name, button: c.button, card: c.card }))),
     commit: (position, number) => round.commit(position, number),
-    callContact: (position) => callContact(position),
+    callContact: async (position) => {
+      roundCalling = true;
+      try {
+        return await callContact(position);
+      } finally {
+        roundCalling = false;
+      }
+    },
     disarmAuto: () => autoRound.disarm(), // autoRound se declara más abajo
     armAuto: () => autoRound.arm(),
     resetCallLock: () => {

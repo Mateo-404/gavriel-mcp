@@ -163,6 +163,54 @@ describe('ronda de llamadas (DOM)', () => {
     expect(label()).toBe('Ronda 1 de 2 · 1/2 llamados');
   });
 
+  test('el verde de «llamando» es de la cuenta de la ronda: en otra cuenta no se pinta', () => {
+    const { contacts, heading } = mount(['A', 'B']);
+    round.paint(contacts, heading);
+    round.commit(1, 1);
+    calling = true;
+    const mine = account;
+    account = 'otra';
+    const other = mount(['X', 'Y']);
+    round.paint(other.contacts, other.heading);
+    expect(states(other.contacts)).toEqual(['', '']);
+    account = mine;
+    const back = mount(['A', 'B']);
+    round.paint(back.contacts, back.heading);
+    expect(states(back.contacts)).toEqual(['calling', '']);
+  });
+
+  test('llamar a mano a un pendiente cuenta como Alt+Enter; a uno ya llamado o con otro nombre, no', () => {
+    const { contacts, heading } = mount(['A', 'B', 'C']);
+    round.paint(contacts, heading);
+    expect(round.commitManual(2, 'B')).toBe(true);
+    calling = true;
+    round.paint(contacts, heading);
+    expect(states(contacts)).toEqual(['', 'calling', '']);
+    calling = false;
+    round.paint(contacts, heading);
+    expect(label()).toBe('Ronda 1 de 2 · 1/3 llamados');
+    expect(round.commitManual(2, 'B')).toBe(false); // ya llamado en esta ronda
+    expect(round.commitManual(3, 'Otro')).toBe(false); // la fila no coincide
+    expect(round.peek(contacts)).toEqual({ position: 1, round: 1 });
+  });
+
+  test('la ronda en curso se recuerda para volver; se olvida al cerrar o con la «×»', () => {
+    const { contacts, heading } = mount(['A', 'B']);
+    round.paint(contacts, heading);
+    expect(round.active()).toBeNull();
+    round.commit(1, 1);
+    const mine = account!;
+    account = 'panel';
+    expect(round.active()).toEqual({ id: mine, label: 'Ronda 1 de 2 · 1/2 llamados' });
+    round.dismiss();
+    expect(round.active()).toBeNull();
+    account = mine;
+    round.commit(2, 1);
+    expect(round.active()?.id).toBe(mine);
+    round.forget(false, mine);
+    expect(round.active()).toBeNull();
+  });
+
   test('un contacto sin teléfono (botón deshabilitado) se salta', () => {
     const { contacts, heading } = mount(['A', 'Sin tel', 'C']);
     contacts[1]!.button.disabled = true;

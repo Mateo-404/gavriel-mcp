@@ -2,7 +2,8 @@
  * Piloto del avance automático de la ronda (mundo aislado). La lógica de decisión está en shared/auto-round.ts y el
  * audio lo mide voice-meter.ts (mundo de la página); acá solo se junta todo.
  *
- * Se arma cuando arranca una llamada de la ronda (Alt+Enter), nunca con Alt+N, el marcador ni una llamada entrante. Mientras
+ * Se arma cuando arranca una llamada de la ronda (Alt+Enter, o a mano a un contacto pendiente de la ronda), nunca con el
+ * marcador, a un contacto que no cuenta ni con una llamada entrante. Mientras
  * dura esa llamada pregunta cada 500 ms al puente (un solo pedido: registro del softphone + lo que midió el audio) y, si la
  * misma decisión sale dos veces seguidas, actúa:
  *  - «siguiente» / «cortar y seguir» → corta (si hace falta) y llama al MISMO camino de Alt+Enter, con su cuenta
