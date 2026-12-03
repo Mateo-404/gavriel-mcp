@@ -11,11 +11,11 @@
  *    `textarea#interventionReason`. El diálogo manda el foco a «Todas», así que se lo mueve al motivo.
  *    Confirmar sigue siendo manual (queda deshabilitado hasta escribir el motivo).
  */
+import { sleep } from './async';
+
 const FILTER_BUTTON = 'button.monitoring-panel-filter-btn';
 const REASON = '#interventionReason';
 export const MAX_NUMBERED_FILTERS = 9;
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 interface Deps {
   visible: (el: Element) => boolean;
