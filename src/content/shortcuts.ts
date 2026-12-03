@@ -55,6 +55,7 @@ import {
   visible,
 } from './page';
 import { createPanelActions } from './panel-actions';
+import { createSelectByType } from './select-by-type';
 import { guard, watchDom } from './runtime';
 import { bindSettings } from './settings-sync';
 import { createSipClient } from './sip';
@@ -162,6 +163,7 @@ function main(): void {
     },
   });
   const panel = createPanelActions({ visible, ownText });
+  const selectByType = createSelectByType();
   const dialogConfirm = createDialogConfirm({ visible, ownText, toast });
   const sip = createSipClient();
   const callMute = createCallMute({ sip, toast });
@@ -783,7 +785,10 @@ function main(): void {
     mediaPlayer: (value) => mediaBar.setEnabled(value),
     accountIndex: (value) => indexFeature.setEnabled(value),
     mascot: (value) => mascot.setEnabled(value),
-    closeSelected: (value) => closeSelected.setEnabled(value),
+    closeSelected: (value) => {
+      closeSelected.setEnabled(value);
+      selectByType.setEnabled(value);
+    },
     autoRound: (value) => autoRound.setEnabled(value),
     autoRoundSeconds: (value) => {
       autoSeconds = value;

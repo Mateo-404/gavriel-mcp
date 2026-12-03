@@ -593,6 +593,13 @@ button[title="No tenés permiso para desactivar el sonido"] { display: none !imp
 .gv-closesel-footer button:disabled { opacity: 0.5; cursor: not-allowed; }
 @media (max-width: 520px) { .gv-closesel-hints { display: none; } .gv-closesel-footer { justify-content: flex-end; } }
 
+/* ===== Seleccionar por tipo (fila debajo de los filtros del panel) ===== */
+.gv-seltype { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.gv-seltype-label { color: var(--muted-foreground, #9a9a9a); font-size: 0.8125rem; }
+.gv-seltype-btn { max-width: 22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 10px; border: 1px solid var(--border, #303030); border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 0.8125rem; cursor: pointer; }
+.gv-seltype-btn:hover { background: color-mix(in srgb, var(--foreground, #fff) 8%, transparent); }
+.gv-seltype-btn.gv-on { border-color: var(--primary, #a9e6bd); background: color-mix(in srgb, var(--primary, #a9e6bd) 16%, transparent); color: var(--primary, #a9e6bd); }
+
 /* ===== Resaltar dirección, Clave y Contraclave (Opciones › Panel de monitoreo) =====
    Solo actúa con html[data-gv-keys]. Estructura de Gavriel verificada: la dirección es el span.account-analysis-text-wrap de la tarjeta
    «Localización y contacto»; Clave y Contraclave son los dos hijos de .account-analysis-contacts-grid (la Clave lleva el ojito). */
