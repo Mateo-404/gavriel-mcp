@@ -1,0 +1,37 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { type IndexStore, createAccountIndex } from '../../src/content/account-index';
+
+const account = (n: string, name: string) => ({ id: `id${n}`, number: n, name, status: 'Activa', phone: '', contacts: [] });
+
+/** Almacén mínimo con algo ya guardado y fresco: `start()` lo adopta sin pedir nada. */
+function storeWith(accounts: ReturnType<typeof account>[]): IndexStore {
+  const saved = { updatedAt: Date.now(), complete: true, accounts };
+  return { load: async () => saved, save: async () => {}, exclusive: async (fn) => void (await fn()) };
+}
+
+const g = globalThis as { requestIdleCallback?: unknown };
+const original = g.requestIdleCallback;
+afterEach(() => {
+  g.requestIdleCallback = original;
+});
+
+describe('índice: armado perezoso de las filas de búsqueda', () => {
+  test('sin momento ocioso, la primera búsqueda ya ve lo guardado', async () => {
+    g.requestIdleCallback = undefined;
+    const index = createAccountIndex({ request: async () => null, store: storeWith([account('1234', 'ALMACEN LA ESQUINA')]) });
+    await index.start();
+    expect(index.search('esquina').map((r) => r.number)).toEqual(['1234']);
+    expect(index.byNumber('1234')?.name).toBe('ALMACEN LA ESQUINA');
+  });
+
+  test('con momento ocioso, las filas se arman ahí (una sola vez por tanda) y la búsqueda sigue correcta', async () => {
+    const queued: (() => void)[] = [];
+    g.requestIdleCallback = (cb: () => void) => queued.push(cb);
+    const index = createAccountIndex({ request: async () => null, store: storeWith([account('1', 'UNO'), account('2', 'DOS')]) });
+    await index.start();
+    expect(queued).toHaveLength(1); // aunque se hayan adoptado varias veces, un solo pedido de tiempo libre
+    queued[0]!();
+    expect(index.search('dos').map((r) => r.number)).toEqual(['2']);
+    expect(index.search('uno').map((r) => r.number)).toEqual(['1']);
+  });
+});
