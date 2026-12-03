@@ -20,10 +20,7 @@
     "@happy-dom/global-registrator": "^21.0.4",
     "@types/bun": "^1.4.4",
     "@types/chrome": "^0.3.7",
-    "axios": "^1.21.1",
     "bun": "^1.4.4",
-    "react": "18.3.1",
-    "react-dom": "18.3.1",
     "typescript": "^7.0.2"
   }
 }
