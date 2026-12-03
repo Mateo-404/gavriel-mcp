@@ -115,9 +115,30 @@ export function createAccountIndex({ request, store, sleep = defaultSleep, now =
   const keyOf = (saved: SavedIndex): string => `${saved.updatedAt}:${saved.accounts.length}:${saved.complete}`;
   const fresh = (saved: SavedIndex | null): saved is SavedIndex => !!saved && saved.complete && now() - saved.updatedAt <= STALE_MS;
 
+  /**
+   * Las filas de búsqueda (`buildIndex`, ≈5 ms con 1.844 cuentas) se arman de forma perezosa: `setAccounts` solo marca que cambiaron,
+   * y se rehacen en un momento ocioso de la página o en la primera búsqueda, lo que pase antes. Así el armado, que refresca cada 150
+   * contactos, no mete un tirón de 5 ms en el hilo principal cada vez.
+   */
+  let dirty = false;
+  let idleQueued = false;
+  const currentRows = (): IndexRow[] => {
+    if (dirty) {
+      rows = buildIndex(accounts);
+      dirty = false;
+    }
+    return rows;
+  };
   const setAccounts = (list: IndexedAccount[]): void => {
     accounts = list;
-    rows = buildIndex(list);
+    dirty = true;
+    const idle = (globalThis as { requestIdleCallback?: (cb: () => void, options?: { timeout: number }) => number }).requestIdleCallback;
+    if (!idle || idleQueued) return;
+    idleQueued = true;
+    idle(() => {
+      idleQueued = false;
+      currentRows();
+    }, { timeout: 3000 });
   };
   /** Adopta lo guardado si es distinto (o más completo) que lo que hay en memoria. */
   const adopt = (saved: SavedIndex): boolean => {
@@ -209,6 +230,7 @@ export function createAccountIndex({ request, store, sleep = defaultSleep, now =
         // datos de clientes que ya no corresponden
         accounts = [];
         rows = [];
+        dirty = false;
         loadedKey = '';
         await store.clear?.();
         return;
@@ -313,8 +335,8 @@ export function createAccountIndex({ request, store, sleep = defaultSleep, now =
       // Si el armado de otra pestaña falló, se ve el motivo desde esta también
       if (saved?.failures && saved.lastError) onStatus(`el armado de otra pestaña falló (${saved.failures} seguidos): ${saved.lastError}`);
     },
-    search: (query) => search(rows, query),
-    byPhone: (number) => accountsByPhone(rows, number),
+    search: (query) => search(currentRows(), query),
+    byPhone: (number) => accountsByPhone(currentRows(), number),
     byNumber(number) {
       const wanted = String(number).trim();
       if (!wanted) return null;
