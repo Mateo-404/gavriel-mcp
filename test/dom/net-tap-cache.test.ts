@@ -11,6 +11,7 @@ const realFetch = (globalThis as unknown as { fetch: unknown }).fetch;
 
 const network: { method: string; url: string; auth?: string }[] = [];
 let reply = (url: string): string => JSON.stringify({ url, n: network.length });
+let nextStatus = 200;
 
 class FakeXhr extends EventTarget {
   status = 0;
@@ -39,7 +40,7 @@ class FakeXhr extends EventTarget {
   send(): void {
     network.push({ method: this.method, url: this.url, auth: this.auth });
     setTimeout(() => {
-      this.status = 200;
+      this.status = nextStatus;
       this.statusText = 'OK';
       this.responseText = reply(this.url);
       this.response = this.responseText;
@@ -204,5 +205,22 @@ describe('precarga al pasar el mouse por el menú', () => {
     await new Promise((r) => setTimeout(r, 60));
     expect(loaded).toBe(false);
     expect(network.length).toBe(before + 1);
+  });
+
+  // Último: deja la precarga apagada para el resto del archivo
+  test('cuenta cómo le fue y, si el servidor la rechaza (401), se apaga sola', async () => {
+    document.body.innerHTML = '<nav><a href="/events">Eventos</a><a href="/tickets">Tickets</a></nav>';
+    await (globalThis.fetch as unknown as (u: string, i: RequestInit) => Promise<unknown>)('/api/x', { method: 'POST' });
+    expect(document.documentElement.getAttribute('data-gv-warm')).toMatch(/^ok:\d+ 401:0 otros:0$/);
+    nextStatus = 401;
+    const before = network.length;
+    document.querySelector('a[href="/events"]')!.dispatchEvent(new Event('pointerover', { bubbles: true }));
+    await until(() => network.length === before + 1);
+    await until(() => (document.documentElement.getAttribute('data-gv-warm') ?? '').includes('apagada'));
+    expect(document.documentElement.getAttribute('data-gv-warm')).toContain('401:1');
+    nextStatus = 200;
+    document.querySelector('a[href="/tickets"]')!.dispatchEvent(new Event('pointerover', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 400));
+    expect(network.length).toBe(before + 1); // ya no precarga
   });
 });
