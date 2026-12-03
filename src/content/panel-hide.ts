@@ -1,81 +1,156 @@
 /**
- * Ocultar la franja de números + buscador del panel y el menú lateral, con dos botoncitos abajo a la izquierda que solo se ven al pasar
- * el mouse. Lo oculto lo hace el CSS (atributos en <html>); acá solo se guarda la elección y se dibujan los botones.
- * El menú lateral oculto deja una tirita de 6 px: al pasar el mouse por ahí se despliega solo.
+ * Modo enfocado del panel: un botoncito disimulado en la barra de arriba (a la derecha de los botones grilla/mapa) que oculta o muestra
+ * a la vez la franja de números + buscador y el menú lateral. Clic derecho: menú para elegir cada cosa por separado.
+ *
+ * Lo oculto lo hace el CSS (atributos en <html>); acá solo se guarda la elección y se dibuja el botón. El menú lateral oculto deja una
+ * tirita de 6 px y, al pasar el mouse por ahí, se despliega solo. La elección se recuerda y se sincroniza entre pestañas de Gavriel.
  */
 import { guard } from './runtime';
 
 const KEY = 'gv-panel-hide';
-const ATTRS = { strip: 'data-gv-hide-strip', rail: 'data-gv-hide-rail' } as const;
-type Part = keyof typeof ATTRS;
+const BUTTONSET = '.monitoring-panel-view-buttonset';
+export const ATTRS = { strip: 'data-gv-hide-strip', rail: 'data-gv-hide-rail' } as const;
+export type Part = keyof typeof ATTRS;
+type State = Record<Part, boolean>;
 
-const ICONS: Record<Part, string> = {
-  // panel-top y panel-left (trazo, como los íconos de Gavriel)
-  strip: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/></svg>',
-  rail: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>',
-};
-const TITLES: Record<Part, string> = { strip: 'Ocultar la franja de números y buscador', rail: 'Ocultar el menú lateral' };
+const SVG = (paths: string): string =>
+  `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+// lucide: maximize-2 (ocultar = enfocar) y minimize-2 (volver a mostrar)
+const ENTER = SVG('<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" x2="14" y1="3" y2="10"/><line x1="3" x2="10" y1="21" y2="14"/>');
+const LEAVE = SVG('<polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" x2="21" y1="10" y2="3"/><line x1="3" x2="10" y1="21" y2="14"/>');
 
-function load(): Record<Part, boolean> {
+const LABELS: Record<Part, string> = { strip: 'Franja de números y buscador', rail: 'Menú lateral' };
+
+export function readState(storage: Pick<Storage, 'getItem'> | null): State {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Record<Part, boolean>>;
+    const raw = JSON.parse(storage?.getItem(KEY) ?? '{}') as Partial<State>;
     return { strip: raw.strip === true, rail: raw.rail === true };
   } catch {
     return { strip: false, rail: false };
   }
 }
 
-function save(state: Record<Part, boolean>): void {
+/** Un clic: si ya está todo oculto se muestra todo; si no, se oculta todo. */
+export const nextAll = (state: State): State => {
+  const hide = !(state.strip && state.rail);
+  return { strip: hide, rail: hide };
+};
+
+export function installPanelHide(doc: Document = document): { mount: () => void } {
+  let storage: Storage | null = null;
   try {
-    localStorage.setItem(KEY, JSON.stringify(state));
+    storage = localStorage;
   } catch {
     /* sin almacenamiento: vale solo para esta pestaña */
   }
-}
-
-export function installPanelHide(doc: Document = document): void {
-  const state = load();
+  let state = readState(storage);
   const root = doc.documentElement;
+
   const apply = (): void => {
-    for (const part of Object.keys(ATTRS) as Part[]) root.toggleAttribute(ATTRS[part], state[part]);
-  };
-  apply();
-
-  let box: HTMLElement | null = null;
-  const build = (): HTMLElement => {
-    const el = doc.createElement('div');
-    el.className = 'gv-panelbtns';
     for (const part of Object.keys(ATTRS) as Part[]) {
-      const b = doc.createElement('button');
-      b.type = 'button';
-      b.dataset.act = part;
-      b.title = TITLES[part];
-      b.setAttribute('aria-label', TITLES[part]);
-      b.innerHTML = ICONS[part];
-      el.append(b);
+      if (root.hasAttribute(ATTRS[part]) !== state[part]) root.toggleAttribute(ATTRS[part], state[part]);
     }
-    el.addEventListener('click', (event) => {
-      const part = (event.target as Element | null)?.closest<HTMLElement>('button[data-act]')?.dataset.act as Part | undefined;
+    paint();
+  };
+  const set = (next: State): void => {
+    if (next.strip === state.strip && next.rail === state.rail) return;
+    state = next;
+    try {
+      storage?.setItem(KEY, JSON.stringify(state));
+    } catch {
+      /* igual que arriba */
+    }
+    apply();
+  };
+
+  let button: HTMLButtonElement | null = null;
+  let menu: HTMLElement | null = null;
+
+  const closeMenu = (): void => {
+    menu?.remove();
+    menu = null;
+    doc.removeEventListener('pointerdown', onOutside, true);
+    doc.removeEventListener('keydown', onEsc, true);
+  };
+  const onOutside = (event: Event): void => {
+    if (menu && !menu.contains(event.target as Node) && event.target !== button) closeMenu();
+  };
+  const onEsc = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') closeMenu();
+  };
+
+  const openMenu = (): void => {
+    if (!button) return;
+    closeMenu();
+    const m = doc.createElement('div');
+    m.className = 'gv-hidemenu';
+    m.setAttribute('role', 'menu');
+    for (const part of Object.keys(ATTRS) as Part[]) {
+      const item = doc.createElement('button');
+      item.type = 'button';
+      item.dataset.part = part;
+      item.setAttribute('role', 'menuitemcheckbox');
+      item.setAttribute('aria-checked', String(state[part]));
+      item.textContent = `Ocultar: ${LABELS[part].toLowerCase()}`;
+      m.append(item);
+    }
+    m.addEventListener('click', (event) => {
+      const part = (event.target as Element | null)?.closest<HTMLElement>('button[data-part]')?.dataset.part as Part | undefined;
       if (!part || !(part in ATTRS)) return;
-      state[part] = !state[part];
-      save(state);
-      apply();
-      refresh();
+      set({ ...state, [part]: !state[part] });
+      for (const item of m.querySelectorAll<HTMLElement>('button[data-part]')) item.setAttribute('aria-checked', String(state[item.dataset.part as Part]));
     });
-    return el;
+    const r = button.getBoundingClientRect();
+    m.style.top = `${Math.round(r.bottom + 6)}px`;
+    m.style.right = `${Math.max(8, Math.round(innerWidth - r.right))}px`;
+    doc.body.append(m);
+    menu = m;
+    doc.addEventListener('pointerdown', onOutside, true);
+    doc.addEventListener('keydown', onEsc, true);
   };
 
-  // Los botones cuelgan del <body> (fuera de lo que redibuja React), así que se crean una sola vez y no hace falta vigilar el DOM.
-  // El botón de la franja solo se ve donde hay franja (panel de monitoreo): eso lo decide el CSS con :has().
-  const refresh = (): void => {
-    if (!box) {
-      box = build();
-      doc.body.append(box);
+  function paint(): void {
+    if (!button) return;
+    const any = state.strip || state.rail;
+    const label = any ? 'Mostrar todo (clic derecho: elegir)' : 'Ocultar franja y menú lateral (clic derecho: elegir)';
+    if (button.title !== label) {
+      button.title = label;
+      button.setAttribute('aria-label', label);
+      button.innerHTML = any ? LEAVE : ENTER;
     }
-    for (const b of box.querySelectorAll<HTMLElement>('button[data-act]')) b.setAttribute('aria-pressed', String(state[b.dataset.act as Part]));
+    button.setAttribute('aria-pressed', String(any));
+  }
+
+  const mount = (): void => {
+    const set_ = doc.querySelector(BUTTONSET);
+    if (!set_) return;
+    if (button?.isConnected && button.previousElementSibling === set_) return;
+    if (!button) {
+      button = doc.createElement('button');
+      button.type = 'button';
+      button.className = 'gv-hidebtn';
+      button.addEventListener('click', () => {
+        closeMenu();
+        set(nextAll(state));
+      });
+      button.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        if (menu) closeMenu();
+        else openMenu();
+      });
+    }
+    set_.after(button);
+    paint();
   };
 
-  const start = guard('ocultar panel', refresh);
-  if (doc.body) start();
-  else doc.addEventListener('DOMContentLoaded', start, { once: true });
+  apply();
+  // Otra pestaña de Gavriel cambió la elección
+  window.addEventListener('storage', (event) => {
+    if (event.key === KEY) {
+      state = readState(storage);
+      apply();
+    }
+  });
+  // Sin observador propio: quien llama invoca `mount` en una pasada que ya existe (es una sola consulta y vuelve enseguida)
+  return { mount: guard('ocultar panel', mount) };
 }

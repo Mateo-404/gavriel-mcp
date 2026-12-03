@@ -304,8 +304,10 @@ function main(): void {
   // (al volver a verla, el observador del DOM repinta)
   const decorate = guard('indicadores', (): void => {
     if (document.hidden) return;
+    hideButton?.mount();
     page.snapshot(paint);
   });
+  let hideButton: ReturnType<typeof installPanelHide> | undefined;
 
   let timer: number | undefined;
   const schedule = (): void => {
@@ -805,7 +807,7 @@ function main(): void {
   installArrowPaste(); // pegar el nombre del último contacto en la resolución agrega « →»
   const start = (): void => {
     watchDom(decorate, { delayMs: 150, fallbackMs: 1500, name: 'indicadores' });
-    installPanelHide();
+    hideButton = installPanelHide();
     document.addEventListener('focusin', (event) => {
       if (!isEditable(event.target)) schedule(); // enfocar un campo de texto no cambia ningún indicador
     });
