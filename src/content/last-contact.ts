@@ -13,6 +13,7 @@
  * No consulta la API ni toca el token: usa solo lo que la propia pantalla muestra.
  */
 import { isPhoneEventTitle, newestFirst, parseCalledContact, parseEventTimestamp } from '../shared/contact-events';
+import { activateTab, waitFor } from './async';
 
 const CARD = '.account-analysis-event-item';
 const ADVANCED_TOGGLE = 'button[aria-label="Búsqueda avanzada"]';
@@ -26,8 +27,6 @@ export interface LastContactDeps {
   /** Camino rápido: el nombre ya conocido por los datos que Gavriel recibió (sin tocar la pantalla). */
   known?: () => string | null;
 }
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Lo que se agrega al pegar el nombre en la resolución: un espacio y una flecha, para seguir escribiendo. */
 export const withArrow = (name: string): string => `${name} →`;
@@ -63,21 +62,6 @@ export function installArrowPaste(doc: Document = document): () => void {
   };
   doc.addEventListener('paste', onPaste, true);
   return () => doc.removeEventListener('paste', onPaste, true);
-}
-
-async function waitFor<T>(read: () => T | null | undefined, ms: number): Promise<T | null> {
-  for (let waited = 0; waited < ms; waited += 50) {
-    const value = read();
-    if (value) return value;
-    await sleep(50);
-  }
-  return read() ?? null;
-}
-
-/** Radix Tabs activa la pestaña con mousedown/foco, no con click. */
-function activateTab(tab: HTMLElement): void {
-  tab.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
-  tab.focus({ preventScroll: true });
 }
 
 /** Copia al portapapeles: la API moderna y, si el navegador la rechaza, el método clásico. */

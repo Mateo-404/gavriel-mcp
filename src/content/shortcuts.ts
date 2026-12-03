@@ -29,6 +29,8 @@ import { createCallCard } from './call-card';
 import { createCallMute } from './call-mute';
 import { createCallRound } from './call-round';
 import { createRoundReturn } from './round-return';
+import { LOCK_MS, createCallActions } from './call-actions';
+import { sleep, waitFor } from './async';
 import { plainDigit, typeDigit } from './dial-input';
 import { createClientCopy } from './client-copy';
 import { createAlertSender } from './alerts';
@@ -44,7 +46,6 @@ import { createToast } from './toast';
 import { createLastContact, installArrowPaste } from './last-contact';
 import { createMusic } from './music-feature';
 import {
-  type Contact,
   FAB_OPEN,
   MENU_TOGGLE,
   createPage,
@@ -76,11 +77,8 @@ type Action = PrimaryAction;
 const FILTER_KEYS = ['Q', 'W', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'];
 /** Atributo de <html> mientras se mantiene Alt: el CSS muestra solo entonces los indicadores Alt+N. */
 const ALT_ATTR = 'data-gv-alt';
-const LOCK_MS = 1500;
 /** Pausa entre cortar una llamada y marcar al siguiente de la ronda. */
 const ROUND_PAUSE_MS = 5000;
-/** Si Ctrl+Enter significaba «cortar» hace menos de esto, la primera pulsación no atiende una entrante (era para cortar). */
-const ANSWER_GUARD_MS = 2000;
 /** Cuánto hay que mantener Alt (sin otra tecla) para que se abra el menú de contactos. */
 const PEEK_DELAY_MS = 350;
 const MAX_SHORTCUT_DIGIT = 9;
@@ -88,20 +86,13 @@ const MAX_SHORTCUT_DIGIT = 9;
 function main(): void {
   let enabled: boolean = DEFAULT_SETTINGS.shortcutsEnabled;
   let roundOn: boolean = DEFAULT_SETTINGS.callRound;
-  let lastCallAt = 0;
   let lastOpenAt = 0;
-  let hangingUp = false;
-  /** Última vez que Ctrl+Enter significaba «cortar» (ver ANSWER_GUARD_MS). */
-  let lastHangupShownAt = 0;
-  let closing = false;
-  let callingFromMenu = false;
   /** La llamada en marcha la pidió la ronda (Alt+Enter): la cuenta round-next, no el oyente de clics. */
   let roundCalling = false;
   let peekTimer: number | undefined;
   let peekOpened = false; // el menú lo abrimos nosotros al mantener Alt
 
   const root = document.documentElement;
-  const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
   const page = createPage();
   const {
@@ -238,7 +229,7 @@ function main(): void {
       bulkButton: () => !!panel.bulkButton(),
       closeButton: () => !!findCloseIntervention(),
     });
-    if (action === 'hangup') lastHangupShownAt = Date.now(); // para no atender una entrante justo después de «cortar» (ver ANSWER_GUARD_MS)
+    if (action === 'hangup') calls.markHangupShown(); // para no atender una entrante justo después de «cortar» (ver ANSWER_GUARD_MS)
     return action;
   };
 
@@ -380,71 +371,30 @@ function main(): void {
     events.openNth(position);
   };
 
-  const startCall = (contact: Contact): void => {
-    toast(`Llamando a ${contact.name}…`);
-    contact.button.click();
-  };
-
-  const waitFor = async <T>(read: () => T | null | undefined, ms: number): Promise<T | null | undefined> => {
-    for (let waited = 0; waited < ms; waited += 50) {
-      const value = read();
-      if (value) return value;
-      await sleep(50);
-    }
-    return read();
-  };
-
-  /**
-   * Llama al contacto N desde cualquier pestaña de la cuenta. Si la lista de contactos no está a la vista (Gavriel solo
-   * dibuja la pestaña activa), usa el menú "Llamar a…" del botón flotante: lo abre, elige el contacto y, si hizo falta
-   * abrirlo, lo deja cerrado.
-   */
-  const callContact = async (position: number): Promise<boolean> => {
-    const refuse = (message: string): boolean => {
-      toast(message);
-      return false;
-    };
-    if (isCalling()) return refuse('Ya hay una llamada en curso (Ctrl+Enter para cortar)');
-    if (modalOpen()) return refuse('Cerrá el menú o diálogo abierto para llamar');
-    if (callingFromMenu || Date.now() - lastCallAt < LOCK_MS) return false; // evita llamadas dobles
-
-    const listed = findContacts().find((c) => c.position === position);
-    if (listed) {
-      if (listed.button.disabled) return refuse(`No se puede llamar a ${listed.name}`);
-      lastCallAt = Date.now();
-      startCall(listed);
-      return true;
-    }
-    if (findContacts().length > 0) return refuse(`No hay contacto ${position} en esta cuenta`);
-
-    const toggle = document.querySelector<HTMLButtonElement>(MENU_TOGGLE);
-    if (!toggle || !visible(toggle)) return refuse('Abrí una cuenta para llamar a sus contactos');
-
-    let started = false;
-    callingFromMenu = true;
-    try {
-      const wasOpen = toggle.getAttribute('aria-expanded') === 'true';
-      if (!wasOpen) toggle.click();
-      const menuContacts = await waitFor(() => {
-        const found = findMenuContacts();
-        return found.length > 0 ? found : null;
-      }, 700);
-      const target = menuContacts?.find((c) => c.position === position);
-      if (!target) {
-        toast(`No hay contacto ${position} en esta cuenta`);
-      } else {
-        lastCallAt = Date.now();
-        startCall(target); // Gavriel inicia la llamada y cierra el menú
-        started = true;
-      }
-      await sleep(250);
-      if (!wasOpen && toggle.getAttribute('aria-expanded') === 'true') toggle.click(); // no lo dejamos abierto
-    } finally {
-      callingFromMenu = false;
-      schedule();
-    }
-    return started;
-  };
+  // Llamar, cortar, cerrar y Ctrl+Enter: ver call-actions.ts (con su prueba)
+  const calls = createCallActions({
+    isCalling,
+    modalOpen,
+    findContacts,
+    findMenuContacts,
+    findHangup,
+    callingFab,
+    findAnswer,
+    findCloseIntervention,
+    dialInput,
+    dialButtonFor,
+    visible,
+    ownText,
+    menuToggleSelector: MENU_TOGGLE,
+    fabOpenSelector: FAB_OPEN,
+    toast,
+    schedule: () => schedule(),
+    sip,
+    confirmDialog: () => dialogConfirm.confirm(),
+    openCloseSelected: () => void closeSelected.open(),
+    openBulk: () => void panel.openBulk(),
+  });
+  const { callContact, hangUp, runPrimary } = calls;
 
   /**
    * Alt+Enter: siguiente contacto de la ronda. Con una llamada en curso, la corta primero. Solo cuenta una llamada si de
@@ -456,7 +406,7 @@ function main(): void {
     modalOpen,
     isCalling,
     hangUpDirect: () => sip.run('hangup'),
-    hangUpUi: () => hangUp(), // hangUp se declara más abajo
+    hangUpUi: () => hangUp(),
     waitFor,
     sleep,
     toast,
@@ -472,9 +422,7 @@ function main(): void {
     },
     disarmAuto: () => autoRound.disarm(), // autoRound se declara más abajo
     armAuto: () => autoRound.arm(),
-    resetCallLock: () => {
-      lastCallAt = 0;
-    },
+    resetCallLock: () => calls.resetCallLock(),
     repaint: () => schedule(),
     pauseMs: ROUND_PAUSE_MS,
   });
@@ -490,7 +438,7 @@ function main(): void {
     ringTimeoutMs: () => autoSeconds * 1000,
     accountId: currentAccountId,
     hangUp: async () => {
-      if (isCalling()) await hangUp(); // hangUp se declara más abajo; si la llamada ya terminó, no se toca la interfaz
+      if (isCalling()) await hangUp(); // si la llamada ya terminó, no se toca la interfaz
     },
     next: (why) => void roundNext(why),
     say: toast,
@@ -505,126 +453,6 @@ function main(): void {
         });
     },
   });
-
-  /** Radix Tabs activa la pestaña con mousedown/foco, no con click. */
-  const activateTab = (tab: HTMLElement): void => {
-    tab.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
-    tab.focus();
-  };
-
-  const hangUp = async (): Promise<void> => {
-    hangingUp = true;
-    try {
-      let button = findHangup();
-      let openedPanel = false;
-      if (!button) {
-        // Solo se abre si está cerrado: el botón rojo dice "Abrir softphone".
-        // Si ya está abierto (dice "Minimizar"), basta con volver a "Marcador".
-        const red = callingFab();
-        const fab = red ? (red.matches(FAB_OPEN) ? red : null) : document.querySelector<HTMLButtonElement>(FAB_OPEN);
-        if (fab) {
-          fab.click();
-          openedPanel = true;
-        }
-        button = (await waitFor(() => {
-          const found = findHangup();
-          if (found) return found;
-          const marcador = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(
-            (t) => ownText(t) === 'Marcador' && t.getAttribute('aria-selected') === 'false',
-          );
-          if (marcador) activateTab(marcador);
-          return null;
-        }, 900)) as HTMLButtonElement | undefined;
-      }
-      if (!button) return toast('No encontré el botón de colgar');
-      toast('Cortando llamada…');
-      button.click();
-      if (openedPanel) {
-        // lo dejamos como estaba: panel minimizado
-        await sleep(250);
-        document.querySelector<HTMLButtonElement>('button[aria-label="Minimizar softphone"]')?.click();
-      }
-    } finally {
-      hangingUp = false;
-      schedule();
-    }
-  };
-
-  /**
-   * Abre el formulario de "Cerrar intervención" y deja el cursor listo en "Resolución". El formulario es un diálogo de Radix:
-   * al abrirse manda el foco al primer control (el selector de Categoría, id="category"), así que se espera a que aparezca
-   * el textarea (id="resolution") y se lo enfoca. Confirmar sigue siendo manual: el botón queda deshabilitado hasta completar
-   * Categoría y Resolución.
-   */
-  const openCloseIntervention = async (): Promise<void> => {
-    const button = findCloseIntervention();
-    if (!button) return;
-    closing = true;
-    try {
-      toast('Cerrar intervención: escribí la resolución');
-      button.click();
-      const area = await waitFor(() => {
-        const field = document.getElementById('resolution');
-        return field instanceof HTMLTextAreaElement && visible(field) ? field : null;
-      }, 2000);
-      if (!area) return;
-      // Radix enfoca Categoría al abrir; se enfoca Resolución después y se vuelve a comprobar
-      for (const pause of [150, 300]) {
-        await sleep(pause);
-        if (document.activeElement !== area) area.focus();
-      }
-    } finally {
-      closing = false;
-      schedule();
-    }
-  };
-
-  const runPrimary = (action: Action): void => {
-    if (action === 'confirm') {
-      dialogConfirm.confirm();
-    } else if (action === 'hangup') {
-      if (hangingUp) return;
-      // Primero se llama a hangup() del softphone (lo mismo que hace «Colgar», sin abrir panel ni pestañas);
-      // si no se lo encuentra, se hace el recorrido por la interfaz de siempre
-      hangingUp = true;
-      void sip.run('hangup').then((direct) => {
-        hangingUp = false;
-        if (direct) {
-          toast('Llamada cortada');
-          schedule();
-        } else if (isCalling()) {
-          void hangUp(); // respaldo por la interfaz, solo si sigue habiendo llamada
-        }
-      });
-    } else if (action === 'closeSelected') {
-      void closeSelected.open();
-    } else if (action === 'bulk') {
-      toast('Procesar masivo: escribí el motivo');
-      void panel.openBulk();
-    } else if (action === 'close') {
-      if (!closing) void openCloseIntervention();
-    } else if (action === 'answer') {
-      // Si hace un instante Ctrl+Enter era «cortar», la tecla era para eso: no se atiende la que entra justo ahora
-      if (Date.now() - lastHangupShownAt < ANSWER_GUARD_MS) {
-        lastHangupShownAt = 0; // una sola vez: la próxima pulsación sí atiende
-        return toast('Entró una llamada: Ctrl+Enter de nuevo para atender');
-      }
-      void sip.run('answer').then((direct) => {
-        toast('Atendiendo llamada…');
-        if (!direct) findAnswer()?.click();
-        schedule();
-      });
-    } else {
-      const input = dialInput();
-      const dial = input && dialButtonFor(input);
-      const now = Date.now();
-      if (input && dial && !dial.disabled && now - lastCallAt >= LOCK_MS) {
-        lastCallAt = now;
-        toast(`Llamando a ${input.value.trim()}…`);
-        dial.click();
-      }
-    }
-  };
 
   // ---------- Teclado ----------
 
