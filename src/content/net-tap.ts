@@ -123,6 +123,8 @@ export function installNetTap(): void {
       if (hit && serveFromCache(this, url, hit)) return; // el segundo pedido idéntico se responde desde memoria
       this.addEventListener('load', () => {
         try {
+          // Solo texto o JSON: un arraybuffer o un blob no se puede guardar como texto (se serviría vacío)
+          if (this.responseType !== '' && this.responseType !== 'text' && this.responseType !== 'json') return;
           cache.set(key, {
             status: this.status,
             statusText: this.statusText,
