@@ -159,7 +159,8 @@ function main(): void {
       // Alt+Enter y arma el piloto. La de Alt+Enter ya la cuenta round-next (roundCalling evita contarla dos veces)
       if (!button || roundCalling || !enabled || !roundOn) return;
       const hit = [...findContacts(), ...findMenuContacts()].find((c) => c.button === button);
-      if (hit && round.commitManual(hit.position, hit.name)) autoRound.arm();
+      if (hit && round.commitManual(hit.position, hit.name)) armAuto();
+      else if (hit && autoOn && autoMode !== 'off') toast(`${hit.name} ya se llamó en esta ronda: la automática no mira esta llamada`);
     },
   });
   const panel = createPanelActions({ visible, ownText });
@@ -182,7 +183,13 @@ function main(): void {
     accountId: currentAccountId,
     repaint: () => schedule(),
     // Botón «Automático / Manual» de la barra: alterna entre la ronda de siempre y la que sigue sola
-    auto: { mode: () => autoMode, toggle: () => void writeSettings({ autoRoundMode: autoMode === 'live' ? 'off' : 'live' }) },
+    // El botón muestra lo que de verdad pasa: sin el interruptor «Ronda automática» de Opciones es Manual. Pasar a Automático
+    // prende también ese interruptor (antes decía «Automático» con el interruptor apagado y no hacía nada)
+    auto: {
+      mode: () => (autoOn ? autoMode : 'off'),
+      toggle: () => void writeSettings(autoOn && autoMode === 'live' ? { autoRoundMode: 'off' } : { autoRoundMode: 'live', autoRound: true }),
+      armed: () => autoRound.armed(),
+    },
     accountName: (id) => dataStore.account(id)?.name,
   });
   // «Volver a <cuenta>»: con una ronda en curso y el operador en otra pantalla (ver round-return.ts)
@@ -421,7 +428,7 @@ function main(): void {
       }
     },
     disarmAuto: () => autoRound.disarm(), // autoRound se declara más abajo
-    armAuto: () => autoRound.arm(),
+    armAuto: () => armAuto(),
     resetCallLock: () => calls.resetCallLock(),
     repaint: () => schedule(),
     pauseMs: ROUND_PAUSE_MS,
@@ -430,6 +437,8 @@ function main(): void {
 
   // Avance automático de la ronda (ver auto-round.ts): decide solo cuándo cortar y seguir; en modo prueba solo avisa
   let autoMode: AutoMode = 'test';
+  /** Interruptor «Ronda automática» de Opciones. */
+  let autoOn = false;
   let autoSeconds = 50;
   let logQueue: Promise<unknown> = Promise.resolve();
   const autoRound = createAutoRound({
@@ -441,8 +450,12 @@ function main(): void {
       if (isCalling()) await hangUp(); // si la llamada ya terminó, no se toca la interfaz
     },
     next: (why) => void roundNext(why),
-    say: toast,
+    say: (message) => {
+      toast(message);
+      schedule(); // el botón de la barra deja de decir «mirando» si se desarmó
+    },
     record: (entry) => {
+      schedule();
       // Se guarda en el registro de Opciones (las últimas ROUND_LOG_MAX llamadas)
       // En fila: dos registros seguidos (apertura y cierre de la misma llamada) no se pisan al leer y escribir
       logQueue = logQueue
@@ -453,6 +466,12 @@ function main(): void {
         });
     },
   });
+
+  /** Arma el piloto (la llamada de la ronda arrancó) y lo muestra en la barra. */
+  const armAuto = (): void => {
+    autoRound.arm();
+    schedule();
+  };
 
   // ---------- Teclado ----------
 
@@ -648,7 +667,11 @@ function main(): void {
     mascot: (value) => mascot.setEnabled(value),
     closeSelected: (value) => closeSelected.setEnabled(value),
     observationTip: (value) => observationTip.setEnabled(value),
-    autoRound: (value) => autoRound.setEnabled(value),
+    autoRound: (value) => {
+      autoOn = value;
+      autoRound.setEnabled(value);
+      schedule(); // repinta el botón de la barra
+    },
     autoRoundSeconds: (value) => {
       autoSeconds = value;
     },

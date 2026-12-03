@@ -578,6 +578,9 @@ button[title="No tenés permiso para desactivar el sonido"] { display: none !imp
 .gv-round-auto:focus-visible { outline: 2px solid var(--ring, #a9e6bd); outline-offset: 1px; }
 .gv-round-auto[data-mode="live"] { background: var(--primary, #a9e6bd); border-color: var(--primary, #a9e6bd); color: var(--primary-foreground, #00170e); }
 .gv-round-auto[data-mode="test"] { border-style: dashed; }
+/* El piloto está mirando la llamada: un punto que late a la izquierda del texto */
+.gv-round-auto[data-armed]::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: currentColor; vertical-align: 1px; animation: gv-rr-pulse 1.4s ease-in-out infinite; }
+html[data-gv-noanim] .gv-round-auto[data-armed]::before { animation: none; }
 
 /* ===== Cierre rápido de las cuentas seleccionadas (Ctrl+Enter con tarjetas seleccionadas en el panel) =====
  * Una hoja de cierre: título, una fila por cuenta con su estado real, la categoría (número + nombre), la resolución y los atajos.
