@@ -12,8 +12,10 @@ import {
   type RoundNumber,
   type RoundProgress,
   type RoundState,
+  type SavedRounds,
   createRoundStore,
   manualRound,
+  parseSavedRounds,
   markCalled,
   pickNext,
   progress,
@@ -37,6 +39,20 @@ export interface CallRoundDeps {
   repaint: () => void;
   /** Botón «Automático / Manual» de la barra (ver auto-round.ts): modo actual y cómo cambiarlo. Sin esto, no se dibuja. */
   auto?: { mode: () => 'off' | 'test' | 'live'; toggle: () => void };
+  /** Nombre de la cuenta (para el aviso «Volver»; se guarda al contar la primera llamada). */
+  accountName?: (id: string) => string | undefined;
+  /** Dónde se guarda la ronda para que una recarga no la pierda (por defecto sessionStorage: solo esta pestaña). */
+  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
+}
+
+const SAVE_KEY = 'gv-call-round';
+
+function defaultStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
 }
 
 const ATTR = 'data-gv-round';
@@ -58,7 +74,7 @@ export interface CallRound {
   commitManual: (position: number, name: string) => boolean;
   /** Cuenta donde corre la ronda (la de la última llamada contada), mientras tenga llamadas y no se haya cerrado. */
   active: () => ActiveRound | null;
-  /** «×» del botón «Volver a la cuenta»: deja de recordarla (los conteos no se tocan). */
+  /** «×» del aviso «Volver»: lo oculta hasta que volvés a la cuenta de la ronda (los conteos no se tocan). */
   dismiss: () => void;
   /** La intervención terminó: la ronda de la cuenta vuelve a cero (sin cuenta abierta, todas). */
   forget: (all?: boolean, accountId?: string | null) => void;
@@ -67,6 +83,8 @@ export interface CallRound {
 /** Ronda en curso para el botón «Volver»: cuenta, avance y si la última llamada contada sigue sonando o hablando. */
 export interface ActiveRound extends RoundProgress {
   id: string;
+  /** Nombre de la cuenta, si se conoció al contar la llamada. */
+  name: string | null;
   label: string;
   /** La llamada que marcó la ronda (y no otra) todavía no terminó según la marca «llamando». */
   calling: boolean;
@@ -86,7 +104,7 @@ function paintAuto(button: HTMLButtonElement, mode: 'off' | 'test' | 'live'): vo
         : 'Manual: la ronda avanza con Alt+Enter. Tocá para que siga sola.';
 }
 
-export function createCallRound({ isCalling, accountId, repaint, auto }: CallRoundDeps): CallRound {
+export function createCallRound({ isCalling, accountId, repaint, auto, accountName, storage = defaultStorage() }: CallRoundDeps): CallRound {
   const store = createRoundStore();
   let enabled = true;
   let bar: HTMLDivElement | undefined;
@@ -96,6 +114,31 @@ export function createCallRound({ isCalling, accountId, repaint, auto }: CallRou
   let calling: { accountId: string; index: number; name: string; at: number; seen: boolean } | null = null;
   /** Cuenta de la ronda en curso (para «Volver a la cuenta»). */
   let roundAccount: string | null = null;
+  let roundName: string | null = null;
+  /** «×»: oculto hasta que se vuelve a la cuenta de la ronda (al salir otra vez reaparece). */
+  let hiddenUntilBack = false;
+
+  // Una recarga de la página (o de la extensión) no pierde la ronda: se guarda en la pestaña y se recupera al arrancar
+  const saved = parseSavedRounds((() => {
+    try {
+      return storage?.getItem(SAVE_KEY) ?? null;
+    } catch {
+      return null;
+    }
+  })());
+  if (saved) {
+    for (const [id, state] of saved.states) store.set(id, state);
+    roundAccount = saved.account;
+    roundName = saved.name;
+  }
+  const save = (): void => {
+    try {
+      if (!roundAccount && store.entries().every(([, s]) => !s.rows.some((r) => r.calls > 0))) storage?.removeItem(SAVE_KEY);
+      else storage?.setItem(SAVE_KEY, JSON.stringify({ account: roundAccount, name: roundName, states: store.entries() } satisfies SavedRounds));
+    } catch {
+      /* sin guardar: la ronda sigue en memoria */
+    }
+  };
   const checks = new WeakMap<HTMLElement, HTMLInputElement>();
   const positions = new WeakMap<HTMLInputElement, number>(); // fila a la que pertenece cada tilde
   const decorated = new Set<HTMLElement>();
@@ -113,6 +156,7 @@ export function createCallRound({ isCalling, accountId, repaint, auto }: CallRou
 
   const update = (id: string, fn: (s: RoundState) => RoundState): void => {
     store.set(id, fn(store.get(id)));
+    save();
     repaint();
   };
 
@@ -183,7 +227,6 @@ export function createCallRound({ isCalling, accountId, repaint, auto }: CallRou
     setEnabled(on) {
       enabled = on;
       if (!on) {
-        roundAccount = null;
         calling = null;
         clearAll();
       }
@@ -246,7 +289,10 @@ export function createCallRound({ isCalling, accountId, repaint, auto }: CallRou
       if (!id) return;
       const name = store.get(id).rows[position - 1]?.name ?? '';
       calling = { accountId: id, index: position - 1, name, at: Date.now(), seen: false };
+      if (roundAccount !== id) roundName = null;
       roundAccount = id;
+      roundName = accountName?.(id) ?? roundName;
+      hiddenUntilBack = false;
       update(id, (s) => markCalled(s, position - 1, round));
     },
 
@@ -263,14 +309,17 @@ export function createCallRound({ isCalling, accountId, repaint, auto }: CallRou
 
     active() {
       if (!roundAccount) return null;
+      if (accountId() === roundAccount) hiddenUntilBack = false; // volviste: la próxima salida vuelve a mostrarlo
+      if (hiddenUntilBack) return null;
       const state = store.get(roundAccount);
       if (!state.rows.some((row) => row.calls > 0)) return null;
+      roundName ??= accountName?.(roundAccount) ?? null;
       const p = progress(state);
-      return { ...p, id: roundAccount, label: progressLabel(p), calling: calling?.accountId === roundAccount };
+      return { ...p, id: roundAccount, name: roundName, label: progressLabel(p), calling: calling?.accountId === roundAccount };
     },
 
     dismiss() {
-      roundAccount = null;
+      hiddenUntilBack = true;
       repaint();
     },
 
@@ -278,8 +327,12 @@ export function createCallRound({ isCalling, accountId, repaint, auto }: CallRou
       if (all) store.clear();
       else if (id) store.clear(id);
       else return;
-      if (all || id === roundAccount) roundAccount = null;
+      if (all || id === roundAccount) {
+        roundAccount = null;
+        roundName = null;
+      }
       if (all || calling?.accountId === id) calling = null;
+      save();
       repaint();
     },
   };

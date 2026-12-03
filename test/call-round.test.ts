@@ -4,6 +4,7 @@ import {
   manualRound,
   markCalled,
   newRound,
+  parseSavedRounds,
   pickNext,
   progress,
   progressLabel,
@@ -110,6 +111,18 @@ describe('ronda de llamadas', () => {
     store.set('c', start('C'));
     expect(store.get('a').rows).toEqual([]); // la más vieja se fue
     expect(store.get('c').rows).toHaveLength(1);
+  });
+});
+
+describe('ronda guardada en la pestaña', () => {
+  test('lo guardado con forma rara se descarta sin romper', () => {
+    expect(parseSavedRounds(null)).toBeNull();
+    expect(parseSavedRounds('{roto')).toBeNull();
+    expect(parseSavedRounds('{"states":"x"}')).toBeNull();
+    const ok = parseSavedRounds(
+      JSON.stringify({ account: 'A1', name: 'X', states: [['A1', { round: 1, rows: [{ name: 'Ana', included: true, calls: 1, callable: true }, { name: 9 }] }], ['B', { round: 7, rows: [] }]] }),
+    );
+    expect(ok).toEqual({ account: 'A1', name: 'X', states: [['A1', { round: 1, rows: [{ name: 'Ana', included: true, calls: 1, callable: true }] }]] });
   });
 });
 
