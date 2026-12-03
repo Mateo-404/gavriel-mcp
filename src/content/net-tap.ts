@@ -11,7 +11,8 @@
  * versión de cada respuesta y se reenvía cuando el aislado lo pide (evento de repetición).
  */
 import { TAP_EVENT, TAP_REPLAY_EVENT } from '../shared/constants';
-import { ResponseCache, isApiPath, isMutation } from '../shared/dedupe';
+import { HEAVY_TTL_MS, ResponseCache, isApiPath, isHeavyList, isMutation } from '../shared/dedupe';
+import { fixEmptySort } from '../shared/request-fixes';
 import { parsePending } from '../shared/event-alerts';
 import { classifyUrl, parseAccount, parseCalls } from '../shared/gavriel-data';
 import { serveFromCache } from './xhr-dedupe';
@@ -36,6 +37,7 @@ const dedupeOn = (): boolean => document.documentElement.hasAttribute('data-gv-d
 
 export function installNetTap(): void {
   const responses = new ResponseCache();
+  const heavy = new ResponseCache(HEAVY_TTL_MS); // listas pesadas que casi no cambian (2 min): ver isHeavyList
   const latest = new Map<string, string>(); // 'calls' | 'account:<id>' -> detalle ya serializado
 
   const emit = (key: string, detail: string): void => {
@@ -78,10 +80,12 @@ export function installNetTap(): void {
 
   const open = XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open = function (this: XMLHttpRequest, method: string, url: string | URL, ...rest: unknown[]) {
-    this.__gvUrl = String(url);
+    // Único cambio a un pedido de la página: quitar el `sortBy=` vacío de la lista de cuentas (el servidor lo rechaza con 400)
+    const fixed = typeof url === 'string' ? fixEmptySort(url, String(method)) : url;
+    this.__gvUrl = String(fixed);
     this.__gvMethod = String(method);
     this.__gvAuth = undefined;
-    return (open as (...a: unknown[]) => void).call(this, method, url, ...rest);
+    return (open as (...a: unknown[]) => void).call(this, method, fixed, ...rest);
   } as typeof XMLHttpRequest.prototype.open;
 
   const setHeader = XMLHttpRequest.prototype.setRequestHeader;
@@ -98,14 +102,19 @@ export function installNetTap(): void {
     const url = this.__gvUrl;
     const method = this.__gvMethod ?? 'GET';
     // Cualquier escritura a la API puede cambiar lo guardado: se descarta todo
-    if (url && isMutation(method) && isApiPath(url)) responses.clear();
-    if (url && method.toUpperCase() === 'GET' && classifyUrl(url) === 'account' && dedupeOn()) {
+    if (url && isMutation(method) && isApiPath(url)) {
+      responses.clear();
+      heavy.clear();
+    }
+    // La cuenta (10 s, segundo pedido idéntico) y las listas pesadas de la lista cerrada (2 min) se responden desde memoria
+    const cache = url && method.toUpperCase() === 'GET' && dedupeOn() ? (classifyUrl(url) === 'account' ? responses : isHeavyList(url) ? heavy : undefined) : undefined;
+    if (url && cache) {
       const key = ResponseCache.key(url, this.__gvAuth);
-      const hit = responses.get(key);
+      const hit = cache.get(key);
       if (hit && serveFromCache(this, url, hit)) return; // el segundo pedido idéntico se responde desde memoria
       this.addEventListener('load', () => {
         try {
-          responses.set(key, {
+          cache.set(key, {
             status: this.status,
             statusText: this.statusText,
             text: this.responseType === '' || this.responseType === 'text' ? this.responseText : JSON.stringify(this.response),

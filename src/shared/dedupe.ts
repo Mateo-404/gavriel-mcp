@@ -49,8 +49,37 @@ export function headerValue(raw: string, name: string): string | null {
   return null;
 }
 
+/** Cuánto vive en memoria una lista pesada que casi no cambia (ver `isHeavyList`). */
+export const HEAVY_TTL_MS = 120_000;
+
+/**
+ * Listas pesadas que Gavriel vuelve a pedir completas cada vez que se entra a la pantalla (medido el 3/12/2026, primera visita):
+ *   /api/accounts?limit=100          444 KB · 1,5 s  (Tickets: desplegable de cuentas)
+ *   /api/cloud-devices-inventory     966 KB · 2,0 s  (Dispositivos)
+ *   /api/accounts/map-markers        249 KB · 0,9 s  (Mapa)
+ *   /api/connections?page=1&limit=30&sortBy=name&sortDirection=asc   79 KB · 0,6 s  (Eventos: filtro)
+ * Lista cerrada de pedidos EXACTOS (ruta y consulta idénticas): ninguna lista de eventos ni de cuentas con filtros o páginas.
+ */
+const HEAVY_LISTS = new Set([
+  '/api/accounts?limit=100',
+  '/api/cloud-devices-inventory',
+  '/api/accounts/map-markers',
+  '/api/connections?page=1&limit=30&sortBy=name&sortDirection=asc',
+]);
+
+export function isHeavyList(url: string): boolean {
+  try {
+    const u = new URL(url, 'https://app.gavriel.com.ar');
+    return u.origin === 'https://app.gavriel.com.ar' && HEAVY_LISTS.has(`${u.pathname}${u.search}`);
+  } catch {
+    return false;
+  }
+}
+
 export class ResponseCache {
   private entries = new Map<string, CachedResponse>();
+
+  constructor(private readonly ttlMs: number = DEDUPE_TTL_MS) {}
 
   /** La clave junta la URL absoluta y la sesión: otra sesión nunca ve esta respuesta. */
   static key(url: string, authorization: string | undefined): string {
@@ -60,7 +89,7 @@ export class ResponseCache {
   get(key: string, now = Date.now()): CachedResponse | undefined {
     const entry = this.entries.get(key);
     if (!entry) return undefined;
-    if (now - entry.at >= DEDUPE_TTL_MS) {
+    if (now - entry.at >= this.ttlMs) {
       this.entries.delete(key);
       return undefined;
     }
