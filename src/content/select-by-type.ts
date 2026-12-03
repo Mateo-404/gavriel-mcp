@@ -1,10 +1,11 @@
 /**
- * Selección por tipo de evento en el panel de monitoreo, para el cierre rápido (y el masivo de Gavriel).
+ * Selección por tipo de evento en el panel de monitoreo, como si fuera nativo de Gavriel.
  *
- * Gavriel solo deja un filtro por tipo a la vez, y al cambiar de filtro suelta la selección. Acá se agrega, debajo de sus filtros,
- * una fila «Seleccionar:» con un botón «Todas (N)» y un botón por cada tipo que hay en pantalla. Cada uno marca (o desmarca) las
- * casillas de sus tarjetas con un clic real sobre la casilla de Gavriel, así que se pueden combinar varios tipos (corte de energía +
- * batería baja) y después cerrar todo junto. No se guarda estado propio: lo marcado se lee siempre de las casillas.
+ * Gavriel solo deja un filtro por tipo a la vez y al cambiar de filtro suelta la selección. Acá los propios botones de filtro pasan a
+ * ser multiselección: un clic marca las casillas de todas las tarjetas de ese tipo (otro clic las desmarca) y el botón queda resaltado.
+ * Se pueden combinar varios tipos (corte de energía + batería baja) y cerrar todo junto con el cierre rápido. Al final de la fila de
+ * filtros se suma «Seleccionar todas». Con Alt apretado el clic hace lo de siempre (filtrar). No se guarda estado propio: lo marcado
+ * se lee siempre de las casillas de las tarjetas.
  *
  * Una tarjeta puede traer más de un tipo de evento: cuenta para cada uno de ellos.
  */
@@ -14,7 +15,9 @@ const CARD = '.monitoring-panel-event-card';
 const BOX = 'button[role="checkbox"]';
 const TYPE = '.monitoring-panel-event-block span.font-semibold';
 const FILTERS = '.monitoring-panel-toolbar-filters';
-export const BAR_CLASS = 'gv-seltype';
+const FILTER_BUTTON = 'button.monitoring-panel-filter-btn';
+export const ALL_CLASS = 'gv-selall';
+export const ON_ATTR = 'data-gv-on';
 
 export interface TypeGroup {
   name: string;
@@ -23,6 +26,8 @@ export interface TypeGroup {
 
 const boxOf = (card: Element): HTMLElement | null => card.querySelector<HTMLElement>(BOX);
 const isChecked = (card: Element): boolean => boxOf(card)?.getAttribute('aria-checked') === 'true';
+/** «Bateria Baja(1)» → «Bateria Baja». */
+export const typeOfButton = (button: Element): string => (button.textContent ?? '').replace(/\s*\(\d+\)\s*$/, '').trim();
 
 /** Las tarjetas con casilla, y las mismas agrupadas por tipo de evento (en orden de aparición). */
 export function readCards(doc: Document = document): { all: HTMLElement[]; groups: TypeGroup[] } {
@@ -58,68 +63,73 @@ export interface SelectByType {
 
 export function createSelectByType(doc: Document = document): SelectByType {
   let enabled = false;
-  let bar: HTMLElement | null = null;
   let stop: (() => void) | undefined;
-  let signature = '';
 
-  const remove = (): void => {
-    bar?.remove();
-    bar = null;
-    signature = '';
-  };
+  const visibleFilters = (): HTMLButtonElement[] => [...doc.querySelectorAll<HTMLButtonElement>(FILTER_BUTTON)].filter((b) => b.getClientRects().length > 0);
+  const allButton = (): HTMLButtonElement | null => doc.querySelector<HTMLButtonElement>(`button.${ALL_CLASS}`);
 
-  const button = (label: string, on: boolean, title: string, key: string): HTMLButtonElement => {
-    const b = doc.createElement('button');
-    b.type = 'button';
-    b.className = `gv-seltype-btn${on ? ' gv-on' : ''}`;
-    b.textContent = label;
-    b.title = title;
-    b.setAttribute('aria-pressed', String(on));
-    b.dataset.key = key;
-    return b;
+  const clear = (): void => {
+    allButton()?.remove();
+    for (const b of doc.querySelectorAll(`[${ON_ATTR}]`)) b.removeAttribute(ON_ATTR);
   };
 
   const refresh = (): void => {
-    if (!enabled) return remove();
-    const filters = [...doc.querySelectorAll<HTMLElement>(FILTERS)].find((el) => el.getClientRects().length > 0);
+    if (!enabled) return clear();
+    const buttons = visibleFilters();
     const { all, groups } = readCards(doc);
-    if (!filters || all.length === 0) return remove();
+    const container = buttons[0]?.closest<HTMLElement>(FILTERS) ?? [...doc.querySelectorAll<HTMLElement>(FILTERS)].find((el) => el.getClientRects().length > 0);
+    if (!container || all.length === 0) return clear();
+
+    for (const b of buttons) {
+      const group = groups.find((g) => g.name === typeOfButton(b));
+      const on = !!group && group.cards.every(isChecked);
+      if (b.hasAttribute(ON_ATTR) !== on) b.toggleAttribute(ON_ATTR, on);
+    }
 
     const everything = all.every(isChecked);
-    const next = JSON.stringify([everything, all.length, groups.map((g) => [g.name, g.cards.length, g.cards.every(isChecked)])]);
-    if (bar && bar.isConnected && bar.previousElementSibling === filters && next === signature) return;
-    signature = next;
-
-    if (!bar) {
-      bar = doc.createElement('div');
-      bar.className = BAR_CLASS;
-      bar.addEventListener('click', (event) => {
-        const target = (event.target as Element | null)?.closest<HTMLElement>('button[data-key]');
-        if (!target) return;
-        const current = readCards(doc);
-        const key = target.dataset.key ?? '';
-        toggleCards(key === '*' ? current.all : (current.groups.find((g) => g.name === key)?.cards ?? []));
-      });
+    let button = allButton();
+    if (!button || button.parentElement !== container) {
+      button?.remove();
+      button = doc.createElement('button');
+      button.type = 'button';
+      button.className = ALL_CLASS;
+      container.append(button);
     }
-    const label = doc.createElement('span');
-    label.className = 'gv-seltype-label';
-    label.textContent = 'Seleccionar:';
-    const items: Node[] = [label, button(everything ? 'Quitar todas' : `Todas (${all.length})`, everything, 'Marca o desmarca todas las tarjetas que se ven', '*')];
-    for (const g of groups) items.push(button(`${g.name} (${g.cards.length})`, g.cards.every(isChecked), g.name, g.name));
-    bar.replaceChildren(...items);
-    if (bar.previousElementSibling !== filters) filters.after(bar);
+    const label = everything ? 'Quitar selección' : `Seleccionar todas (${all.length})`;
+    if (button.textContent !== label) button.textContent = label;
+    if (button.hasAttribute(ON_ATTR) !== everything) button.toggleAttribute(ON_ATTR, everything);
+    if (container.lastElementChild !== button) container.append(button);
   };
 
   const run = guard('seleccionar por tipo', refresh);
+
+  const onClick = guard('seleccionar por tipo (clic)', (event: Event) => {
+    if (!enabled || !(event instanceof MouseEvent) || event.altKey) return;
+    const target = event.target instanceof Element ? event.target : null;
+    const all = target?.closest(`button.${ALL_CLASS}`);
+    const filter = target?.closest(FILTER_BUTTON);
+    if (!all && !filter) return;
+    if (filter?.hasAttribute('data-gv-native')) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const current = readCards(doc);
+    toggleCards(all ? current.all : (current.groups.find((g) => g.name === typeOfButton(filter!))?.cards ?? []));
+    run();
+  });
+
   return {
     refresh: run,
     setEnabled(on) {
+      if (on === enabled) return;
       enabled = on;
-      if (on && !stop) stop = watchDom(run, { delayMs: 120, fallbackMs: 1500, routes: /^\/monitoring-panel/, name: 'seleccion-tipo' });
-      if (!on) {
+      if (on) {
+        doc.addEventListener('click', onClick, true);
+        stop = watchDom(run, { delayMs: 120, fallbackMs: 1500, routes: /^\/monitoring-panel/, name: 'seleccion-tipo' });
+      } else {
+        doc.removeEventListener('click', onClick, true);
         stop?.();
         stop = undefined;
-        remove();
+        clear();
       }
     },
   };

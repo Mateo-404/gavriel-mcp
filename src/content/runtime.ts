@@ -31,7 +31,8 @@ const OWN = [
   '.gv-round-bar',
   '.gv-round-check',
   '.gv-mutebtn',
-  '.gv-seltype',
+  '.gv-panelbtns',
+  'button.gv-selall',
 ].join(', ');
 const reported = new Set<string>();
 
