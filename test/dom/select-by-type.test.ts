@@ -77,26 +77,28 @@ describe('filtro y selección por varios tipos (nativo)', () => {
     feature.setEnabled(false);
   });
 
-  test('«Seleccionar todas» marca lo que se ve y pasa a «Quitar selección», que deja todo como estaba', () => {
+  test('«Quitar selección» solo aparece mientras hay tipos elegidos y deja todo como estaba', () => {
     const feature = createSelectByType(doc);
     feature.setEnabled(true);
     feature.refresh();
+    expect(selectAll()).toBeNull();
+    filters()[2]!.click();
     const btn = selectAll()!;
     expect(btn.parentElement?.className).toBe('monitoring-panel-toolbar-filters');
-    expect(btn.textContent).toBe('Seleccionar todas (5)');
-    btn.click();
-    expect(checked()).toBe(5);
-    expect(selectAll()!.textContent).toBe('Quitar selección');
-    filters()[2]!.click();
+    expect(btn.textContent).toBe('Quitar selección');
     expect(shown()).toBe(1);
-    selectAll()!.click();
+    expect(checked()).toBe(1);
+    btn.click();
     expect(checked()).toBe(0);
     expect(shown()).toBe(5);
-    expect(selectAll()!.textContent).toBe('Seleccionar todas (5)');
-    feature.setEnabled(false);
     expect(selectAll()).toBeNull();
+    filters()[2]!.click();
+    filters()[2]!.click(); // sacar el único tipo elegido también la hace desaparecer
+    expect(selectAll()).toBeNull();
+    feature.setEnabled(false);
     expect(doc.querySelector('[data-gv-on]')).toBeNull();
   });
+
 
   test('sin tarjetas no hay botón', () => {
     mount([]);

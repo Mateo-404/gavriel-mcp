@@ -593,21 +593,22 @@ button[title="No tenés permiso para desactivar el sonido"] { display: none !imp
 .gv-closesel-footer button:disabled { opacity: 0.5; cursor: not-allowed; }
 @media (max-width: 520px) { .gv-closesel-hints { display: none; } .gv-closesel-footer { justify-content: flex-end; } }
 
-/* ===== Seleccionar por tipo: los filtros del panel son multiselección y suman «Seleccionar todas» ===== */
+/* ===== Seleccionar por tipo: los filtros del panel son multiselección y aparece «Quitar selección» ===== */
 button.monitoring-panel-filter-btn[data-gv-on] { background: color-mix(in srgb, currentColor 20%, transparent); box-shadow: inset 0 0 0 1px currentColor; font-weight: 600; }
 .monitoring-panel-event-card[data-gv-hide] { display: none !important; }
 button.gv-selall { padding: 5.6px 10.5px; border: 1px solid var(--border, #303030); border-radius: 6px; background: transparent; color: var(--muted-foreground, #bdbdbd); font: inherit; font-size: 12.25px; cursor: pointer; margin-left: auto; }
 button.gv-selall:hover { background: color-mix(in srgb, var(--foreground, #fff) 8%, transparent); color: var(--foreground, #f7f7f7); }
 button.gv-selall[data-gv-on] { border-color: var(--primary, #a9e6bd); color: var(--primary, #a9e6bd); }
 
-/* ===== Ocultar la franja de números/búsqueda y el menú lateral (botones abajo a la izquierda, solo al pasar el mouse) ===== */
-.gv-panelbtns { position: fixed; left: 100px; bottom: 0; z-index: 60; display: flex; gap: 6px; padding: 14px; opacity: 0.28; transition: opacity 0.15s; }
-html[data-gv-hide-rail] .gv-panelbtns { left: 8px; }
-.gv-panelbtns:hover, .gv-panelbtns:focus-within { opacity: 1; }
-.gv-panelbtns button { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--border, #303030); border-radius: 8px; background: var(--card, #1b1b1b); color: var(--foreground, #f7f7f7); cursor: pointer; }
-.gv-panelbtns button:hover { background: color-mix(in srgb, var(--card, #1b1b1b) 85%, var(--foreground, #fff)); }
-.gv-panelbtns button[aria-pressed="true"] { border-color: var(--primary, #a9e6bd); color: var(--primary, #a9e6bd); }
-html:not([data-gv-hide-strip]):not(:has(.monitoring-panel-kpi-card)) .gv-panelbtns button[data-act="strip"] { display: none; }
+/* ===== Ocultar la franja de números/búsqueda y el menú lateral (botón discreto en la barra de arriba) ===== */
+.gv-hidebtn { display: grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted-foreground, #9a9a9a); opacity: 0.5; cursor: pointer; transition: opacity 0.15s, background-color 0.15s; }
+.gv-hidebtn:hover, .gv-hidebtn:focus-visible, .gv-hidebtn[aria-pressed="true"] { opacity: 1; }
+.gv-hidebtn:hover { background: color-mix(in srgb, var(--foreground, #fff) 8%, transparent); }
+.gv-hidemenu { position: fixed; z-index: 70; display: flex; flex-direction: column; min-width: 15rem; padding: 4px; border: 1px solid var(--border, #303030); border-radius: 10px; background: var(--popover, var(--card, #1b1b1b)); box-shadow: 0 12px 32px rgb(0 0 0 / 0.5); }
+.gv-hidemenu button { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 0.8125rem; text-align: left; cursor: pointer; }
+.gv-hidemenu button::before { content: ""; flex: none; width: 14px; height: 14px; border: 1px solid var(--border, #555); border-radius: 4px; }
+.gv-hidemenu button[aria-checked="true"]::before { border-color: var(--primary, #a9e6bd); background: var(--primary, #a9e6bd); }
+.gv-hidemenu button:hover { background: color-mix(in srgb, var(--foreground, #fff) 9%, transparent); }
 html[data-gv-hide-strip] div.grid:has(> .monitoring-panel-kpi-card),
 html[data-gv-hide-strip] .monitoring-panel-toolbar > div:first-child:not(.monitoring-panel-toolbar-filters) { display: none !important; }
 html[data-gv-hide-rail] .layout-content-wrapper { padding-left: 0 !important; }

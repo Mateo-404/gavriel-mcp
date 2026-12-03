@@ -4,7 +4,7 @@
  * Gavriel solo deja un filtro por tipo a la vez y al cambiar de filtro suelta la selección. Acá los propios botones de filtro pasan a
  * ser multiselección: un clic en un tipo lo suma (se ven solo las tarjetas de los tipos elegidos y se marcan sus casillas); otro clic
  * lo saca. Con «Corte de energía» + «Batería baja» elegidos quedan a la vista y marcadas las de ambos, listas para el cierre rápido.
- * Al final de la fila de filtros hay «Seleccionar todas (N)», que pasa a «Quitar selección» (vuelve todo a como estaba). Con Alt
+ * Mientras haya tipos elegidos, al final de la fila de filtros aparece «Quitar selección» (vuelve todo a como estaba). Con Alt
  * apretado el clic hace lo de siempre (el filtro de Gavriel). Las casillas se marcan con un clic real sobre la casilla de Gavriel.
  *
  * Una tarjeta puede traer más de un tipo de evento: cuenta para cada uno de ellos.
@@ -101,19 +101,20 @@ export function createSelectByType(doc: Document = document): SelectByType {
       if (b.hasAttribute(ON_ATTR) !== on) b.toggleAttribute(ON_ATTR, on);
     }
 
-    const shown = all.filter(matches);
-    const resettable = active.size > 0 || all.some(isChecked);
+    // «Quitar selección» solo existe mientras hay tipos elegidos
     let button = allButton();
+    if (active.size === 0) {
+      button?.remove();
+      return;
+    }
     if (!button || button.parentElement !== container) {
       button?.remove();
       button = doc.createElement('button');
       button.type = 'button';
       button.className = ALL_CLASS;
+      button.textContent = 'Quitar selección';
       container.append(button);
     }
-    const label = resettable ? 'Quitar selección' : `Seleccionar todas (${shown.length})`;
-    if (button.textContent !== label) button.textContent = label;
-    if (button.hasAttribute(ON_ATTR) !== resettable) button.toggleAttribute(ON_ATTR, resettable);
     if (container.lastElementChild !== button) container.append(button);
   };
 
@@ -143,10 +144,10 @@ export function createSelectByType(doc: Document = document): SelectByType {
     event.stopImmediatePropagation();
     const current = readCards(doc);
     if (filter) toggleType(typeOfButton(filter));
-    else if (active.size > 0 || current.all.some(isChecked)) {
+    else {
       active.clear(); // «Quitar selección»: se ve todo de nuevo y no queda nada marcado
       setChecked(current.all, false);
-    } else setChecked(current.all, true);
+    }
     run();
   });
 
