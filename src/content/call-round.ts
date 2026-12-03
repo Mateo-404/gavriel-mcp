@@ -10,6 +10,7 @@
  */
 import {
   type RoundNumber,
+  type RoundProgress,
   type RoundState,
   createRoundStore,
   manualRound,
@@ -56,11 +57,19 @@ export interface CallRound {
    */
   commitManual: (position: number, name: string) => boolean;
   /** Cuenta donde corre la ronda (la de la última llamada contada), mientras tenga llamadas y no se haya cerrado. */
-  active: () => { id: string; label: string } | null;
+  active: () => ActiveRound | null;
   /** «×» del botón «Volver a la cuenta»: deja de recordarla (los conteos no se tocan). */
   dismiss: () => void;
   /** La intervención terminó: la ronda de la cuenta vuelve a cero (sin cuenta abierta, todas). */
   forget: (all?: boolean, accountId?: string | null) => void;
+}
+
+/** Ronda en curso para el botón «Volver»: cuenta, avance y si la última llamada contada sigue sonando o hablando. */
+export interface ActiveRound extends RoundProgress {
+  id: string;
+  label: string;
+  /** La llamada que marcó la ronda (y no otra) todavía no terminó según la marca «llamando». */
+  calling: boolean;
 }
 
 /** Texto y estado del botón «Automático / Manual». */
@@ -256,7 +265,8 @@ export function createCallRound({ isCalling, accountId, repaint, auto }: CallRou
       if (!roundAccount) return null;
       const state = store.get(roundAccount);
       if (!state.rows.some((row) => row.calls > 0)) return null;
-      return { id: roundAccount, label: progressLabel(progress(state)) };
+      const p = progress(state);
+      return { ...p, id: roundAccount, label: progressLabel(p), calling: calling?.accountId === roundAccount };
     },
 
     dismiss() {
