@@ -50,8 +50,19 @@ class FakeXhr extends EventTarget {
   }
 }
 
+/** El socket de la página, falso: net-tap solo le agrega un oyente cuando la página lo usa. */
+class FakeWs extends EventTarget {
+  url = 'wss://app.gavriel.com.ar/socket.io/?EIO=4&transport=websocket';
+  send(_: string): void {}
+  push(data: string): void {
+    this.dispatchEvent(new MessageEvent('message', { data }));
+  }
+}
+const realWs = (globalThis as unknown as { WebSocket: unknown }).WebSocket;
+
 const fetchCalls: string[] = [];
 beforeAll(() => {
+  (globalThis as unknown as { WebSocket: unknown }).WebSocket = FakeWs;
   (globalThis as unknown as { XMLHttpRequest: unknown }).XMLHttpRequest = FakeXhr;
   (globalThis as unknown as { fetch: unknown }).fetch = async (input: string) => {
     fetchCalls.push(input);
@@ -61,6 +72,7 @@ beforeAll(() => {
   installNetTap();
 });
 afterAll(() => {
+  (globalThis as unknown as { WebSocket: unknown }).WebSocket = realWs;
   (globalThis as unknown as { XMLHttpRequest: unknown }).XMLHttpRequest = realXhr;
   (globalThis as unknown as { fetch: unknown }).fetch = realFetch;
   document.documentElement.removeAttribute('data-gv-dedupe');
@@ -109,6 +121,51 @@ describe('caché de listas', () => {
     await pageGet(url);
     await pageGet(url);
     expect(hits(url)).toBe(2);
+  });
+});
+
+describe('pantalla de la cuenta: caché por evento', () => {
+  const ws = new FakeWs();
+  beforeAll(() => {
+    ws.send('2'); // primer «ping»: net-tap se engancha a este socket
+  });
+  const ev = '/api/events?page=1&limit=25&accountId=A1&excludeOperationalEvents=true';
+  const open = '/api/interventions/account/A1/open';
+
+  test('avisos de otras cuentas: se reutiliza; aviso de esta cuenta o sin cuenta: se pide', async () => {
+    ws.push('3');
+    await pageGet(ev);
+    await pageGet(open);
+    ws.push('42["events-update",{"accountId":"OTRA","event":{"accountId":"OTRA"}}]');
+    await pageGet(ev);
+    await pageGet(open);
+    expect(hits(ev)).toBe(1);
+    expect(hits(open)).toBe(1);
+    ws.push('42["events-update",{"accountId":"A1"}]');
+    await pageGet(ev);
+    expect(hits(ev)).toBe(2);
+    ws.push('42["pending-events-update",{"type":"x"}]');
+    await pageGet(open);
+    expect(hits(open)).toBe(2);
+  });
+
+  test('un aviso que llega mientras el pedido viaja hace que la respuesta no se reutilice', async () => {
+    const url = '/api/events?page=2&limit=25&accountId=A1';
+    ws.push('3');
+    const p = pageGet(url);
+    ws.push('42["new-event",{"event":{"accountId":"A1"}}]');
+    await p;
+    await pageGet(url);
+    expect(hits(url)).toBe(2);
+  });
+
+  test('la lista general de Eventos (sin cuenta) nunca se reutiliza', async () => {
+    ws.push('3');
+    const url = '/api/events?page=1&limit=25&sortBy=receivedAt';
+    const before = hits(url);
+    await pageGet(url);
+    await pageGet(url);
+    expect(hits(url)).toBe(before + 2);
   });
 });
 
