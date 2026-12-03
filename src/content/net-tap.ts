@@ -22,6 +22,8 @@ declare global {
     __gvUrl?: string;
     __gvMethod?: string;
     __gvAuth?: string;
+    __gvAborted?: boolean;
+    __gvNoWait?: boolean;
   }
 }
 
@@ -43,6 +45,13 @@ export function installNetTap(): void {
     let c = lists.get(ttl);
     if (!c) lists.set(ttl, (c = new ResponseCache(ttl)));
     return c;
+  };
+  // Cada escritura sube la generación: una respuesta que salió antes de la escritura no se guarda (traería datos viejos)
+  let generation = 0;
+  const dropAll = (): void => {
+    generation++;
+    responses.clear();
+    for (const c of lists.values()) c.clear();
   };
   const latest = new Map<string, string>(); // 'calls' | 'account:<id>' -> detalle ya serializado
 
@@ -74,6 +83,8 @@ export function installNetTap(): void {
     try {
       const input = args[0];
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
+      const method = args[1]?.method ?? (input instanceof Request ? input.method : 'GET');
+      if (isMutation(method) && isApiPath(url)) dropAll(); // el cierre rápido y otras escrituras van por fetch
       if (classifyUrl(url)) {
         void result.then((response) => (response.ok ? response.clone().json().then((b) => handle(url, b)) : undefined)).catch(() => {});
       }
@@ -98,9 +109,16 @@ export function installNetTap(): void {
   XMLHttpRequest.prototype.setRequestHeader = function (this: XMLHttpRequest, name: string, value: string) {
     if (name.toLowerCase() === 'authorization') {
       this.__gvAuth = value;
-      lastAuth = value; // solo en memoria de la página: ver gavriel-api.ts
+      // solo la sesión de la propia API de Gavriel, en memoria de la página: ver gavriel-api.ts
+      if (this.__gvUrl && isApiPath(this.__gvUrl) && new URL(this.__gvUrl, location.href).origin === 'https://app.gavriel.com.ar') lastAuth = value;
     }
     return setHeader.call(this, name, value);
+  };
+
+  const abort = XMLHttpRequest.prototype.abort;
+  XMLHttpRequest.prototype.abort = function (this: XMLHttpRequest) {
+    this.__gvAborted = true; // un pedido en espera de una precarga no se manda ni se responde
+    return abort.call(this);
   };
 
   const send = XMLHttpRequest.prototype.send;
@@ -108,10 +126,8 @@ export function installNetTap(): void {
     const url = this.__gvUrl;
     const method = this.__gvMethod ?? 'GET';
     // Cualquier escritura a la API puede cambiar lo guardado: se descarta todo
-    if (url && isMutation(method) && isApiPath(url)) {
-      responses.clear();
-      for (const c of lists.values()) c.clear();
-    }
+    if (url && isMutation(method) && isApiPath(url)) dropAll();
+    this.__gvAborted = false;
     // La cuenta (10 s, segundo pedido idéntico) y las listas de la lista cerrada (ver listTtl) se responden desde memoria
     // Ojo: classifyUrl toma como «cuenta» cualquier /api/accounts/<texto> (p. ej. map-markers o technical-companies): la lista cerrada manda primero
     const ttl = url && method.toUpperCase() === 'GET' && dedupeOn() ? listTtl(url) : null;
@@ -119,27 +135,32 @@ export function installNetTap(): void {
     if (url && cache) {
       // Gavriel rota el token en cada pedido (medido el 3/12/2026): con el token en la clave estas listas nunca coincidían entre
       // visitas. Se guardan sin él: viven solo en esta pestaña, poco tiempo, y cualquier escritura (login/logout incluidos) las vacía.
-      const key = ResponseCache.key(url, ttl ? undefined : this.__gvAuth);
+      // La cuenta tampoco lleva el token en la clave (rota en cada pedido y nunca coincidía): vive 10 s y las escrituras la vacían
+      const key = ResponseCache.key(url, undefined);
       const hit = cache.get(key);
       if (hit && serveFromCache(this, url, hit)) return; // el segundo pedido idéntico se responde desde memoria
-      const pending = hit ? undefined : prefetching.get(key);
+      const pending = hit || this.__gvNoWait ? undefined : prefetching.get(key);
       if (pending) {
-        // Hay una precarga en camino de esta misma lista: se espera en vez de pedirla dos veces (y si no sirve, se manda de verdad)
+        // Hay una precarga en camino de esta misma lista: se espera (máximo 3 s) en vez de pedirla dos veces; si no sirve, se manda de verdad
         const args2 = args;
-        void pending.then(() => {
-          if (this.readyState !== 1) return; // la página lo canceló mientras tanto
+        const waitMax = new Promise<void>((resolve) => setTimeout(resolve, 3000));
+        void Promise.race([pending, waitMax]).then(() => {
+          if (this.__gvAborted || this.readyState !== 1) return; // la página lo canceló mientras tanto
           const ready = cache.get(key);
           try {
             if (ready && serveFromCache(this, url, ready)) return;
-            send.apply(this, args2);
+            this.__gvNoWait = true;
+            XMLHttpRequest.prototype.send.apply(this, args2); // por el send parchado: guarda la respuesta como cualquier otra
           } catch {
             /* el pedido ya no es válido */
           }
         });
         return;
       }
+      const gen = generation;
       this.addEventListener('load', () => {
         try {
+          if (gen !== generation) return; // hubo una escritura mientras viajaba: podría traer datos viejos
           // Solo texto o JSON: un arraybuffer o un blob no se puede guardar como texto (se serviría vacío)
           if (this.responseType !== '' && this.responseType !== 'text' && this.responseType !== 'json') return;
           cache.set(key, {
@@ -181,11 +202,14 @@ export function installNetTap(): void {
       xhr.setRequestHeader('Accept', 'application/json, text/plain, */*');
       const done = new Promise<void>((resolve) => {
         const finish = (): void => {
-          prefetching.delete(key);
+          if (prefetching.get(key) === done) prefetching.delete(key); // nunca borra una precarga más nueva de la misma lista
           resolve();
         };
         xhr.addEventListener('loadend', finish);
-        setTimeout(finish, 20_000); // red de seguridad: nunca deja a la página esperando
+        setTimeout(() => {
+          if (xhr.readyState !== 4) xhr.abort(); // red de seguridad: una precarga colgada se corta
+          finish();
+        }, 15_000);
       });
       xhr.send(); // el send parchado ya guarda la respuesta; `prefetching` se anota después para que no se espere a sí mismo
       prefetching.set(key, done);
