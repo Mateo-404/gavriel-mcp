@@ -1,5 +1,11 @@
 /* Gavriel Tools - atajos. Los indicadores viven dentro de cada componente
    (junto al botón de llamar, dentro de Colgar/Atender/Llamar) y no capturan clics. */
+
+/* Gavriel le da al recuadro de la página min-height: calc(100vh - 6.5rem) con
+   box-sizing content-box: el relleno y el borde se suman encima y la página
+   tiene ~160 px de scroll aunque esté vacía. Con border-box mide justo la
+   ventana y solo baja si el contenido lo pide. */
+.layout-container .layout-content { box-sizing: border-box; }
 .gv-kbd {
   display: inline-flex;
   align-items: center;
