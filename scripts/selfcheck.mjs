@@ -499,7 +499,8 @@ function runProbe(mode, email, { home, keyringAvailable, keyringState, extraEnv 
   env.FAKE_KEYRING_STATE = keyringState;
   delete env.PROBE_TOKEN_VALUE;
   Object.assign(env, extraEnv);
-  const res = spawnSync(process.execPath, [PROBE, mode, email ?? ""], { env, encoding: "utf8", timeout: 5000 });
+  const args = process.versions.bun ? ["--no-env-file", PROBE, mode, email ?? ""] : [PROBE, mode, email ?? ""];
+  const res = spawnSync(process.execPath, args, { env, encoding: "utf8", timeout: 5000 });
   if (res.status !== 0) {
     throw new Error(`probe (${mode}) status=${res.status} stderr=${res.stderr || res.error}`);
   }
