@@ -59,6 +59,8 @@ export class LiveVersions {
   private global = 0;
   private per = new Map<string, number>();
   private lastFrameAt = -Infinity;
+  /** Avisos recibidos en total (cualquier cuenta): la huella de stampAll(), en O(1). */
+  private total = 0;
 
   /** Cualquier mensaje del socket (también los de vida) muestra que está conectado. */
   alive(now: number): void {
@@ -70,12 +72,18 @@ export class LiveVersions {
   }
 
   bump(accountId: string | null): void {
+    this.total++;
     if (!accountId) {
       this.global++;
       return;
     }
     this.per.set(accountId, (this.per.get(accountId) ?? 0) + 1);
     if (this.per.size > 5000) this.per.clear(), this.global++; // tope: si se vacía, todo vuelve a pedirse
+  }
+
+  /** Huella de todo el socket: cambia con CUALQUIER aviso (de cualquier cuenta o sin cuenta). */
+  stampAll(): string {
+    return String(this.total);
   }
 
   /** Huella del estado de una cuenta: cambia si llegó algo de esa cuenta o algo sin cuenta. */

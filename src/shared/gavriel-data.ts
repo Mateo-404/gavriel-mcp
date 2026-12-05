@@ -53,7 +53,9 @@ export function classifyUrl(url: string): 'calls' | 'account' | 'pending' | null
   }
   if (path === '/api/sip/calls') return 'calls';
   if (path === '/api/events/accounts-with-pending-events') return 'pending';
-  return /^\/api\/accounts\/[A-Za-z0-9_-]+$/.test(path) ? 'account' : null;
+  // Un id de cuenta (UUID) siempre lleva dígitos; las subrutas con nombre (pending-events, map-markers, technical-companies,
+  // monitoring-companies) no: antes se tomaban por cuentas y se guardaban 10 s, incluido el Mapa que nunca se cachea
+  return /^\/api\/accounts\/(?=[A-Za-z_-]*\d)[A-Za-z0-9_-]+$/.test(path) ? 'account' : null;
 }
 
 /** Llamadas de la respuesta de `/api/sip/calls` (acepta `{data: [...]}` o la lista sola). */
