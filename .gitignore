@@ -87,3 +87,7 @@ analysis/
 
 # directorios temporales de tests (proyectos aislados dentro del repo)
 /.tmp-*
+
+# datos locales / lockfiles alternativos
+bun.lock
+cuentas_ordenar_contactos_gavriel.json
