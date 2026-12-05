@@ -24,6 +24,16 @@ describe('índice: armado perezoso de las filas de búsqueda', () => {
     expect(index.byNumber('1234')?.name).toBe('ALMACEN LA ESQUINA');
   });
 
+  test('byNumber: número repetido o inexistente no devuelve nada (el cierre rápido no adivina)', async () => {
+    g.requestIdleCallback = undefined;
+    const index = createAccountIndex({ request: async () => null, store: storeWith([account('7', 'A'), account('7 ', 'B'), account('8', 'C')]) });
+    await index.start();
+    expect(index.byNumber('7')).toBeNull();
+    expect(index.byNumber('8')?.name).toBe('C');
+    expect(index.byNumber('9')).toBeNull();
+    expect(index.byNumber(' ')).toBeNull();
+  });
+
   test('con momento ocioso, las filas se arman ahí (una sola vez por tanda) y la búsqueda sigue correcta', async () => {
     const queued: (() => void)[] = [];
     g.requestIdleCallback = (cb: () => void) => queued.push(cb);

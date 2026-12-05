@@ -101,20 +101,22 @@ export function search(index: readonly IndexRow[], query: string): SearchResult[
   const phone = looksLikePhone(q);
   const terms = norm(q).split(/\s+/).filter(Boolean);
   const hasLetters = /[a-z]/.test(norm(q));
+  // Abonado: se compara como número, así '0100' y '100' son la misma cuenta (se calcula una vez, no por fila)
+  const num = digits.replace(/^0+/, '');
   const hits: Hit[] = [];
+  let score = 0;
+  let reason = '';
+  const raise = (points: number, why: string): void => {
+    if (points > score) {
+      score = points;
+      reason = why;
+    }
+  };
 
   for (const row of index) {
-    let score = 0;
-    let reason = '';
-    const raise = (points: number, why: string): void => {
-      if (points > score) {
-        score = points;
-        reason = why;
-      }
-    };
+    score = 0;
+    reason = '';
     if (phone) {
-      // Abonado: se compara como número, así '0100' y '100' son la misma cuenta
-      const num = digits.replace(/^0+/, '');
       if (row.num && num) {
         if (row.num === num) raise(100, 'abonado');
         else if (digits.length >= 2 && row.num.startsWith(num)) raise(50, 'abonado');
