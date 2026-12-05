@@ -9,7 +9,7 @@ import { until } from '../until';
 const realXhr = (globalThis as unknown as { XMLHttpRequest: unknown }).XMLHttpRequest;
 const realFetch = (globalThis as unknown as { fetch: unknown }).fetch;
 
-const network: { method: string; url: string; auth?: string }[] = [];
+const network: { method: string; url: string; auth?: string | undefined }[] = [];
 let reply = (url: string): string => JSON.stringify({ url, n: network.length });
 let nextStatus = 200;
 

@@ -25,7 +25,7 @@ export interface Frame {
   px: Px[];
   /** Dónde quedó la cabeza respecto de la pose normal (para ponerle la vincha encima) y si se ve el cuerpo entero. */
   head?: { dy: number; full?: false };
-  glyph?: { ch: string; x: number; y: number; color: string };
+  glyph?: { ch: string; x: number; y: number; color: string } | undefined;
 }
 
 /** Zona dibujable: x de -4 a 19 y filas de -3 a 4 (24×8 píxeles = 24×16 unidades del SVG). */

@@ -22,7 +22,7 @@ declare global {
   interface XMLHttpRequest {
     __gvUrl?: string;
     __gvMethod?: string;
-    __gvAuth?: string;
+    __gvAuth?: string | undefined;
     __gvAborted?: boolean;
     __gvNoWait?: boolean;
   }

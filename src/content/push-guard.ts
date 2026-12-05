@@ -15,8 +15,8 @@ interface Registration {
   pushManager: { getSubscription: () => Promise<Sub | null> };
 }
 export interface PushEnv {
-  proto?: { subscribe?: (...args: never[]) => Promise<unknown> };
-  workers?: { getRegistrations: () => Promise<readonly Registration[]> };
+  proto?: { subscribe?: (...args: never[]) => Promise<unknown> } | undefined;
+  workers?: { getRegistrations: () => Promise<readonly Registration[]> } | undefined;
 }
 
 export function installPushGuard(

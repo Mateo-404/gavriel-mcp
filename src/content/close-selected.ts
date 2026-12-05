@@ -119,7 +119,7 @@ const errorText = (reply: ActionReply): string => {
 
 /** Corre `fn` sobre cada elemento con a lo sumo `limit` a la vez; con `stop()` verdadero no arranca los que faltan. El orden del resultado es el de la entrada. */
 export async function runPool<T, R>(items: readonly T[], limit: number, fn: (item: T, index: number) => Promise<R>, stop: () => boolean = () => false): Promise<(R | undefined)[]> {
-  const out: (R | undefined)[] = new Array(items.length).fill(undefined);
+  const out: (R | undefined)[] = Array.from({ length: items.length }, () => undefined);
   let next = 0;
   const worker = async (): Promise<void> => {
     while (next < items.length && !stop()) {
