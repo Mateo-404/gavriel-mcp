@@ -5,7 +5,7 @@
  */
 import { SIP_REQUEST_EVENT, SIP_RESULT_EVENT } from '../shared/constants';
 import { createRpcClient } from '../shared/page-rpc';
-import type { VoiceReading } from './voice-meter';
+import type { VoiceReading } from '../shared/voice';
 
 export type SipAction = 'hangup' | 'answer' | 'reject';
 
@@ -22,6 +22,8 @@ export interface SipClient {
   poll: () => Promise<CallPoll | null>;
   /** Apaga el medidor de audio (al terminar la ronda). */
   voiceStop: () => Promise<void>;
+  /** Descarta lo medido antes de `since` (Date.now del armado): es de la llamada anterior. */
+  voiceReset: (since: number) => Promise<void>;
 }
 
 /** Lo que devuelve `poll`: sin números de teléfono ni audio, solo líneas de llamada y etiquetas. */
@@ -68,5 +70,6 @@ export function createSipClient(): SipClient {
       return { status: String(r.status ?? ''), calling: r.calling === true, incoming: r.incoming === true, lines: r.lines.filter((l) => typeof l === 'string'), voice: r.voice };
     },
     voiceStop: async () => void (await request('voiceStop')),
+    voiceReset: async (since) => void (await call({ action: 'voiceReset', since })),
   };
 }

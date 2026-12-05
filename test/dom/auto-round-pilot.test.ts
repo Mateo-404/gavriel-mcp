@@ -2,9 +2,24 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { type AutoMode, createAutoRound } from '../../src/content/auto-round';
 import { type RoundLogEntry, judgeEntry } from '../../src/shared/auto-round';
 import type { CallPoll } from '../../src/content/sip';
-import type { VoiceReading } from '../../src/content/voice-meter';
+import type { VoiceReading } from '../../src/shared/voice';
 
-const voice = (over: Partial<VoiceReading> = {}): VoiceReading => ({ active: true, verdict: 'ringing', operatorSpoke: false, maxBurstMs: 0, voicedMs: 0, energyMs: 1000, running: true, toneHz: 425, cycles: 1, sitSeen: false, ms: 0, ...over });
+const voice = (over: Partial<VoiceReading> = {}): VoiceReading => ({
+  active: true,
+  verdict: 'ringing',
+  operatorSpoke: false,
+  maxBurstMs: 0,
+  voicedMs: 0,
+  energyMs: 1000,
+  running: true,
+  toneHz: 425,
+  cycles: 1,
+  sitSeen: false,
+  ms: 0,
+  since: Date.now(),
+  micMeasured: true,
+  ...over,
+});
 const hhmmss = (d: Date): string => d.toTimeString().slice(0, 8);
 
 /** Piloto con un softphone de mentira: `set` dice qué devuelve la próxima consulta. */
@@ -16,11 +31,13 @@ function setup(mode: AutoMode = 'live') {
   let poll: CallPoll | null = { status: 'llamando…', calling: true, incoming: false, lines: [dial], voice: voice() };
   let clock = armedAt;
   let account: string | null = 'cuenta-a';
+  const resets: number[] = [];
   const pilot = createAutoRound({
     sip: {
       poll: async () => poll,
       run: async (a) => (log.push(`run:${a}`), true),
       voiceStop: async () => void log.push('voiceStop'),
+      voiceReset: async (since) => void resets.push(since),
     },
     mode: () => mode,
     ringTimeoutMs: () => 35_000,
@@ -38,6 +55,8 @@ function setup(mode: AutoMode = 'live') {
     pilot,
     log,
     entries,
+    resets,
+    armedAt,
     dial,
     set: (p: Partial<CallPoll> | null, advanceMs = 0) => {
       clock += advanceMs;
@@ -117,7 +136,7 @@ describe('piloto del avance automático', () => {
     expect(judgeEntry(t.entries[0]!).grade).toBe('ok');
   });
 
-  test('si marcás otra llamada a mano (el registro se borra y se achica), se desarma sin anotar nada', async () => {
+  test('si marcás otra llamada a mano (el registro se borra y se achica), deja de mirar, lo avisa y lo anota', async () => {
     const t = setup('test');
     t.pilot.arm();
     t.set({ lines: [t.dial, `[${hhmmss(new Date())}] Llamada confirmada`] });
@@ -125,7 +144,9 @@ describe('piloto del avance automático', () => {
     t.set({ lines: [t.dial] }); // Gavriel borró el registro y empezó otra llamada
     await t.wait(20);
     expect(t.pilot.armed()).toBe(false);
-    expect(t.entries).toEqual([]);
+    expect(t.entries).toHaveLength(1);
+    expect(t.entries[0]).toMatchObject({ stop: 'other-call', action: 'none' });
+    expect(t.log).toContain('say:Se marcó otra llamada: la ronda automática dejó de mirar. Alt+Enter para seguir');
   });
 
   test('si hablaste vos: la ronda espera y no toca nada (la voz del otro lado no cuenta)', async () => {
@@ -206,7 +227,7 @@ describe('piloto del avance automático', () => {
     t.set({ voice: voice({ verdict: 'busy' }) });
     await t.wait();
     expect(t.pilot.armed()).toBe(false);
-    expect(t.log).toEqual(['voiceStop', 'say:Ocupado → siguiente', 'run:hangup', 'say:Ocupado: ronda en espera. Volvé a la cuenta y Alt+Enter para seguir']);
+    expect(t.log).toEqual(['voiceStop', 'say:Ocupado → siguiente', 'run:hangup', 'say:Ocupado: ronda en espera. Alt+Enter para seguir']);
     expect(t.log.some((l) => l.startsWith('next:'))).toBe(false);
   });
 
@@ -241,7 +262,12 @@ describe('piloto del avance automático', () => {
       const log: string[] = [];
       const pilot = createAutoRound({
         // 1.ª y 2.ª consulta: ocupado (decide con dos lecturas); 3.ª, la de justo antes de cortar: cambió
-        sip: { poll: async () => (++polls <= 2 ? busy : changed), run: async (a) => (log.push(`run:${a}`), true), voiceStop: async () => {} },
+        sip: {
+          poll: async () => (++polls <= 2 ? busy : changed),
+          run: async (a) => (log.push(`run:${a}`), true),
+          voiceStop: async () => {},
+          voiceReset: async () => {},
+        },
         mode: () => 'live',
         ringTimeoutMs: () => 50_000,
         hangUp: async () => void log.push('hangUp-ui'),
@@ -271,13 +297,71 @@ describe('piloto del avance automático', () => {
     expect(t.log).toContain('say:No pude leer el softphone de Gavriel: ronda automática detenida (¿cambió la página?)'); // y lo dice
   });
 
-  test('si el registro nunca muestra la llamada (Gavriel cambió el formato), se desarma y avisa en vez de quedar muda', async () => {
+  test('si pasan 4 s y no hay llamada (ni en el registro ni en el softphone), se detiene y avisa en vez de quedar muda', async () => {
     const t = setup();
     t.pilot.arm();
-    t.set({ lines: [] }, 5000); // pasó el tiempo y el registro sigue sin ninguna línea de llamada
+    t.set({ lines: [], calling: false }, 5000);
     await t.wait(15);
     expect(t.pilot.armed()).toBe(false);
-    expect(t.log).toContain('say:No vi la llamada en el registro del softphone: ronda automática detenida');
+    expect(t.log).toContain('say:No vi la llamada en el softphone: ronda automática detenida. Alt+Enter para seguir');
     expect(t.log.filter((l) => l.startsWith('run:') || l.startsWith('next:'))).toEqual([]);
+    expect(t.entries[0]).toMatchObject({ stop: 'no-call' });
+  });
+
+  test('al armar descarta la voz de la llamada anterior', async () => {
+    const t = setup();
+    t.pilot.arm();
+    expect(t.resets).toEqual([t.armedAt - 2000]);
+  });
+
+  test('la voz que quedó de la llamada anterior («hablaste vos») no aparta al piloto: corta a los 35 s igual', async () => {
+    // Lo que pasó 14 veces en 40 llamadas reales: la llamada nueva heredaba la voz de la anterior y se apartaba al segundo
+    const t = setup();
+    t.pilot.arm();
+    t.set({ voice: voice({ verdict: 'human', operatorSpoke: true, active: false, since: t.armedAt - 60_000 }) });
+    await t.wait();
+    expect(t.log).toEqual([]); // no «Hablaste vos»
+    expect(t.pilot.armed()).toBe(true);
+    t.set({}, 36_000);
+    await t.wait();
+    expect(t.log).toContain('next:Sonó 35 s sin respuesta');
+  });
+
+  test('si el registro sigue mostrando la llamada anterior, el tiempo límite corre igual (antes esperaba sin límite)', async () => {
+    const t = setup();
+    t.pilot.arm();
+    t.set({ lines: ['[00:00:01] Llamando', '[00:00:03] Llamada fallida: Busy'] }, 36_000); // registro viejo, softphone llamando
+    await t.wait();
+    expect(t.log).toEqual(['voiceStop', 'say:Sonó 35 s sin respuesta → siguiente', 'run:hangup', 'next:Sonó 35 s sin respuesta']);
+  });
+
+  test('terminó del otro lado sin que hablaras: sigue con el próximo aunque «confirmada» haya llegado mientras sonaba', async () => {
+    const t = setup();
+    t.pilot.arm();
+    t.set({ lines: [t.dial, `[${hhmmss(new Date())}] Llamada confirmada`] });
+    await t.wait(20);
+    t.set({ calling: false, lines: [t.dial, `[${hhmmss(new Date())}] Llamada confirmada`, `[${hhmmss(new Date())}] Llamada terminada: Terminated`] }, 40_000);
+    await t.wait();
+    expect(t.log).toContain('next:Cortaron sin hablar');
+  });
+
+  test('una llamada cancelada no queda muda: avisa y lo anota', async () => {
+    const t = setup();
+    t.pilot.arm();
+    t.set({ calling: false, lines: [t.dial, `[${hhmmss(new Date())}] Llamada fallida: Canceled`] });
+    await t.wait();
+    expect(t.pilot.armed()).toBe(false);
+    expect(t.log).toContain('say:La llamada se canceló: ronda automática detenida. Alt+Enter para seguir');
+    expect(t.entries[0]).toMatchObject({ stop: 'cancelled' });
+    expect(t.log.filter((l) => l.startsWith('next:'))).toEqual([]);
+  });
+
+  test('cada entrada del registro trae su traza', async () => {
+    const t = setup();
+    t.pilot.arm();
+    t.set({ voice: voice({ verdict: 'busy' }) });
+    await t.wait();
+    expect(t.entries[0]!.trace).toMatch(/busy → hangup/);
+    expect(t.entries[0]!.trace).toMatch(/act:hangup/);
   });
 });

@@ -103,6 +103,11 @@ describe('ronda de llamadas', () => {
     expect(changed.rows.map((r) => [r.name, r.calls])).toEqual([['A', 1], ['Z', 0], ['Y', 0]]);
   });
 
+  test('sin contactos a la vista (otra pestaña de la cuenta) la ronda guardada no se borra', () => {
+    const s = markCalled(start('A', 'B'), 0, 1);
+    expect(syncRows(s, [])).toBe(s);
+  });
+
   test('el estado es por cuenta y se descartan las más viejas', () => {
     const store = createRoundStore(2);
     store.set('a', markCalled(start('A'), 0, 1));

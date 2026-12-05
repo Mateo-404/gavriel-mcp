@@ -140,9 +140,10 @@ describe('decisión sobre la llamada de la ronda', () => {
     talkedMs: null,
     verdict: 'ringing',
     operatorSpoke: false,
+    micMeasured: true,
     ...over,
   });
-  const line = (kind: 'confirmed' | 'failed' | 'ended' | 'cut', cause = ''): { kind: typeof kind; cause: string } => ({ kind, cause });
+  const line =(kind: 'confirmed' | 'failed' | 'ended' | 'cut', cause = ''): { kind: typeof kind; cause: string } => ({ kind, cause });
 
   test('sonando y con tiempo: espera', () => {
     expect(decide(view()).action).toBe('wait');
@@ -177,9 +178,17 @@ describe('decisión sobre la llamada de la ronda', () => {
     expect(decide(view({ lines: cut, operatorSpoke: true })).action).toBe('stay');
   });
 
-  test('cortaron del otro lado: antes de 30 s sin hablar sigue; después se queda', () => {
-    expect(decide(view({ lines: [line('confirmed'), line('ended', 'Terminated')], talkedMs: 8000, verdict: 'unknown' }))).toEqual({ action: 'next', reason: 'Cortaron sin hablar' });
-    expect(decide(view({ lines: [line('confirmed'), line('ended', 'Terminated')], talkedMs: 45_000, verdict: 'unknown' })).action).toBe('stay');
+  test('cortaron del otro lado sin que hablaras: sigue, dure lo que dure («confirmada» llega mientras suena)', () => {
+    const ended = [line('confirmed'), line('ended', 'Terminated')];
+    expect(decide(view({ lines: ended, talkedMs: 8000, verdict: 'unknown' }))).toEqual({ action: 'next', reason: 'Cortaron sin hablar' });
+    expect(decide(view({ lines: ended, talkedMs: 45_000, verdict: 'unknown' }))).toEqual({ action: 'next', reason: 'Cortaron sin hablar' });
+    expect(decide(view({ lines: [line('ended', 'Terminated')], talkedMs: null }))).toEqual({ action: 'next', reason: 'Cortaron sin hablar' });
+  });
+
+  test('sin micrófono medido no se sabe si hablaste: una llamada larga que terminó se respeta', () => {
+    const ended = [line('confirmed'), line('ended', 'Terminated')];
+    expect(decide(view({ lines: ended, talkedMs: 45_000, micMeasured: false })).action).toBe('stay');
+    expect(decide(view({ lines: ended, talkedMs: 8000, micMeasured: false })).action).toBe('next');
   });
 
   test('los avisos dicen si fue prueba o en serio', () => {
@@ -208,11 +217,11 @@ describe('línea muerta y tiempo de espera elegido', () => {
   });
 
   test('«dead» corta y sigue con el motivo «Sin timbrado»', () => {
-    expect(decide({ lines: [{ kind: 'dial', cause: '' }], elapsedMs: 10_000, talkedMs: null, verdict: 'dead', operatorSpoke: false })).toEqual({ action: 'hangup', reason: 'Sin timbrado' });
+    expect(decide({ lines: [{ kind: 'dial', cause: '' }], elapsedMs: 10_000, talkedMs: null, verdict: 'dead', operatorSpoke: false, micMeasured: true })).toEqual({ action: 'hangup', reason: 'Sin timbrado' });
   });
 
   test('el tiempo de espera es el elegido (50 s por defecto)', () => {
-    const base = { lines: [{ kind: 'dial' as const, cause: '' }], talkedMs: null, verdict: 'ringing' as const, operatorSpoke: false };
+    const base = { lines: [{ kind: 'dial' as const, cause: '' }], talkedMs: null, verdict: 'ringing' as const, operatorSpoke: false, micMeasured: true };
     expect(decide({ ...base, elapsedMs: 40_000 }).action).toBe('wait'); // antes cortaba a los 35 s
     expect(decide({ ...base, elapsedMs: 50_000 })).toEqual({ action: 'hangup', reason: 'Sonó 50 s sin respuesta' });
     expect(decide({ ...base, elapsedMs: 40_000, ringTimeoutMs: 35_000 }).action).toBe('hangup');
@@ -220,17 +229,20 @@ describe('línea muerta y tiempo de espera elegido', () => {
   });
 });
 
-import { type RoundLogEntry, judgeEntry, sanitizeLog } from '../src/shared/auto-round';
+import { type RoundLogEntry, STOP_REASONS, judgeEntry, sanitizeLog, stopMessage } from '../src/shared/auto-round';
 describe('registro del avance automático', () => {
   const entry = (over: Partial<RoundLogEntry> = {}): RoundLogEntry => ({
     at: '15:02:11', mode: 'test', action: 'hangup', reason: 'Sin timbrado', decisionAtMs: 9000, endedBy: 'cut', cause: '', elapsedMs: 14_000,
-    talkedMs: null, operatorSpoke: false, verdict: 'dead', maxBurstMs: 0, voicedMs: 5000, energyMs: 9000, toneHz: 425, cycles: 2, sitSeen: false, ...over,
+    talkedMs: null, operatorSpoke: false, verdict: 'dead', maxBurstMs: 0, voicedMs: 5000, energyMs: 9000, toneHz: 425, cycles: 2, sitSeen: false,
+    stop: '', trace: '', ...over,
   });
 
   test('el veredicto compara lo que decidió con cómo terminó de verdad', () => {
     expect(judgeEntry(entry()).grade).toBe('ok');
     expect(judgeEntry(entry({ operatorSpoke: true })).grade).toBe('error'); // habría cortado una conversación
-    expect(judgeEntry(entry({ endedBy: 'ended', talkedMs: 45_000 })).grade).toBe('error');
+    // el tiempo «hablado» no sirve con esta troncal: sin tu voz no se toma como conversación
+    expect(judgeEntry(entry({ endedBy: 'ended', talkedMs: 45_000 })).grade).toBe('ok');
+    expect(judgeEntry(entry({ action: 'none', reason: 'Sin decisión', stop: 'no-call' }))).toEqual({ grade: 'dudoso', why: 'Dejó de mirar: no-call' });
     expect(judgeEntry(entry({ elapsedMs: 60_000 })).grade).toBe('dudoso'); // dejaste seguir mucho después
     expect(judgeEntry(entry({ action: 'stay', reason: 'Hablaste vos', elapsedMs: 8000 })).grade).toBe('dudoso');
     expect(judgeEntry(entry({ action: 'next', reason: 'Cortaste la llamada' })).grade).toBe('ok');
@@ -245,5 +257,13 @@ describe('registro del avance automático', () => {
     const [e] = sanitizeLog([null, 5, { at: '15:02:11extra', action: 'raro', verdict: 'otro', toneHz: 'x', operatorSpoke: 'si' }]);
     expect(e).toMatchObject({ at: '15:02:11', action: 'none', verdict: 'unknown', toneHz: 0, operatorSpoke: false, mode: 'test', endedBy: 'open' });
     expect(sanitizeLog(Array.from({ length: 100 }, () => ({}))).length).toBe(40);
+    // las entradas viejas (sin motivo ni traza) siguen leyéndose
+    expect(sanitizeLog([{ stop: 'inventado', trace: 'x'.repeat(2000) }])[0]).toMatchObject({ stop: '', trace: 'x'.repeat(600) });
+  });
+
+  test('cada motivo de parada tiene su texto (o ninguno a propósito)', () => {
+    for (const r of STOP_REASONS) expect(() => stopMessage(r)).not.toThrow();
+    expect(stopMessage('no-call')).toContain('Alt+Enter');
+    expect(stopMessage('disabled')).toBeNull();
   });
 });

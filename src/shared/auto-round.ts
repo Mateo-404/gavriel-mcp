@@ -293,6 +293,11 @@ export interface CallView {
   talkedMs: number | null;
   verdict: Verdict;
   operatorSpoke: boolean;
+  /**
+   * Se pudo medir el micrófono. Si no, «hablaste vos» nunca se enciende y una charla larga que terminó del otro lado no
+   * se toma como «cortaron sin hablar».
+   */
+  micMeasured: boolean;
   /** Cuánto esperar sonando antes de cortar (ms); por defecto RING_TIMEOUT_MS. */
   ringTimeoutMs?: number;
 }
@@ -321,8 +326,11 @@ export function decide(v: CallView): Decision {
   if (failed) return /cancel/i.test(failed.cause) ? { action: 'none', reason: 'Cancelada' } : { action: 'next', reason: failReason(failed.cause) };
   const ended = has('ended');
   if (ended) {
-    // Terminó sin que se cortara desde acá: cortaron del otro lado
-    return v.talkedMs != null && v.talkedMs < MIN_TALK_REMOTE_MS ? { action: 'next', reason: 'Cortaron sin hablar' } : { action: 'stay', reason: 'La llamada terminó' };
+    // Terminó del otro lado y no hablaste (eso ya se vio arriba): no fue una conversación. Con esta troncal «confirmada»
+    // llega mientras todavía suena, así que el tiempo «hablado» no sirve (la compañía corta un no-contesta a los 35-50 s
+    // y parecía una charla). Solo si no se pudo medir el micrófono se usa ese tiempo como resguardo.
+    if (!v.micMeasured && v.talkedMs != null && v.talkedMs >= MIN_TALK_REMOTE_MS) return { action: 'stay', reason: 'La llamada terminó' };
+    return { action: 'next', reason: 'Cortaron sin hablar' };
   }
   if (v.verdict === 'busy') return { action: 'hangup', reason: 'Ocupado' };
   if (v.verdict === 'sit') return { action: 'hangup', reason: 'Número inexistente' };
@@ -355,6 +363,42 @@ export interface RoundLogEntry {
   toneHz: number;
   cycles: number;
   sitSeen: boolean;
+  /** Por qué dejó de mirar la llamada sin actuar ('' si actuó o la llamada terminó normalmente). */
+  stop: StopReason | '';
+  /** Traza corta de lo que vio, tick por tick (sin números ni nombres), para diagnosticar. */
+  trace: string;
+}
+
+/** Por qué el piloto deja de mirar una llamada sin haber actuado. Cada motivo se avisa en pantalla y queda en el registro. */
+export type StopReason = 'no-bridge' | 'incoming' | 'no-call' | 'other-call' | 'cancelled' | 'watch-limit' | 'disabled' | 'replaced';
+
+export const STOP_REASONS: readonly StopReason[] = ['no-bridge', 'incoming', 'no-call', 'other-call', 'cancelled', 'watch-limit', 'disabled', 'replaced'];
+
+const assertNever = (value: never): never => {
+  throw new Error(`Motivo inesperado: ${String(value)}`);
+};
+
+/** Aviso en pantalla para cada motivo de parada (el `switch` exhaustivo hace que un motivo nuevo sin texto no compile). */
+export function stopMessage(reason: StopReason): string | null {
+  switch (reason) {
+    case 'no-bridge':
+      return 'No pude leer el softphone de Gavriel: ronda automática detenida (¿cambió la página?)';
+    case 'incoming':
+      return 'Entró una llamada: ronda automática detenida';
+    case 'no-call':
+      return 'No vi la llamada en el softphone: ronda automática detenida. Alt+Enter para seguir';
+    case 'other-call':
+      return 'Se marcó otra llamada: la ronda automática dejó de mirar. Alt+Enter para seguir';
+    case 'cancelled':
+      return 'La llamada se canceló: ronda automática detenida. Alt+Enter para seguir';
+    case 'watch-limit':
+      return null; // modo prueba: una conversación larga, nada que avisar
+    case 'disabled':
+    case 'replaced':
+      return null; // lo pidió el operador o arrancó otra llamada de la ronda
+    default:
+      return assertNever(reason);
+  }
 }
 
 export type Judgement = { grade: 'ok' | 'dudoso' | 'error'; why: string };
@@ -366,7 +410,8 @@ export type Judgement = { grade: 'ok' | 'dudoso' | 'error'; why: string };
 export function judgeEntry(e: RoundLogEntry): Judgement {
   if (e.reason === 'Cortaste la llamada') return e.operatorSpoke ? { grade: 'error', why: 'Siguió después de que hablaste vos' } : { grade: 'ok', why: 'Cortaste vos y siguió con el próximo' };
   const cuts = e.action === 'hangup' || e.action === 'next';
-  if (cuts && (e.operatorSpoke || (e.talkedMs ?? 0) >= MIN_TALK_REMOTE_MS)) return { grade: 'error', why: 'Habría cortado una conversación' };
+  if (cuts && e.operatorSpoke) return { grade: 'error', why: 'Habría cortado una conversación' };
+  if (e.stop && e.stop !== 'disabled' && e.stop !== 'replaced' && e.stop !== 'watch-limit') return { grade: 'dudoso', why: `Dejó de mirar: ${e.stop}` };
   if (cuts) {
     if (e.endedBy === 'cut' && e.decisionAtMs != null && e.elapsedMs - e.decisionAtMs > 25_000) return { grade: 'dudoso', why: 'Dejaste seguir la llamada mucho después de que decidiera cortar' };
     return { grade: 'ok', why: 'Habría cortado bien' };
@@ -386,6 +431,8 @@ export function describe(d: Decision, mode: 'test' | 'live'): string {
 /** Dónde se guarda el registro de llamadas del avance automático (chrome.storage.local) y cuántas se conservan. */
 export const ROUND_LOG_KEY = 'autoRoundLog';
 export const ROUND_LOG_MAX = 40;
+/** Largo máximo de la traza guardada por llamada. */
+export const TRACE_MAX = 600;
 
 /** Registro guardado, validado campo por campo (es de la propia extensión, pero se trata como dato). */
 export function sanitizeLog(value: unknown): RoundLogEntry[] {
@@ -413,6 +460,8 @@ export function sanitizeLog(value: unknown): RoundLogEntry[] {
       toneHz: num(e.toneHz),
       cycles: num(e.cycles),
       sitSeen: e.sitSeen === true,
+      stop: STOP_REASONS.find((r) => r === e.stop) ?? '',
+      trace: typeof e.trace === 'string' ? e.trace.slice(0, TRACE_MAX) : '',
     });
   }
   return out;

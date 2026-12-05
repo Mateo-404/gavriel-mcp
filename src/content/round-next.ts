@@ -46,9 +46,14 @@ export function createRoundNext(deps: RoundNextDeps): RoundNext {
   let busy = false;
   let countdown = false;
   let cancelled = false;
+  let skip = false;
 
   const next = async (reason?: string): Promise<void> => {
-    if (busy) return;
+    if (busy) {
+      // Otro Alt+Enter durante la cuenta regresiva: se llama ya (antes se perdía en silencio)
+      if (countdown && reason === undefined) skip = true;
+      return;
+    }
     deps.disarmAuto(); // lo que sigue lo maneja esta función (corta, cuenta y llama); el piloto se vuelve a armar al marcar
     const startedIn = deps.currentAccountId();
     if (!startedIn) return deps.toast('Abrí una cuenta para llamar a sus contactos');
@@ -61,6 +66,7 @@ export function createRoundNext(deps: RoundNextDeps): RoundNext {
     };
     busy = true;
     cancelled = false;
+    skip = false;
     try {
       const wasCalling = deps.isCalling();
       if (wasCalling) {
@@ -71,8 +77,8 @@ export function createRoundNext(deps: RoundNextDeps): RoundNext {
       if (!sameAccount()) return;
       if (wasCalling || reason) {
         countdown = true;
-        for (let left = Math.ceil(deps.pauseMs / 1000); left > 0; left--) {
-          deps.toast(`${reason ? `${reason}: llamo` : 'Llamo'} al siguiente en ${left} s… (Esc cancela)`);
+        for (let left = Math.ceil(deps.pauseMs / 1000); left > 0 && !skip; left--) {
+          deps.toast(`${reason ? `${reason}: llamo` : 'Llamo'} al siguiente en ${left} s… (Esc cancela, Alt+Enter llama ya)`);
           await deps.sleep(1000);
           if (cancelled) return deps.toast('Ronda en pausa: Alt+Enter para seguir');
         }
