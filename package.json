@@ -9,7 +9,7 @@
     "gavriel-mcp": "dist/index.js",
     "gavriel": "dist/cli.js"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.4.5",
   "engines": {
     "bun": ">=1.3.0"
   },
