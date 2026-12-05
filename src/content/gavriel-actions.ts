@@ -7,12 +7,13 @@
  * mundo y nunca sale; los pedidos son de ruta relativa (solo a app.gavriel.com.ar) y el mundo aislado recibe solo el código y el
  * cuerpo de la respuesta, nunca cabeceras. Un pedido que no pase la validación ni se ejecuta ni se contesta.
  */
+import { ATTR } from '../shared/html-attrs';
 import { GACT_REQUEST_EVENT, GACT_RESULT_EVENT } from '../shared/constants';
 import { validateAction } from '../shared/intervention-actions';
 import { serveRpc } from '../shared/page-rpc';
 
 /** Atributo de <html> que pone bridge.ts mientras el ajuste «Cierre rápido de cuentas seleccionadas» está prendido. */
-export const ENABLED_ATTR = 'data-gv-closesel';
+export const ENABLED_ATTR = ATTR.closeSel;
 
 declare global {
   interface Window {

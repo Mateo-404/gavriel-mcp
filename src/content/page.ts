@@ -14,6 +14,7 @@
  * (antes cada búsqueda recorría todos los botones). Solo se usa en el repintado, que no cambia la página mientras corre;
  * en los atajos de teclado, donde un clic puede cambiar el DOM al instante, cada búsqueda lee la página de nuevo.
  */
+import { ATTR } from '../shared/html-attrs';
 import { isHangupLabel, parseContactName } from '../shared/labels';
 import { accountIdFromLocation } from '../shared/routes';
 
@@ -31,7 +32,7 @@ export interface Contact {
   heading?: HTMLElement;
 }
 
-export const HINT_ATTR = 'data-gv-hint';
+export const HINT_ATTR = ATTR.hint;
 /** Contactos que se leen de la lista (la ronda los usa todos; solo los primeros 9 tienen un Alt+N). */
 export const MAX_CONTACTS = 20;
 const CONTACTS_HEADING = /^contactos de emergencia$/i;

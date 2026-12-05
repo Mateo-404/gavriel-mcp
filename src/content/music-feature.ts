@@ -3,6 +3,7 @@
  * recibe el estado de las pestañas de música (`media-update`), lo pide al abrir (`media-get`) y manda las órdenes
  * (`media-command`). Deja en <html data-gv-media> cuántas pestañas se conocen (o el error), para diagnosticar.
  */
+import { ATTR } from '../shared/html-attrs';
 import { sanitizeTabs } from '../shared/media';
 import { createMediaBar } from './media-bar';
 
@@ -23,9 +24,9 @@ export function createMusic() {
       const tabs = sanitizeTabs(raw);
       bar.update(tabs);
       const count = String(tabs.length);
-      if (root.getAttribute('data-gv-media') !== count) root.setAttribute('data-gv-media', count);
+      if (root.getAttribute(ATTR.media) !== count) root.setAttribute(ATTR.media, count);
     } catch (error) {
-      root.setAttribute('data-gv-media', `error: ${String(error)}`);
+      root.setAttribute(ATTR.media, `error: ${String(error)}`);
     }
   };
 

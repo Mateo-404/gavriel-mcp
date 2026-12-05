@@ -10,6 +10,7 @@
  * otro: cada recorrido sale de donde está de verdad. Sin barra o con la ventana angosta queda en la esquina de abajo a la
  * izquierda. Con la pestaña oculta no hace nada.
  */
+import { ATTR } from '../shared/html-attrs';
 import {
   type Activity,
   type Pose,
@@ -52,7 +53,7 @@ export interface Mascot {
 export function createMascot(rand: () => number = Math.random): Mascot {
   const root = document.createElement('div');
   root.className = 'gv-mascot';
-  root.setAttribute('data-gv-hint', ''); // lo dibuja la extensión: los observadores lo ignoran
+  root.setAttribute(ATTR.hint, ''); // lo dibuja la extensión: los observadores lo ignoran
   const actor = document.createElement('div');
   actor.className = 'gv-claude';
   actor.setAttribute('role', 'img');

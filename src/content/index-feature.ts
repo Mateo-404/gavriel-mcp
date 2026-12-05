@@ -2,6 +2,7 @@
  * Índice de cuentas y contactos (buscador a fondo en «Cuentas» y cuenta de la llamada entrante): junta el índice
  * (account-index.ts), el desplegable y el cartel (account-search-ui.ts) detrás de un interruptor.
  */
+import { ATTR } from '../shared/html-attrs';
 import { INDEX_META_KEY, chromeIndexStore, createAccountIndex, createApiRequester } from './account-index';
 import { createIncomingBanner, createSearchUi } from './account-search-ui';
 import type { SipClient } from './sip';
@@ -9,7 +10,7 @@ import type { SipClient } from './sip';
 export function createIndexFeature({ sip, repaint }: { sip: SipClient; repaint: () => void }) {
   const root = document.documentElement;
   const setStatus = (status: string): void => {
-    if (root.getAttribute('data-gv-index') !== status) root.setAttribute('data-gv-index', status); // para diagnosticar
+    if (root.getAttribute(ATTR.index) !== status) root.setAttribute(ATTR.index, status); // para diagnosticar
   };
   const index = createAccountIndex({ request: createApiRequester(), store: chromeIndexStore(), onStatus: setStatus });
   const searchUi = createSearchUi({ search: index.search, size: index.size, progress: index.progress });

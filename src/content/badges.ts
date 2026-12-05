@@ -4,9 +4,10 @@
  * (`::after`): así el botón que lo contiene conserva exactamente su texto y otras herramientas (macros con XPath, lectores) no
  * ven nada nuevo.
  */
+import { ATTR } from '../shared/html-attrs';
 import { HINT_ATTR } from './page';
 
-const TEXT_ATTR = 'data-gv-text';
+const TEXT_ATTR = ATTR.text;
 
 export interface BadgeSpec {
   text: string;
@@ -27,7 +28,7 @@ export function createBadges() {
     badge.className = spec.corner ? 'gv-kbd gv-kbd--corner' : 'gv-kbd';
     badge.setAttribute(HINT_ATTR, '');
     badge.setAttribute('aria-hidden', 'true');
-    if (spec.altOnly) badge.setAttribute('data-gv-altonly', '');
+    if (spec.altOnly) badge.setAttribute(ATTR.altOnly, '');
     badge.setAttribute(TEXT_ATTR, spec.text);
     return badge;
   };

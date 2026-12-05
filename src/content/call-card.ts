@@ -11,9 +11,10 @@
  * Cuando la llamada termina (el botón deja de estar rojo y no hay "Colgar") la tarjeta se va y queda
  * lista para el próximo contacto. Atajos, clics del mouse y el menú pasan por el mismo camino.
  */
+import { ATTR } from '../shared/html-attrs';
 import { type CalledContact, parseContactLines, samePhone } from '../shared/contact-card';
 
-const HINT_ATTR = 'data-gv-hint';
+const HINT_ATTR = ATTR.hint;
 const CALL_BUTTON = 'button[aria-label="Llamar"]';
 const FAB = 'button[aria-label="Abrir softphone"], button[aria-label="Minimizar softphone"]';
 /** Si la llamada no llega a empezar, se olvida a quién se iba a llamar. */

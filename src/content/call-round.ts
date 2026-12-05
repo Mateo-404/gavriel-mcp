@@ -8,6 +8,7 @@
  * Se dibuja desde el observador compartido del DOM: solo toca lo que cambió y marca todo con
  * `data-gv-hint` para que ese observador ignore lo propio.
  */
+import { ATTR as HTML_ATTR } from '../shared/html-attrs';
 import {
   type RoundNumber,
   type RoundProgress,
@@ -55,7 +56,7 @@ function defaultStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> |
   }
 }
 
-const ATTR = 'data-gv-round';
+const ROUND_ATTR = HTML_ATTR.round;
 /** Cuánto se espera a que el softphone confirme la llamada antes de dejar de pintarla «llamando». */
 const CALLING_GRACE_MS = 6000;
 
@@ -176,7 +177,7 @@ export function createCallRound({ isCalling, accountId, repaint, auto, accountNa
     if (bar) return bar;
     bar = document.createElement('div');
     bar.className = 'gv-round-bar';
-    bar.setAttribute('data-gv-hint', '');
+    bar.setAttribute(HTML_ATTR.hint, '');
     barText = document.createElement('span');
     barText.className = 'gv-round-text';
     const keys = document.createElement('span');
@@ -207,7 +208,7 @@ export function createCallRound({ isCalling, accountId, repaint, auto, accountNa
   const clearAll = (): void => {
     bar?.remove();
     for (const card of decorated) {
-      card.removeAttribute(ATTR);
+      card.removeAttribute(ROUND_ATTR);
       checks.get(card)?.remove();
     }
     decorated.clear();
@@ -219,7 +220,7 @@ export function createCallRound({ isCalling, accountId, repaint, auto, accountNa
       input = document.createElement('input');
       input.type = 'checkbox';
       input.className = 'gv-round-check';
-      input.setAttribute('data-gv-hint', '');
+      input.setAttribute(HTML_ATTR.hint, '');
       input.title = 'Incluir en la ronda de llamadas';
       input.setAttribute('aria-label', 'Incluir en la ronda de llamadas');
       input.addEventListener('click', (event) => event.stopPropagation());
@@ -265,7 +266,7 @@ export function createCallRound({ isCalling, accountId, repaint, auto, accountNa
         seen.add(contact.card);
         decorated.add(contact.card);
         const value = status === 'none' ? '' : status;
-        if (contact.card.getAttribute(ATTR) !== value) contact.card.setAttribute(ATTR, value);
+        if (contact.card.getAttribute(ROUND_ATTR) !== value) contact.card.setAttribute(ROUND_ATTR, value);
         const input = checkboxFor(contact.card, index);
         if (input.checked !== row.included) input.checked = row.included;
         input.disabled = !row.callable;
@@ -273,7 +274,7 @@ export function createCallRound({ isCalling, accountId, repaint, auto, accountNa
       });
       for (const card of [...decorated]) {
         if (seen.has(card)) continue;
-        card.removeAttribute(ATTR);
+        card.removeAttribute(ROUND_ATTR);
         checks.get(card)?.remove();
         decorated.delete(card);
       }

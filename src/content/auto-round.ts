@@ -18,6 +18,7 @@
  *  - el tiempo límite rige aunque el registro de Gavriel todavía muestre la llamada anterior o ninguna;
  *  - toda parada sin actuar tiene un motivo tipado (`StopReason`), se avisa y queda en el registro con su traza.
  */
+import { ATTR } from '../shared/html-attrs';
 import {
   type CallView,
   type Decision,
@@ -165,7 +166,7 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
       trace: compactTrace(w.trace),
     };
     try {
-      root.setAttribute('data-gv-autoround', JSON.stringify(entry));
+      root.setAttribute(ATTR.autoRound, JSON.stringify(entry));
       deps.record?.(entry);
     } catch {
       /* solo diagnóstico */

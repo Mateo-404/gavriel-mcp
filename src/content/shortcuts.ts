@@ -19,6 +19,7 @@
  * Seguridad: ignora teclas repetidas, AltGr (Ctrl+Alt en Windows), combinaciones con Shift/Meta, bloquea llamadas dobles
  * durante 1,5 s, y no llama mientras hay un menú o diálogo modal abierto ni si ya hay una llamada en curso.
  */
+import { ATTR } from '../shared/html-attrs';
 import { DEFAULT_SETTINGS } from '../shared/constants';
 import { isArrowKey } from '../shared/grid';
 import { digitFromKeyCode, filterFromLetterCode, shiftedDigit } from '../shared/labels';
@@ -80,7 +81,7 @@ type Action = PrimaryAction;
 /** Letra de cada filtro (ver FILTER_LETTER_CODES): la etiqueta que se muestra. */
 const FILTER_KEYS = ['Q', 'W', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'];
 /** Atributo de <html> mientras se mantiene Alt: el CSS muestra solo entonces los indicadores Alt+N. */
-const ALT_ATTR = 'data-gv-alt';
+const ALT_ATTR = ATTR.alt;
 /** Pausa entre cortar una llamada y marcar al siguiente de la ronda. */
 const ROUND_PAUSE_MS = 5000;
 /** Cuánto hay que mantener Alt (sin otra tecla) para que se abra el menú de contactos. */

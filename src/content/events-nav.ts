@@ -12,6 +12,7 @@
  * La lógica de movimiento es pura y está en shared/grid.ts (con tests); acá solo se lee
  * el DOM, se marca la tarjeta y se la abre.
  */
+import { ATTR } from '../shared/html-attrs';
 import { moveInGrid, nthInGrid, type ArrowKey, type GridPos } from '../shared/grid';
 import { isPanelList } from '../shared/routes';
 
@@ -19,7 +20,7 @@ const COLUMN = '.monitoring-panel-column-card';
 const CARD = '.monitoring-panel-event-card';
 const TITLE = '.monitoring-panel-card-title';
 
-export const FOCUS_ATTR = 'data-gv-focus';
+export const FOCUS_ATTR = ATTR.focus;
 /** Cantidad de eventos que tienen atajo Alt+N. */
 export const MAX_NUMBERED_EVENTS = 9;
 

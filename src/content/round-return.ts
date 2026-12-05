@@ -7,6 +7,7 @@
  * aplicación con el historial (`pushState` + `popstate`, lo que escucha el enrutador de Gavriel; verificado en vivo).
  * La «×» lo oculta hasta que volvés a esa cuenta; al salir otra vez reaparece.
  */
+import { ATTR } from '../shared/html-attrs';
 import type { RoundProgress } from '../shared/call-round';
 import { MAX_ROUNDS } from '../shared/call-round';
 import { accountUrl } from '../shared/notification';
@@ -90,7 +91,7 @@ export function createRoundReturn(deps: RoundReturnDeps): RoundReturn {
 
   const build = (): void => {
     box = el('div', 'gv-rr');
-    box.setAttribute('data-gv-hint', '');
+    box.setAttribute(ATTR.hint, '');
     box.setAttribute('role', 'status');
     box.hidden = true;
     const dot = el('span', 'gv-rr-dot');

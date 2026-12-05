@@ -15,6 +15,7 @@
  * media-router.ts). Las animaciones (ecualizador y título que se desplaza) se apagan con el
  * interruptor de Ajustes y con «reducir movimiento» del sistema.
  */
+import { ATTR } from '../shared/html-attrs';
 import { type MediaAction, type TabMedia, SOURCE_LABELS, formatTime, nextTab, pickActive, tintOf } from '../shared/media';
 
 const BAR = '#topbar-actions .monitoring-panel';
@@ -90,7 +91,7 @@ export function createMediaBar({ send }: MediaBarDeps): MediaBar {
 
   const root = document.createElement('div');
   root.className = 'gv-media';
-  root.setAttribute('data-gv-hint', ''); // lo dibuja la extensión: los observadores lo ignoran
+  root.setAttribute(ATTR.hint, ''); // lo dibuja la extensión: los observadores lo ignoran
   root.hidden = true;
   root.setAttribute('role', 'group');
   root.setAttribute('aria-label', 'Reproductor de música');
