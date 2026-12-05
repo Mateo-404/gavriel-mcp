@@ -122,7 +122,7 @@ function main(): void {
 
   // ---------- Las partes ----------
 
-  const events = createEventsNav({ visible, toast });
+  const events = createEventsNav({ visible, toast, once: page.once });
   // Eventos nuevos (de los tipos elegidos en Ajustes) -> notificación del navegador, desde el fondo
   const sendAlerts = createAlertSender({
     settings: readSettings,

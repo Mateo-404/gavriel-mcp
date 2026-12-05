@@ -137,9 +137,10 @@ export function createCallCard({ isCalling, visible, onCallStart }: Deps): {
   document.addEventListener(
     'click',
     (event) => {
-      if (!enabled || isCalling()) return;
+      if (!enabled) return;
+      // Primero lo barato (¿el clic fue en un botón de contacto?); isCalling recorre los botones de la página
       const hit = contactFromClick(event.target);
-      if (!hit) return;
+      if (!hit || isCalling()) return;
       pending = hit.contact;
       pendingAt = Date.now();
       onCallStart?.(hit.contact, hit.button);

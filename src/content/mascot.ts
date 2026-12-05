@@ -373,7 +373,8 @@ export function createMascot(rand: () => number = Math.random): Mascot {
       runClock();
     },
     ensureMounted() {
-      if (enabled && document.body) layout();
+      // En el próximo cuadro, no dentro de la pasada: layout() mide y escribe, y en medio de las lecturas forzaba el diseño
+      if (enabled && document.body) queueLayout();
     },
     sense(now) {
       if (!enabled || now.calling === calling) return;

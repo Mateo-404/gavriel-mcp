@@ -33,6 +33,8 @@ export interface EventCard {
 interface Deps {
   visible: (el: Element) => boolean;
   toast: (message: string) => void;
+  /** Memo por pasada del observador (page.ts): sin él se lee la página cada vez. */
+  once?: <T>(key: string, read: () => T) => T;
 }
 
 export interface EventsNav {
@@ -58,14 +60,15 @@ export interface EventsNav {
   refresh: () => void;
 }
 
-export function createEventsNav({ visible, toast }: Deps): EventsNav {
+export function createEventsNav({ visible, toast, once }: Deps): EventsNav {
   let focusKey: string | null = null;
   let hinted = false;
 
   const active = (): boolean => isPanelList(location.pathname);
 
-  /** Columnas de izquierda a derecha, cada una con sus tarjetas de arriba hacia abajo. */
-  const columns = (): EventCard[][] =>
+  /** Columnas de izquierda a derecha, cada una con sus tarjetas de arriba hacia abajo (una vez por pasada si hay `once`). */
+  const columns = (): EventCard[][] => (once ? once('columns', readColumns) : readColumns());
+  const readColumns = (): EventCard[][] =>
     [...document.querySelectorAll<HTMLElement>(COLUMN)]
       .filter(visible)
       .map((column, col) =>
@@ -151,7 +154,11 @@ export function createEventsNav({ visible, toast }: Deps): EventsNav {
       card.el.click();
     },
 
-    numbered: () => columns().flat().slice(0, MAX_NUMBERED_EVENTS),
+    numbered: () => {
+      const out: EventCard[] = [];
+      for (const col of columns()) for (const card of col) if (out.push(card) >= MAX_NUMBERED_EVENTS) return out;
+      return out;
+    },
 
     clear,
 

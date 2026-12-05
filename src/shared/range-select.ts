@@ -39,7 +39,8 @@ export function planRange(
     if (i === to) break;
   }
 
-  const wanted = new Set<string>(additive ? [...selected].filter((k) => keys.includes(k)) : []);
+  const present = new Set(keys);
+  const wanted = new Set<string>(additive ? [...selected].filter((k) => present.has(k)) : []);
   let clipped = false;
   for (const key of range) {
     if (wanted.has(key)) continue;

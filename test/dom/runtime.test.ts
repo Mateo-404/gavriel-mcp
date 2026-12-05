@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { alive, guard, hasForeignChange, isOwnNode, watchDom } from '../../src/content/runtime';
+import { until } from '../until';
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
@@ -119,7 +120,7 @@ describe('runtime (DOM)', () => {
     document.body.innerHTML = '<div id="root"></div>';
     document.documentElement.setAttribute('data-gv-perfon', '');
     const stop = watchDom(() => {}, { delayMs: 1, fallbackMs: 60_000, name: 'medido' });
-    await sleep(40);
+    await until(() => (document.documentElement.getAttribute('data-gv-perf') ?? '').includes('medido')); // con la máquina cargada 40 ms no alcanzaban
     stop();
     document.documentElement.removeAttribute('data-gv-perfon');
     expect(document.documentElement.getAttribute('data-gv-perf')).toMatch(/^\d+ pasadas · [\d.]+ ms · máx [\d.]+ ms · .*medido \d+\/[\d.]+ ms/);
