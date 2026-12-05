@@ -114,7 +114,7 @@ async function compareWrapped(tool, args, rawPath, rawQuery, label) {
 
 async function main() {
   console.log("== arrancando server ==");
-  await req(1, "initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "regression", version: "1" } });
+  await req(1, "initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "regression", version: "1" } });
   child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
 
   console.log("== 1. descubrir recursos de ejemplo ==");
