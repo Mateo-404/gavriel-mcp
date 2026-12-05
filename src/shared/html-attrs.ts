@@ -1,0 +1,49 @@
+/**
+ * Todos los atributos `data-gv-*` / `data-gavriel-*` que usa la extensión, en un solo lugar.
+ *
+ * Son el contrato entre el mundo aislado (bridge.ts, shortcuts.ts), el mundo de la página (mute.ts, net-tap.ts…) y el CSS
+ * (shortcuts.css). Un nombre mal escrito no lo ve el compilador: falla sin avisar. Por eso se usan estas constantes y
+ * test/html-attrs.test.ts comprueba que el código, el CSS y el HTML no usen ningún nombre que no esté acá.
+ */
+export const ATTR = {
+  // ---- Ajustes que pone bridge.ts en <html> (los leen el CSS y el mundo de la página) ----
+  dedupe: 'data-gv-dedupe',
+  noAnim: 'data-gv-noanim',
+  noPush: 'data-gv-nopush',
+  noBanner: 'data-gv-nobanner',
+  noToast: 'data-gv-notoast',
+  keys: 'data-gv-keys',
+  closeSel: 'data-gv-closesel',
+  comfort: 'data-gv-comfort',
+  comfortSize: 'data-gv-comfort-size',
+  comfortFont: 'data-gv-comfort-font',
+  plain: 'data-gv-plain',
+  noGrid: 'data-gv-nogrid',
+  lite: 'data-gv-lite',
+  roundDial: 'data-gv-rounddial',
+  // ---- Silenciador (mundo aislado -> mute.ts) ----
+  mute: 'data-gavriel-mute',
+  mutedSounds: 'data-gavriel-muted-sounds',
+  soundVolumes: 'data-gavriel-sound-volumes',
+  // ---- Dibujado de la extensión ----
+  alt: 'data-gv-alt',
+  altOnly: 'data-gv-altonly',
+  hint: 'data-gv-hint',
+  text: 'data-gv-text',
+  focus: 'data-gv-focus',
+  round: 'data-gv-round',
+  hideStrip: 'data-gv-hide-strip',
+  hideRail: 'data-gv-hide-rail',
+  // ---- Diagnóstico (solo números y estados, nunca datos de clientes) ----
+  autoRound: 'data-gv-autoround',
+  index: 'data-gv-index',
+  media: 'data-gv-media',
+  net: 'data-gv-net',
+  perf: 'data-gv-perf',
+  perfOn: 'data-gv-perfon',
+  warm: 'data-gv-warm',
+  errors: 'data-gv-errors',
+} as const;
+
+export type AttrName = (typeof ATTR)[keyof typeof ATTR];
+export const ALL_ATTRS: ReadonlySet<string> = new Set(Object.values(ATTR));

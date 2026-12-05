@@ -16,6 +16,7 @@ import {
 } from '../shared/constants';
 import { readSettings, readSetting, touches, writeSettings } from '../shared/storage';
 import { setComfortFont, setLocalFonts } from './fonts';
+import { ATTR } from '../shared/html-attrs';
 import { SOUND_FILES_INDEX, SOUND_REPLACE_EVENT, SOUND_REPLACE_REQUEST, isAudioDataUrl, sanitizeIndex, soundFileKey } from '../shared/sound-files';
 
 const root = document.documentElement;
@@ -25,23 +26,27 @@ function applyLook(
   settings: Pick<Settings, 'hideSoundBanner' | 'hideToasts' | 'comfortUi' | 'comfortSize' | 'comfortFont' | 'plainEvents' | 'hideGridView' | 'liteMode' | 'localFonts' | 'dedupeAccount' | 'disableAnimations' | 'blockPush' | 'accountHighlight' | 'closeSelected' | 'observationTip'>,
 ): void {
   setLocalFonts(settings.localFonts);
-  root.toggleAttribute('data-gv-dedupe', settings.dedupeAccount);
-  root.toggleAttribute('data-gv-noanim', settings.disableAnimations);
-  root.toggleAttribute('data-gv-nopush', settings.blockPush);
-  root.toggleAttribute('data-gv-nobanner', settings.hideSoundBanner);
-  root.toggleAttribute('data-gv-notoast', settings.hideToasts);
-  root.toggleAttribute('data-gv-keys', settings.accountHighlight);
-  // El puente de lectura/escritura de la página solo trabaja con este atributo: lo prende el cierre rápido o el cartelito de observación
-  root.toggleAttribute('data-gv-closesel', settings.closeSelected || settings.observationTip);
-  root.toggleAttribute('data-gv-comfort', settings.comfortUi);
-  if (settings.comfortUi) root.setAttribute('data-gv-comfort-size', settings.comfortSize);
-  else root.removeAttribute('data-gv-comfort-size');
-  if (settings.comfortUi) root.setAttribute('data-gv-comfort-font', settings.comfortFont);
-  else root.removeAttribute('data-gv-comfort-font');
+  // Interruptor → atributo de <html> (el CSS y el mundo de la página leen estos atributos; ver shared/html-attrs.ts)
+  const flags: readonly [string, boolean][] = [
+    [ATTR.dedupe, settings.dedupeAccount],
+    [ATTR.noAnim, settings.disableAnimations],
+    [ATTR.noPush, settings.blockPush],
+    [ATTR.noBanner, settings.hideSoundBanner],
+    [ATTR.noToast, settings.hideToasts],
+    [ATTR.keys, settings.accountHighlight],
+    // El puente de lectura/escritura de la página solo trabaja con este atributo: lo prende el cierre rápido o el cartelito de observación
+    [ATTR.closeSel, settings.closeSelected || settings.observationTip],
+    [ATTR.comfort, settings.comfortUi],
+    [ATTR.plain, settings.plainEvents],
+    [ATTR.noGrid, settings.hideGridView],
+    [ATTR.lite, settings.liteMode],
+  ];
+  for (const [name, on] of flags) root.toggleAttribute(name, on);
+  if (settings.comfortUi) root.setAttribute(ATTR.comfortSize, settings.comfortSize);
+  else root.removeAttribute(ATTR.comfortSize);
+  if (settings.comfortUi) root.setAttribute(ATTR.comfortFont, settings.comfortFont);
+  else root.removeAttribute(ATTR.comfortFont);
   setComfortFont(settings.comfortUi, settings.comfortFont);
-  root.toggleAttribute('data-gv-plain', settings.plainEvents);
-  root.toggleAttribute('data-gv-nogrid', settings.hideGridView);
-  root.toggleAttribute('data-gv-lite', settings.liteMode);
 }
 
 function apply(settings: Pick<Settings, 'muteEnabled' | 'mutedSounds' | 'soundVolumes'>): void {
@@ -54,7 +59,7 @@ function apply(settings: Pick<Settings, 'muteEnabled' | 'mutedSounds' | 'soundVo
 async function showNetStatus(): Promise<void> {
   try {
     const { netStatus } = await chrome.storage.local.get('netStatus');
-    if (netStatus) root.setAttribute('data-gv-net', JSON.stringify(netStatus));
+    if (netStatus) root.setAttribute(ATTR.net, JSON.stringify(netStatus));
   } catch {
     /* contexto invalidado */
   }

@@ -3,6 +3,7 @@
  * del teléfono. Solo existe mientras hay una llamada. Alt+M hace lo mismo desde el teclado.
  * Al terminar la llamada se reactiva el micrófono, para que la próxima empiece con sonido.
  */
+import { ATTR } from '../shared/html-attrs';
 import type { SipClient } from './sip';
 
 const FAB = 'button[aria-label="Abrir softphone"], button[aria-label="Minimizar softphone"]';
@@ -51,7 +52,7 @@ export function createCallMute({ sip, toast }: { sip: SipClient; toast: (message
     button = document.createElement('button');
     button.type = 'button';
     button.className = 'gv-mutebtn';
-    button.setAttribute('data-gv-hint', '');
+    button.setAttribute(ATTR.hint, '');
     button.addEventListener('click', () => void toggle());
     paint();
     return button;

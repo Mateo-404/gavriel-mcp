@@ -10,6 +10,7 @@
  * Como el script aislado puede arrancar después de que llegaron los datos, se guarda la última
  * versión de cada respuesta y se reenvía cuando el aislado lo pide (evento de repetición).
  */
+import { ATTR } from '../shared/html-attrs';
 import { TAP_EVENT, TAP_REPLAY_EVENT } from '../shared/constants';
 import { ResponseCache, isApiPath, isMutation, listTtl, sanitizeHeaders, warmPaths } from '../shared/dedupe';
 import { type LiveEntry, LiveVersions, canReuse, liveAccountOf, parseFrame } from '../shared/live-cache';
@@ -37,7 +38,7 @@ let lastAuth: string | undefined;
 export const getAuthHeader = (): string | undefined => lastAuth;
 
 /** Interruptor de Ajustes (bridge.ts lo refleja en <html>). */
-const dedupeOn = (): boolean => document.documentElement.hasAttribute('data-gv-dedupe');
+const dedupeOn = (): boolean => document.documentElement.hasAttribute(ATTR.dedupe);
 
 export function installNetTap(): void {
   const responses = new ResponseCache();
@@ -88,7 +89,7 @@ export function installNetTap(): void {
     for (const level of ['log', 'info', 'debug'] as const) {
       const original = c[level];
       c[level] = function (...x: unknown[]) {
-        if (document.documentElement.hasAttribute('data-gv-lite')) return;
+        if (document.documentElement.hasAttribute(ATTR.lite)) return;
         return original.apply(this, x);
       };
     }
@@ -316,7 +317,7 @@ export function installNetTap(): void {
       warm.off = true;
     } else warm.other++;
     try {
-      document.documentElement.setAttribute('data-gv-warm', `ok:${warm.ok} 401:${warm.auth} otros:${warm.other}${warm.off ? ' apagada' : ''}`);
+      document.documentElement.setAttribute(ATTR.warm, `ok:${warm.ok} 401:${warm.auth} otros:${warm.other}${warm.off ? ' apagada' : ''}`);
     } catch {
       /* solo diagnóstico */
     }

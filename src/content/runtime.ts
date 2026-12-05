@@ -14,6 +14,7 @@
  *                API (Chrome 102+) se escucha `currententrychange`, sin sondeo; si no (Firefox), un
  *                intervalo de respaldo.
  */
+import { ATTR } from '../shared/html-attrs';
 
 /**
  * Todo lo que dibuja la extensión (insignias de atajos, aviso, tarjeta de llamada, mascota y su escenario, reproductor, buscador
@@ -121,7 +122,7 @@ function schedule(subscriber: Subscriber): void {
     if (!alive()) return stopAll();
     if (!onRoute(subscriber)) return; // la pantalla cambió mientras esperaba
     const root = document.documentElement;
-    if (!root.hasAttribute('data-gv-perfon')) return subscriber.run();
+    if (!root.hasAttribute(ATTR.perfOn)) return subscriber.run();
     const started = performance.now();
     subscriber.run();
     const took = performance.now() - started;
@@ -130,7 +131,7 @@ function schedule(subscriber: Subscriber): void {
     p.ms += took;
     p.max = Math.max(p.max, took);
     perf.set(subscriber.name, p);
-    root.setAttribute('data-gv-perf', perfLine());
+    root.setAttribute(ATTR.perf, perfLine());
   }, subscriber.delayMs);
 }
 

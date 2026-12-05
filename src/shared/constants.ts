@@ -1,3 +1,5 @@
+import { ATTR } from './html-attrs';
+
 /**
  * Interruptores de la extensión (todos activados por defecto). Un ajuste nuevo = una línea acá + su <label> en options.html
  * + su id en SWITCH_IDS (options.ts, el compilador avisa si falta). El tipo, la lectura segura (storage.ts), «Restablecer»
@@ -103,9 +105,9 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 /** Atributos de <html> con los que bridge.ts le pasa la configuración a mute.ts. */
-export const MUTE_ATTR = 'data-gavriel-mute';
-export const MUTED_SOUNDS_ATTR = 'data-gavriel-muted-sounds';
-export const SOUND_VOLUMES_ATTR = 'data-gavriel-sound-volumes';
+export const MUTE_ATTR = ATTR.mute;
+export const MUTED_SOUNDS_ATTR = ATTR.mutedSounds;
+export const SOUND_VOLUMES_ATTR = ATTR.soundVolumes;
 
 /** Evento con el que mute.ts avisa que Gavriel reprodujo un sonido (detail = nombre). */
 export const SOUND_SEEN_EVENT = 'gavriel:sound-seen';

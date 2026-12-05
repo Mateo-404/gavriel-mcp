@@ -15,6 +15,7 @@
  *
  * Comunicación con bridge.ts (mundo aislado), por atributos de <html> y eventos.
  */
+import { ATTR } from '../shared/html-attrs';
 import { DEFAULT_SOUNDS, MUTE_ATTR, MUTED_SOUNDS_ATTR, SOUND_SEEN_EVENT, SOUND_VOLUMES_ATTR } from '../shared/constants';
 import { isDebugNoise } from '../shared/console-filter';
 import { installGavrielApi } from './gavriel-api';
@@ -74,7 +75,7 @@ function main(): void {
   for (const method of ['log', 'info', 'debug'] as const) {
     const original = console[method].bind(console);
     console[method] = (...args: unknown[]): void => {
-      if (root.hasAttribute('data-gv-lite') && isDebugNoise(args)) return;
+      if (root.hasAttribute(ATTR.lite) && isDebugNoise(args)) return;
       original(...args);
     };
   }

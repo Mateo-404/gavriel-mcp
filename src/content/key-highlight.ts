@@ -6,6 +6,7 @@
  * quitarlo), se usa la API de resaltado de CSS: un `Range` sobre el nodo del valor, sin tocar el DOM de Gavriel. El color lo pone
  * shortcuts.css con `::highlight(gv-key-value)`, y solo con html[data-gv-keys].
  */
+import { ATTR } from '../shared/html-attrs';
 import { watchDom } from './runtime';
 
 const NAME = 'gv-key-value';
@@ -29,7 +30,7 @@ export function paintKeyValues(doc: Document = document): number {
   const registry = (globalThis as { CSS?: { highlights?: HighlightRegistry } }).CSS?.highlights;
   const Highlight = (globalThis as { Highlight?: HighlightCtor }).Highlight;
   if (!registry || !Highlight) return 0;
-  if (!doc.documentElement.hasAttribute('data-gv-keys')) {
+  if (!doc.documentElement.hasAttribute(ATTR.keys)) {
     if (painted.length) registry.delete(NAME);
     painted = [];
     return 0;

@@ -10,6 +10,7 @@
  *   - nunca Jurisdicción ni 911;
  *   - la única escritura es la de arriba, con `contactType: 'phone'` (autorizada por el usuario el 5/12/2026).
  */
+import { ATTR } from './html-attrs';
 
 export interface RoundDialRequest {
   accountId: string;
@@ -135,4 +136,4 @@ export function dialErrorMessage(error: string): string {
 }
 
 /** Atributo de <html> que pone el mundo aislado mientras la ronda está prendida: sin él, el puente no hace nada. */
-export const ROUND_DIAL_ATTR = 'data-gv-rounddial';
+export const ROUND_DIAL_ATTR = ATTR.roundDial;

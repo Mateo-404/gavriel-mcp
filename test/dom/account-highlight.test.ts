@@ -106,6 +106,6 @@ describe('resaltar dirección, Clave y Contraclave', () => {
 
   test('la página de Opciones tiene el interruptor y el puente lo aplica', () => {
     expect(readFileSync('static/options/options.html', 'utf8')).toContain('id="opt-keys"');
-    expect(readFileSync('src/content/bridge.ts', 'utf8')).toContain("'data-gv-keys'");
+    expect(readFileSync('src/content/bridge.ts', 'utf8')).toContain('[ATTR.keys, settings.accountHighlight]');
   });
 });

@@ -5,11 +5,12 @@
  * Lo oculto lo hace el CSS (atributos en <html>); acá solo se guarda la elección y se dibuja el botón. El menú lateral oculto deja una
  * tirita de 6 px y, al pasar el mouse por ahí, se despliega solo. La elección se recuerda y se sincroniza entre pestañas de Gavriel.
  */
+import { ATTR } from '../shared/html-attrs';
 import { guard } from './runtime';
 
 const KEY = 'gv-panel-hide';
 const BUTTONSET = '.monitoring-panel-view-buttonset';
-export const ATTRS = { strip: 'data-gv-hide-strip', rail: 'data-gv-hide-rail' } as const;
+export const ATTRS = { strip: ATTR.hideStrip, rail: ATTR.hideRail } as const;
 export type Part = keyof typeof ATTRS;
 type State = Record<Part, boolean>;
 

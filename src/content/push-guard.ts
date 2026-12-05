@@ -6,7 +6,8 @@
  * hubiera negado el permiso, y la que ya existía se da de baja. Los pedidos a Firebase los bloquean además las
  * reglas de red (static/rules/push.json). Las notificaciones de la extensión no dependen de nada de esto.
  */
-export const NOPUSH_ATTR = 'data-gv-nopush';
+import { ATTR } from '../shared/html-attrs';
+export const NOPUSH_ATTR = ATTR.noPush;
 
 interface Sub {
   unsubscribe: () => Promise<boolean>;

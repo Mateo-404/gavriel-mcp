@@ -6,6 +6,7 @@
  * mismo @font-face apuntando a los archivos de la extensión. Corre en `document_start`, antes de que
  * la página dibuje, y se apaga desde Ajustes junto con la regla.
  */
+import { ATTR } from '../shared/html-attrs';
 import fontFaces from '../../static/fonts/gavriel-fonts.css' with { type: 'text' };
 import atkinsonFaces from '../../static/fonts/atkinson-fonts.css' with { type: 'text' };
 import interFaces from '../../static/fonts/inter-fonts.css' with { type: 'text' };
@@ -73,7 +74,7 @@ export function setLocalFonts(enabled: boolean): void {
   if (existing) return;
   const style = document.createElement('style');
   style.id = STYLE_ID;
-  style.setAttribute('data-gv-hint', ''); // lo dibuja la extensión: los observadores lo ignoran
+  style.setAttribute(ATTR.hint, ''); // lo dibuja la extensión: los observadores lo ignoran
   style.textContent = localFontCss(fontFaces, (path) => chrome.runtime.getURL(path));
   document.documentElement.append(style);
 }
@@ -93,7 +94,7 @@ export function setComfortFont(enabled: boolean, font: ComfortFont = 'atkinson')
   const style = document.createElement('style');
   style.id = COMFORT_FONT_ID;
   style.setAttribute('data-font', font);
-  style.setAttribute('data-gv-hint', '');
+  style.setAttribute(ATTR.hint, '');
   style.textContent = localFontCss(faces, (path) => chrome.runtime.getURL(path));
   document.documentElement.append(style);
 }
