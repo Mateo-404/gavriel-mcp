@@ -102,8 +102,9 @@ export function createPage() {
   };
 
   /** Contactos de la cuenta, en el orden en que se ven (sin Jurisdicción ni 911). */
-  const findContacts = (): Contact[] => {
-    const heading = [...document.querySelectorAll<HTMLElement>('p, h2, h3, h4')].find(
+  const findContacts = (): Contact[] => once('contacts', readContacts); // la pasada lo pide 2 veces (indicadores y ronda)
+  const readContacts = (): Contact[] => {
+    const heading =[...document.querySelectorAll<HTMLElement>('p, h2, h3, h4')].find(
       (el) => el.children.length === 0 && CONTACTS_HEADING.test(el.textContent?.trim() ?? '') && visible(el),
     );
     const section = heading?.parentElement;
@@ -177,11 +178,13 @@ export function createPage() {
   const findAnswer = (): HTMLButtonElement | undefined =>
     once('answer', () =>
       buttons().find((b) => {
-        if (b.disabled || ownText(b) !== 'Atender' || !visible(b)) return false;
+        if (b.disabled || ownText(b) !== 'Atender') return false;
         let el: HTMLElement | null = b.parentElement;
         for (let depth = 0; depth < 3 && el && el !== document.body; depth++, el = el.parentElement) {
+          // Primero lo barato: textContent no fuerza a recalcular el diseño (innerText sí) y descarta las tarjetas de eventos
+          if (!el.textContent?.includes('Llamada de:')) continue;
           const labels = [...el.querySelectorAll('button')].map(ownText);
-          if (/Llamada de:/.test(el.innerText) && labels.includes('Rechazar') && labels.filter((t) => t === 'Atender').length === 1) return true;
+          if (labels.includes('Rechazar') && labels.filter((t) => t === 'Atender').length === 1) return visible(b);
         }
         return false;
       }),
@@ -231,6 +234,7 @@ export function createPage() {
 
   return {
     snapshot,
+    once,
     buttons,
     findContacts,
     findMenuContacts,

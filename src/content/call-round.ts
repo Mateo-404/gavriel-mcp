@@ -104,14 +104,16 @@ function paintAuto(button: HTMLButtonElement, mode: 'off' | 'test' | 'live', arm
   if (button.textContent !== label) button.textContent = label;
   if (button.dataset.mode !== mode) button.dataset.mode = mode;
   button.toggleAttribute('data-armed', armed && mode !== 'off');
-  button.setAttribute('aria-pressed', String(mode === 'live'));
-  button.title =
+  const pressed = String(mode === 'live');
+  if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
+  const title =
     (armed && mode !== 'off' ? 'Mirando esta llamada: si no atienden, da ocupado o suena el tiempo elegido, corta y sigue. ' : '') +
     (mode === 'live'
       ? 'Automático: la ronda sigue sola (cuando cortás vos, o cuando no conecta, no hay timbrado o se cumple el tiempo). Tocá para pasar a manual.'
       : mode === 'test'
         ? 'Prueba: no actúa, solo anota qué haría. Tocá para pasar a automático.'
         : 'Manual: la ronda avanza con Alt+Enter. Tocá para que siga sola.');
+  if (button.title !== title) button.title = title; // en cada pasada: solo se escribe si cambió
 }
 
 export function createCallRound({ isCalling, accountId, repaint, auto, accountName, storage = defaultStorage() }: CallRoundDeps): CallRound {

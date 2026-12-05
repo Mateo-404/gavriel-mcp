@@ -52,8 +52,9 @@ export function installPanelSelect(deps: PanelSelectDeps): () => void {
     anchor = plan.anchor;
     replaying = true;
     try {
+      const byKey = new Map(all.map((c) => [c.key, c.el]));
       for (const key of plan.toggle) {
-        const card = all.find((c) => c.key === key)?.el;
+        const card = byKey.get(key);
         if (!card?.isConnected) continue;
         card.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true, button: 0, view: doc.defaultView }));
       }
