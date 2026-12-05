@@ -122,6 +122,9 @@ export const GACT_REQUEST_EVENT = 'gavriel:action-request';
 export const GACT_RESULT_EVENT = 'gavriel:action-result';
 export const SIP_REQUEST_EVENT = 'gavriel:sip-request';
 export const SIP_RESULT_EVENT = 'gavriel:sip-result';
+/** Llamada de la ronda desde cualquier pantalla (ver shared/round-dial.ts). */
+export const RDIAL_REQUEST_EVENT = 'gavriel:rdial-request';
+export const RDIAL_RESULT_EVENT = 'gavriel:rdial-result';
 
 /** Nombres de sonido aceptados al guardarlos (evita guardar basura de la página). */
 export const SOUND_NAME_PATTERN = /^[\w.-]{1,40}$/;

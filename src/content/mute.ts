@@ -19,6 +19,7 @@ import { DEFAULT_SOUNDS, MUTE_ATTR, MUTED_SOUNDS_ATTR, SOUND_SEEN_EVENT, SOUND_V
 import { isDebugNoise } from '../shared/console-filter';
 import { installGavrielApi } from './gavriel-api';
 import { installGavrielActions } from './gavriel-actions';
+import { installRoundDial } from './round-dial';
 import { getAuthHeader, installNetTap } from './net-tap';
 import { installMicTracker } from './mic';
 import { installPushGuard } from './push-guard';
@@ -65,6 +66,8 @@ function main(): void {
   installGavrielApi(getAuthHeader);
   // Cierre rápido de cuentas seleccionadas: cuatro operaciones fijas, y solo con el ajuste prendido (ver gavriel-actions.ts)
   installGavrielActions(getAuthHeader);
+  // Llamada de la ronda desde cualquier pantalla: registro + softphone, como el botón del contacto (ver round-dial.ts)
+  installRoundDial({ getAuth: getAuthHeader });
 
   // Modo ahorro: se descartan los mensajes de depuración con emoji de Gavriel (ver console-filter.ts)
   for (const method of ['log', 'info', 'debug'] as const) {

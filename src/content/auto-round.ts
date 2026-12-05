@@ -58,8 +58,8 @@ export interface AutoRoundDeps {
 
 export interface AutoRound {
   setEnabled: (on: boolean) => void;
-  /** Una llamada de la ronda acaba de arrancar. */
-  arm: () => void;
+  /** Una llamada de la ronda acaba de arrancar. `account`: la cuenta de la ronda (si no, la abierta). */
+  arm: (account?: string) => void;
   /** Otra parte (Alt+Enter) toma la llamada: se deja de mirar sin avisar. */
   disarm: () => void;
   armed: () => boolean;
@@ -304,7 +304,7 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
       enabled = on;
       if (!on) stop('disabled');
     },
-    arm() {
+    arm(account?: string) {
       if (!enabled || deps.mode() === 'off') return;
       // Una llamada de la ronda que arranca reemplaza a la que se estaba mirando
       if (state.kind === 'watching') stop('replaced');
@@ -313,7 +313,7 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
         kind: 'watching',
         watch: {
           armedAt,
-          account: deps.accountId?.() ?? null,
+          account: account ?? deps.accountId?.() ?? null,
           callId: '',
           lineCount: 0,
           confirmedAt: null,

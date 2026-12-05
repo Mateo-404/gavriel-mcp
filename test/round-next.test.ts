@@ -26,7 +26,7 @@ function world(over: Partial<RoundNextDeps> & { calling?: boolean; account?: str
     commit: (p, r) => void log.push(`commit:${p}:${r}`),
     callContact: async (p) => (log.push(`llamar:${p}`), true),
     disarmAuto: () => void log.push('piloto-off'),
-    armAuto: () => void log.push('piloto-on'),
+    armAuto: (account) => void log.push(account === 'cuenta-A' ? 'piloto-on' : `piloto-on:${account}`),
     resetCallLock: () => void log.push('desbloquear'),
     repaint: () => void log.push('repintar'),
     pauseMs: 5000,
@@ -227,5 +227,50 @@ describe('ronda: cuenta regresiva, cortes y errores', () => {
       await w.round.next();
       expect(w.log.at(-1)).toBe('repintar');
     }
+  });
+});
+
+describe('ronda: Alt+Enter fuera de la cuenta (vía remota)', () => {
+  const remote = (log: string[], result: true | string = true): NonNullable<RoundNextDeps['remote']> => ({
+    account: () => 'cuenta-R',
+    peek: () => ({ accountId: 'cuenta-R', position: 3, round: 1, name: 'Ana' }),
+    call: async (id, index, name) => (log.push(`remota:${id}:${index}:${name}`), result),
+    commit: (id, p, r) => void log.push(`commit-remoto:${id}:${p}:${r}`),
+  });
+
+  test('sin cuenta abierta llama por la vía remota, cuenta y arma el piloto atado a la cuenta de la ronda', async () => {
+    const log: string[] = [];
+    const w = world({ account: null, remote: remote(log) });
+    w.log.push(...log.splice(0));
+    await w.round.next();
+    const all = [...w.log, ...log];
+    expect(all).toContain('remota:cuenta-R:2:Ana');
+    expect(all).toContain('commit-remoto:cuenta-R:3:1');
+    expect(all).toContain('piloto-on:cuenta-R');
+    expect(calls(all)).toEqual([]); // nunca toca botones de la pantalla
+  });
+
+  test('si la vía remota falla: avisa el motivo y no cuenta ni arma', async () => {
+    const log: string[] = [];
+    const w = world({ account: null, remote: remote(log, 'Ese contacto no tiene teléfono') });
+    await w.round.next();
+    const all = [...w.log, ...log];
+    expect(all).toContain('aviso:Ese contacto no tiene teléfono');
+    expect(all.some((l) => l.startsWith('commit'))).toBe(false);
+    expect(all.some((l) => l.startsWith('piloto-on'))).toBe(false);
+  });
+
+  test('en una cuenta abierta sigue usando el botón real, aunque haya ronda remota', async () => {
+    const log: string[] = [];
+    const w = world({ remote: remote(log) });
+    await w.round.next();
+    expect(calls(w.log)).toEqual(['llamar:2']);
+    expect(log).toEqual([]);
+  });
+
+  test('sin cuenta y sin ronda en marcha: solo avisa', async () => {
+    const w = world({ account: null, remote: { ...remote([]), account: () => null } });
+    await w.round.next();
+    expect(w.log).toContain('aviso:Abrí una cuenta para llamar a sus contactos');
   });
 });
