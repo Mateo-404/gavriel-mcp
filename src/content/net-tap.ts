@@ -17,6 +17,7 @@ import { fixEmptySort } from '../shared/request-fixes';
 import { parsePending } from '../shared/event-alerts';
 import { classifyUrl, parseAccount, parseCalls } from '../shared/gavriel-data';
 import { serveFromCache } from './xhr-dedupe';
+import { BURST_PATHS, BurstTable, burstMode, burstPath } from '../shared/burst-cache';
 
 declare global {
   interface XMLHttpRequest {
@@ -56,8 +57,10 @@ export function installNetTap(): void {
     responses.clear();
     for (const c of lists.values()) c.clear();
     liveCache.clear();
+    bursts.clear();
     live.bump(null);
   };
+  const bursts = new BurstTable();
 
   // Se escuchan (solo lectura) los avisos del socket que la propia página ya tiene abierto: no se abre otro ni se envía nada.
   // Se engancha la primera vez que la página usa el socket (socket.io manda un «ping» cada ~25 s).
@@ -238,6 +241,52 @@ export function installNetTap(): void {
           });
         } catch {
           /* sin cache */
+        }
+      });
+    }
+    // Ráfagas (ver shared/burst-cache.ts): un GET idéntico a otro que todavía viaja lo espera; pending-events, además, se reutiliza
+    // 2 s si no llegó ningún aviso del socket. Solo lo que no cubre otro caché
+    const burst = url && !cache && !this.__gvNoWait && method.toUpperCase() === 'GET' && dedupeOn() ? burstPath(url, location.href) : null;
+    if (url && burst) {
+      const now = Date.now();
+      const stamp = `${generation}:${live.stampAll()}`;
+      const entry = bursts.get(burst.key);
+      const mode = burstMode(entry, stamp, now, BURST_PATHS.has(burst.path) && live.isAlive(now));
+      if (mode === 'hit' && serveFromCache(this, url, entry!.result!)) return;
+      if (mode === 'wait') {
+        const args2 = args;
+        const waitMax = new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000));
+        void Promise.race([entry!.done, waitMax]).then((ready) => {
+          if (this.__gvAborted || this.readyState !== 1) return; // la página lo canceló mientras tanto
+          try {
+            if (ready && serveFromCache(this, url, ready)) return;
+            this.__gvNoWait = true;
+            XMLHttpRequest.prototype.send.apply(this, args2); // no sirvió: sale de verdad
+          } catch {
+            /* el pedido ya no es válido */
+          }
+        });
+        return;
+      }
+      const settle = bursts.start(burst.key, stamp);
+      const gen = generation;
+      this.addEventListener('loadend', () => {
+        try {
+          const ok = gen === generation && this.status >= 200 && this.status < 300 && (this.responseType === '' || this.responseType === 'text' || this.responseType === 'json');
+          settle(
+            ok
+              ? {
+                  status: this.status,
+                  statusText: this.statusText,
+                  text: this.responseType === 'json' ? JSON.stringify(this.response) : this.responseText,
+                  headers: sanitizeHeaders(this.getAllResponseHeaders()),
+                  at: Date.now(),
+                }
+              : null,
+            Date.now(),
+          );
+        } catch {
+          settle(null, Date.now());
         }
       });
     }

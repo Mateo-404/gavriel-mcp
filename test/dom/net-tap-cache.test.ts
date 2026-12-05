@@ -224,3 +224,61 @@ describe('precarga al pasar el mouse por el menú', () => {
     expect(network.length).toBe(before + 1); // ya no precarga
   });
 });
+
+describe('ráfagas: pedidos idénticos', () => {
+  const ws = new FakeWs();
+  const pending = '/api/events/accounts-with-pending-events';
+  // pending-events se reenvía al mundo aislado y queda para la repetición (compartida con otros archivos de test):
+  // una respuesta que no es JSON no se reenvía y no ensucia la base de avisos de test/dom/net-tap.test.ts
+  const plain = reply;
+  beforeAll(() => {
+    ws.send('2');
+    reply = (url) => (url.includes('pending') ? `sin-json-${network.length}` : plain(url));
+  });
+  afterAll(() => {
+    reply = plain;
+  });
+
+  test('dos GET idénticos a la vez: uno solo sale a la red y los dos reciben la misma respuesta', async () => {
+    const url = '/api/citizen-reports?page=1&limit=1';
+    const [a, b] = await Promise.all([pageGet(url), pageGet(url)]);
+    expect(b).toBe(a);
+    expect(hits(url)).toBe(1);
+  });
+
+  test('pending-events: se reutiliza 2 s sin avisos; con un aviso del socket se pide de nuevo', async () => {
+    ws.push('3');
+    await pageGet(pending);
+    await pageGet(pending);
+    expect(hits(pending)).toBe(1);
+    ws.push('42["pending-events-update",{"type":"x"}]');
+    await pageGet(pending);
+    expect(hits(pending)).toBe(2);
+    ws.push('42["new-event",{"accountId":"Z9"}]'); // de una cuenta cualquiera también cuenta
+    await pageGet(pending);
+    expect(hits(pending)).toBe(3);
+  });
+
+  test('otras rutas ya respondidas no se reutilizan (solo en vuelo)', async () => {
+    const url = '/api/events?page=1&limit=50';
+    await pageGet(url);
+    await pageGet(url);
+    expect(hits(url)).toBe(2);
+  });
+
+  test('un aviso mientras viaja: el segundo no espera, sale de verdad', async () => {
+    const url = '/api/sip/me';
+    const first = pageGet(url);
+    ws.push('42["events-update",{"accountId":"A1"}]');
+    const second = pageGet(url);
+    await Promise.all([first, second]);
+    expect(hits(url)).toBe(2);
+  });
+
+  test('las subrutas con nombre de /api/accounts ya no se guardan como si fueran una cuenta', async () => {
+    const url = '/api/accounts/map-markers';
+    await pageGet(url);
+    await pageGet(url);
+    expect(hits(url)).toBe(2);
+  });
+});
