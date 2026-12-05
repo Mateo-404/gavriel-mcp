@@ -129,6 +129,9 @@ export function createAccountIndex({ request, store, sleep = defaultSleep, now =
     }
     return rows;
   };
+  /** Índice por número de abonado (byNumber), perezoso: se rearma solo cuando cambia la lista. */
+  let numbers = new Map<string, IndexedAccount[]>();
+  let numbersFor: readonly IndexedAccount[] | null = null;
   const setAccounts = (list: IndexedAccount[]): void => {
     accounts = list;
     dirty = true;
@@ -340,8 +343,19 @@ export function createAccountIndex({ request, store, sleep = defaultSleep, now =
     byNumber(number) {
       const wanted = String(number).trim();
       if (!wanted) return null;
-      const found = accounts.filter((a) => a.number.trim() === wanted);
-      return found.length === 1 ? found[0]! : null;
+      // Mapa número → cuentas, armado una vez por lista (antes: recorrer las ≈1.800 cuentas por cada tarjeta seleccionada)
+      if (numbersFor !== accounts) {
+        numbers = new Map();
+        for (const a of accounts) {
+          const key = a.number.trim();
+          const list = numbers.get(key);
+          if (list) list.push(a);
+          else numbers.set(key, [a]);
+        }
+        numbersFor = accounts;
+      }
+      const found = numbers.get(wanted);
+      return found?.length === 1 ? found[0]! : null;
     },
     size: () => accounts.length,
     progress: () => progress,
