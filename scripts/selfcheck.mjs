@@ -490,14 +490,13 @@ function makeHome(files = {}) {
 
 function runProbe(mode, email, { home, keyringAvailable, keyringState, extraEnv = {} }) {
   const env = { ...process.env };
+  for (const k of Object.keys(env)) { if (k.startsWith("GAVRIEL_")) delete env[k]; }
   env.PATH = `${FAKE_BIN}:${process.env.PATH}`;
   env.HOME = home;
   env.USERPROFILE = home;
   env.GAVRIEL_ALLOW_PLAINTEXT = "1"; // los casos legacy requieren opt-in
   env.FAKE_SECRET_TOOL_AVAILABLE = keyringAvailable ? "1" : "0";
   env.FAKE_KEYRING_STATE = keyringState;
-  delete env.GAVRIEL_PASSWORD;
-  delete env.GAVRIEL_TRUSTED_DEVICE_TOKEN;
   delete env.PROBE_TOKEN_VALUE;
   Object.assign(env, extraEnv);
   const res = spawnSync(process.execPath, [PROBE, mode, email ?? ""], { env, encoding: "utf8", timeout: 5000 });

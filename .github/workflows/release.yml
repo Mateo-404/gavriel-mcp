@@ -26,8 +26,8 @@ jobs:
         shell: bash
         run: |
           v="${GITHUB_REF_NAME#v}"
-          pv=$(node -p "require('./package.json').version")
-          mv=$(node -p "require('./manifest.json').version")
+          pv=$(grep -o '"version": *"[^"]*"' package.json | head -1 | cut -d'"' -f4)
+          mv=$(grep -o '"version": *"[^"]*"' manifest.json | head -1 | cut -d'"' -f4)
           [ "$v" = "$pv" ] || { echo "tag $v != package.json $pv"; exit 1; }
           [ "$v" = "$mv" ] || { echo "tag $v != manifest.json $mv"; exit 1; }
           grep -qF "## [$v]" CHANGELOG.md || { echo "CHANGELOG.md sin entrada para $v"; exit 1; }
@@ -58,18 +58,19 @@ jobs:
             arch: x64
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
       - uses: actions/setup-node@v7
         with:
           node-version: 26
           architecture: ${{ matrix.arch }}
-          cache: pnpm
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: bun install --frozen-lockfile
       - name: Build
-        run: pnpm build
+        run: bun run build
       - name: Build single-executable binaries (Node SEA)
-        run: pnpm build:bin
+        run: bun run build:bin
       - name: Checksum
         shell: bash
         run: |

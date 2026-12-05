@@ -18,7 +18,7 @@
 // esbuild and postject are BUILD-TIME ONLY. The final binary embeds Node
 // (native, no third-party runtime dependency).
 //
-// Run with: pnpm build:bin   (after pnpm build)
+// Run with: bun run build:bin   (after bun run build)
 
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
@@ -35,9 +35,11 @@ const VERSION = JSON.parse(readFileSync("package.json", "utf8")).version;
 const plat = platform();
 const arc = arch();
 const ext = plat === "win32" ? ".exe" : "";
+// SEA necesita el binario de Node (no Bun): se copia y se le inyecta el blob.
+const nodeBin = execFileSync("node", ["-p", "process.execPath"], { encoding: "utf8" }).trim();
 // Se ejecuta el JS de postject con node (sin shims .cmd ni shell: rutas con espacios en Windows).
 const postject = resolve("node_modules", "postject", "dist", "cli.js");
-if (!existsSync(postject)) throw new Error("postject no está instalado (pnpm install); no se usa npx.");
+if (!existsSync(postject)) throw new Error("postject no está instalado (bun install); no se usa npx.");
 
 // 1.-3. for one entry/out pair.
 async function buildBinary({ entry, bundle, outName }) {
@@ -58,16 +60,16 @@ async function buildBinary({ entry, bundle, outName }) {
   const blob = `bin/${outName}.sea-prep.blob`;
   const seaConfig = `bin/${outName}.sea-config.json`;
   writeFileSync(seaConfig, JSON.stringify({ main: bundle, output: blob, disableExperimentalSEAWarning: true }));
-  execFileSync(process.execPath, ["--experimental-sea-config", seaConfig], { stdio: "inherit" });
+  execFileSync(nodeBin, ["--experimental-sea-config", seaConfig], { stdio: "inherit" });
 
   const out = `bin/${outName}-${plat}-${arc}${ext}`;
-  copyFileSync(process.execPath, out);
+  copyFileSync(nodeBin, out);
   if (plat === "darwin") {
     // macOS ships a signed node; remove the ad-hoc signature so postject can write.
     execFileSync("codesign", ["--remove-signature", out], { stdio: "inherit" });
   }
   execFileSync(
-    process.execPath,
+    nodeBin,
     [postject, out, "NODE_SEA_BLOB", blob, "--sentinel-fuse", "NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2",
       ...(plat === "darwin" ? ["--macho-segment-name", "NODE_SEA"] : [])],
     { stdio: "inherit" },

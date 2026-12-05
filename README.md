@@ -13,8 +13,8 @@ monitoring system — as tools for AI agents (OpenCode, Claude Desktop).
 
 ## Requirements
 
-* To **use** gavriel: nothing. The single-file executable bundles its own runtime (no Node, no pnpm).
-* To **build or develop**: Node.js 24+ (CI tests 24 and 26; release builds on Node 26) and pnpm.
+* To **use** gavriel: nothing. The single-file executable bundles its own runtime (no Bun/Node needed).
+* To **build or develop**: [Bun](https://bun.sh) (CI and release builds use Bun; release binaries still embed Node via SEA).
 * Gavriel user credentials (`app.gavriel.com.ar`)
 
 ## Installation
@@ -54,20 +54,19 @@ the scripts above avoid that and verify the checksum instead.
 
 ```bash
 cd ~/proyectos/gavriel-mcp
-pnpm install                 # package manager: pnpm (see packageManager in package.json)
-pnpm run install:cli         # build + single-file executable + install the `gavriel` command
-pnpm run install:mcp         # same, and also register the MCP in Claude Desktop (--client codex|opencode|all)
-pnpm run uninstall:cli
+bun install                  # package manager: bun (see packageManager in package.json)
+bun run install:cli          # build + single-file executable + install the `gavriel` command
+bun run install:mcp          # same, and also register the MCP in Claude Desktop (--client codex|opencode|all)
+bun run uninstall:cli
 ```
 
-`install:*` compile with the local TypeScript, build the executable with `pnpm build:bin` only when it is stale and run
-`gavriel install`. **Why pnpm and not bun:** the executable already embeds its own runtime, so end users need neither;
-pnpm is the project's package manager (lockfile, CI, release). Bun would add a second runtime and lockfile for no gain.
+`install:*` compile with the local TypeScript, build the executable with `bun run build:bin` only when it is stale and run
+`gavriel install`.
 
 Plain MCP server without installing (development):
 
 ```bash
-pnpm build
+bun run build
 cp .env.example .env   # fill in GAVRIEL_EMAIL and GAVRIEL_PASSWORD
 ```
 
@@ -115,7 +114,7 @@ GAVRIEL_PROFILE = 'work'
 ### MCPB bundle (Claude Desktop)
 
 `manifest.json` follows the [MCPB](https://github.com/modelcontextprotocol/mcpb) spec (credentials are asked
-as `user_config`, the password is sensitive). After `pnpm install && pnpm build`, run `pnpm mcpb:pack`
+as `user_config`, the password is sensitive). After `bun install && bun run build`, run `bun run mcpb:pack`
 (`@anthropic-ai/mcpb` is a pinned devDependency) to produce `gavriel-mcp.mcpb`. Not published anywhere.
 
 ## Configuration
@@ -373,10 +372,10 @@ or the Hyper-V host.
 ## Verification
 
 ```bash
-pnpm typecheck   # types
-pnpm build       # compiles to dist/
-pnpm selfcheck   # quick offline core invariants suite (no network)
-pnpm regression  # compares tool vs endpoint against the real backend (requires .env and network)
+bun run typecheck   # types
+bun run build       # compiles to dist/
+bun run selfcheck   # quick offline core invariants suite (no network)
+bun run regression  # compares tool vs endpoint against the real backend (requires .env and network)
 ```
 
 ## Security

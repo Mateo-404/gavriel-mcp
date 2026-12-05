@@ -1,5 +1,5 @@
 // Harness de regresión del MCP Gavriel contra la API real.
-// Uso: npm run regression   (requiere build previo y credenciales en keyring/env)
+// Uso: bun run regression   (requiere build previo y credenciales en keyring/env)
 //
 // Chequea:
 //  1. Lecturas básicas (un grupo representativo de las 65 tools).
@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const child = spawn("node", [join(ROOT, "dist/index.js")], {
+const child = spawn(process.execPath, [join(ROOT, "dist/index.js")], {
   env: { ...process.env },
 });
 const results = new Map();
