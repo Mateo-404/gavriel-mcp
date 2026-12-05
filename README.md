@@ -14,7 +14,7 @@ monitoring system — as tools for AI agents (OpenCode, Claude Desktop).
 ## Requirements
 
 * To **use** gavriel: nothing. The single-file executable bundles its own runtime (no Node, no pnpm).
-* To **build or develop**: Node.js 24+ (LTS; CI also tests Node 26) and pnpm.
+* To **build or develop**: Node.js 24+ (CI tests 24 and 26; release builds on Node 26) and pnpm.
 * Gavriel user credentials (`app.gavriel.com.ar`)
 
 ## Installation
