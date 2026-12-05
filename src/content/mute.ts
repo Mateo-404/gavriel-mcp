@@ -27,6 +27,7 @@ import { installRtcFix } from './rtc-fix';
 import { installVoiceMeter } from './voice-meter';
 import { installSipBridge } from './sip-bridge';
 import { soundNameFromUrl } from '../shared/sounds';
+import { installAudioSource } from './audio-source';
 import { SOUND_REPLACE_EVENT, SOUND_REPLACE_REQUEST, dataUrlToBlob, parseReplacements } from '../shared/sound-files';
 
 declare global {
@@ -79,15 +80,18 @@ function main(): void {
   }
 
   const enabled = (): boolean => root.getAttribute(MUTE_ATTR) !== '0';
-  const mutedSounds = (): Set<string> => {
+  /** Sonidos silenciados: se leen del atributo solo cuando cambia (antes, un JSON.parse en cada play/volumen). */
+  let muted = new Set<string>(DEFAULT_SOUNDS);
+  const readMuted = (): void => {
     try {
       const value: unknown = JSON.parse(root.getAttribute(MUTED_SOUNDS_ATTR) ?? 'null');
-      if (Array.isArray(value)) return new Set(value.map((s) => String(s).toLowerCase()));
+      muted = Array.isArray(value) ? new Set(value.map((s) => String(s).toLowerCase())) : new Set(DEFAULT_SOUNDS);
     } catch {
-      // atributo ausente o inválido: valores por defecto
+      muted = new Set(DEFAULT_SOUNDS); // atributo inválido: valores por defecto
     }
-    return new Set(DEFAULT_SOUNDS);
   };
+  readMuted();
+  const mutedSounds = (): Set<string> => muted;
 
   /** Volumen de cada sonido (0 a 1); el que no figura va al 100 %. */
   let volumes = new Map<string, number>();
@@ -204,6 +208,13 @@ function main(): void {
   });
   document.dispatchEvent(new CustomEvent(SOUND_REPLACE_REQUEST)); // por si el puente arrancó antes
 
+  /**
+   * Fuente de silencio para los sonidos silenciados (ver shared/silent-wav.ts): sin pedido a la red ni error de carga, así
+   * Gavriel no llena la consola con «Error cargando el archivo de sonido» en cada repetición de la alarma.
+   */
+  const silenced = (name: string): boolean => enabled() && !replacements.has(name) && muted.has(name);
+  const { silent } = installAudioSource({ silenced, replacement: (name) => replacements.get(name) });
+
   // new Audio(url).play() y <audio> dinámicos: solo sonidos de /sounds/
   const originalPlay = proto.play;
   proto.play = function (this: HTMLMediaElement) {
@@ -216,6 +227,7 @@ function main(): void {
       const swap = replacements.get(name);
       this.__gvReplaced = !!swap;
       if (swap && this.src !== swap) this.src = swap;
+      else if (!swap && silenced(name) && this.src !== silent()) this.src = silent(); // <audio> o fuente puesta después
       track(this);
       apply(this);
     }
@@ -238,6 +250,7 @@ function main(): void {
 
   // Cambios desde el popup (interruptor general, lista de sonidos o volúmenes)
   new MutationObserver(() => {
+    readMuted();
     readVolumes();
     recheckAll();
   }).observe(root, {
