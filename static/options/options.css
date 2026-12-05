@@ -164,6 +164,7 @@ input:focus-visible + .switch { outline: 2px solid var(--ring); outline-offset: 
 .btn-danger { background: var(--danger-bg); border-color: transparent; color: var(--danger); }
 .btn-danger:hover { border-color: var(--danger); }
 .btn-quiet { background: transparent; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 
 .foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: 13px; padding-top: 8px; border-top: 1px solid var(--line); }
 .foot a { color: var(--mint); text-decoration: none; }
@@ -192,6 +193,8 @@ input:focus-visible + .switch { outline: 2px solid var(--ring); outline-offset: 
 
 /* ---------- Registro del avance automático ---------- */
 .log { display: grid; gap: 6px; max-height: 340px; overflow: auto; }
+.log details { margin-top: 4px; font-size: 12px; }
+.log details code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); }
 .log:empty::before { content: "Todavía no hay llamadas registradas."; color: var(--muted); font-size: 13px; padding: 4px 2px; }
 .log-row { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: 13px; }
 .log-row .when { grid-row: span 2; font: 600 12px/1.6 var(--mono); color: var(--muted); }

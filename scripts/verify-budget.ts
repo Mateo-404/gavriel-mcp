@@ -12,7 +12,7 @@ const KB = 1024;
 /** Tope de gzip por archivo, en bytes (ruta relativa a `dist/`). */
 export const FILE_BUDGET: Record<string, number> = {
   'content/main.js': 51 * KB, // medido 45,4 KB
-  'content/mute.js': 14 * KB, // 11,9 KB
+  'content/mute.js': 18 * KB, // 11,9 KB en v0.58; 14,4 KB en v0.68 (ronda: voz por llamada) + llamada de la ronda desde cualquier pantalla
   'content/bridge.js': 8 * KB, // 6,9 KB
   'content/music.js': 4 * KB, // 3,1 KB
   'background.js': 10 * KB, // 8,7 KB

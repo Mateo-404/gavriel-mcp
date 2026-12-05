@@ -9,7 +9,8 @@
  * Solo vive durante una llamada: se arma al llegar la pista remota (rtc-fix.ts), se apaga al terminar la pista, con
  * `stop()` o a los 90 s, y cierra su AudioContext. En reposo no existe.
  */
-import { type MeterState, type Verdict, classifyFrame, newMeter, push, verdictOf } from '../shared/auto-round';
+import { type MeterState, classifyFrame, newMeter, push, verdictOf } from '../shared/auto-round';
+import { IDLE_VOICE, type VoiceReading } from '../shared/voice';
 import { micTracks } from './mic';
 import { setRemoteTrackHandler } from './rtc-fix';
 
@@ -21,36 +22,22 @@ const OPERATOR_RMS = 0.02;
 /** Cuadros seguidos hablando para decir «habló el operador» (≈ 150 ms). */
 const OPERATOR_FRAMES = 3;
 
-export interface VoiceReading {
-  /** Hay una llamada que se está midiendo. */
-  active: boolean;
-  verdict: Verdict;
-  operatorSpoke: boolean;
-  /** Para afinar los umbrales (sin audio ni números): ráfaga más larga, voz total, tono que se oyó y ciclos de tono. */
-  maxBurstMs: number;
-  voicedMs: number;
-  /** Cuánto tiempo hubo algo de energía en la línea (0 con silencio total) y si el AudioContext está corriendo. */
-  energyMs: number;
-  running: boolean;
-  toneHz: number;
-  cycles: number;
-  sitSeen: boolean;
-  ms: number;
-}
-
-const IDLE: VoiceReading = { active: false, verdict: 'unknown', operatorSpoke: false, maxBurstMs: 0, voicedMs: 0, energyMs: 0, running: false, toneHz: 0, cycles: 0, sitSeen: false, ms: 0 };
+export type { VoiceReading } from '../shared/voice';
 
 interface Session {
   ctx: AudioContext;
   timer: ReturnType<typeof setInterval>;
   startedAt: number;
+  /** Date.now() al arrancar: se compara con la hora de armado del piloto (los dos mundos comparten el reloj de pared). */
+  since: number;
   meter: MeterState;
   operatorSpoke: boolean;
+  micMeasured: boolean;
 }
 let session: Session | null = null;
 
 /** Última lectura antes de apagar (para que el piloto vea el veredicto final de una llamada que recién terminó). */
-let last: VoiceReading = IDLE;
+let last: VoiceReading = IDLE_VOICE;
 
 export function stopVoice(): void {
   if (!session) return;
@@ -58,6 +45,16 @@ export function stopVoice(): void {
   clearInterval(session.timer);
   void session.ctx.close().catch(() => {});
   session = null;
+}
+
+/**
+ * Arranca una llamada nueva de la ronda: todo lo medido ANTES de `since` es de otra llamada y se tira (sin esto, la llamada
+ * siguiente heredaba «hablaste vos» de la anterior y el piloto se apartaba al segundo; visto 14 veces en 40 llamadas).
+ * Lo que empezó después (el audio de esta llamada ya llegó) se conserva.
+ */
+export function resetVoice(since: number): void {
+  if (session && session.since < since) stopVoice();
+  if (last.since < since) last = IDLE_VOICE;
 }
 
 export function readVoice(): VoiceReading {
@@ -76,12 +73,14 @@ export function readVoice(): VoiceReading {
     cycles: m.cycles.length,
     sitSeen: m.sitStep > 0,
     ms: Math.round(now - session.startedAt),
+    since: session.since,
+    micMeasured: session.micMeasured,
   };
 }
 
 function start(remote: MediaStreamTrack): void {
   stopVoice();
-  last = IDLE;
+  last = IDLE_VOICE;
   let ctx: AudioContext;
   try {
     ctx = new AudioContext();
@@ -124,7 +123,7 @@ function start(remote: MediaStreamTrack): void {
       if (talking >= OPERATOR_FRAMES) s.operatorSpoke = true;
     }
   }, INTERVAL_MS);
-  session = { ctx, timer, startedAt, meter: newMeter(), operatorSpoke: false };
+  session = { ctx, timer, startedAt, since: Date.now(), meter: newMeter(), operatorSpoke: false, micMeasured: near !== null };
 }
 
 declare global {

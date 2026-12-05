@@ -33,6 +33,9 @@ export const newRound = (): RoundState => ({ rows: [], round: 1 });
  * misma posición con el mismo nombre; los demás empiezan tildados. Devuelve el mismo objeto si no cambió nada.
  */
 export function syncRows(state: RoundState, contacts: readonly { name: string; callable: boolean }[]): RoundState {
+  // Sin contactos a la vista (otra pestaña de la cuenta, o todavía cargando) no se sabe nada: la ronda guardada se conserva
+  // (antes se reemplazaba por una lista vacía y al volver arrancaba de cero)
+  if (contacts.length === 0) return state;
   const same =
     state.rows.length === contacts.length &&
     state.rows.every((row, i) => row.name === contacts[i]!.name && row.callable === contacts[i]!.callable);

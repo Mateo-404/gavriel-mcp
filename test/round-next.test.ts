@@ -50,7 +50,7 @@ describe('ronda: Alt+Enter (siguiente contacto)', () => {
     await w.round.next();
     expect(w.log).toContain('colgar-directo');
     const avisos = w.log.filter((l) => l.startsWith('aviso:Llamo al siguiente'));
-    expect(avisos).toEqual([5, 4, 3, 2, 1].map((s) => `aviso:Llamo al siguiente en ${s} s… (Esc cancela)`));
+    expect(avisos).toEqual([5, 4, 3, 2, 1].map((s) => `aviso:Llamo al siguiente en ${s} s… (Esc cancela, Alt+Enter llama ya)`));
     expect(w.sleeps()).toBe(5);
     expect(w.log.indexOf('colgar-directo')).toBeLessThan(w.log.indexOf('llamar:2'));
     expect(calls(w.log)).toEqual(['llamar:2']);
@@ -71,7 +71,7 @@ describe('ronda: Alt+Enter (siguiente contacto)', () => {
   test('con el motivo del avance automático hay cuenta regresiva aunque la llamada ya haya terminado, y lo dice', async () => {
     const w = world({ calling: false });
     await w.round.next('Ocupado');
-    expect(w.log).toContain('aviso:Ocupado: llamo al siguiente en 5 s… (Esc cancela)');
+    expect(w.log).toContain('aviso:Ocupado: llamo al siguiente en 5 s… (Esc cancela, Alt+Enter llama ya)');
     expect(w.log).not.toContain('colgar-directo'); // no había nada que cortar
     expect(calls(w.log)).toEqual(['llamar:2']);
   });
@@ -202,6 +202,24 @@ describe('ronda: cuenta regresiva, cortes y errores', () => {
     expect(calls(w.log)).toEqual(['llamar:2']); // una sola llamada
     await w.round.next(); // ya libre
     expect(calls(w.log)).toEqual(['llamar:2', 'llamar:2']);
+  });
+
+  test('un segundo Alt+Enter durante la cuenta regresiva llama ya, sin esperar el resto ni llamar dos veces', async () => {
+    const w = world({ calling: true });
+    let soltar: () => void = () => {};
+    let sleeps = 0;
+    w.deps.sleep = () => {
+      sleeps++;
+      return new Promise<void>((resolve) => (soltar = resolve));
+    };
+    const primera = w.round.next();
+    await Promise.resolve();
+    await Promise.resolve();
+    await w.round.next(); // Alt+Enter otra vez: «llamá ya»
+    soltar();
+    await primera;
+    expect(sleeps).toBe(1); // cortó la cuenta en el primer segundo
+    expect(calls(w.log)).toEqual(['llamar:2']);
   });
 
   test('siempre se repinta al terminar, también cuando algo corta el camino', async () => {

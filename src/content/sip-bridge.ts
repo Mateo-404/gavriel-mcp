@@ -19,7 +19,7 @@
 import { SIP_REQUEST_EVENT, SIP_RESULT_EVENT } from '../shared/constants';
 import { serveRpc } from '../shared/page-rpc';
 import { isMicMuted, setMicMuted, toggleMic } from './mic';
-import { readVoice, stopVoice } from './voice-meter';
+import { readVoice, resetVoice, stopVoice } from './voice-meter';
 
 type SipAction = 'hangup' | 'answer' | 'reject' | 'state' | 'mute' | 'unmute' | 'caller';
 
@@ -160,13 +160,18 @@ export function installSipBridge(): void {
   // Una sola vez por página: si el script se inyectara dos veces, un pedido de colgar no debe ejecutarse dos veces
   if (window.__gvSipBridge) return;
   window.__gvSipBridge = true;
-  const actions: readonly string[] = ['hangup', 'answer', 'reject', 'state', 'mute', 'unmute', 'caller', 'poll', 'voiceStop'];
-  serveRpc({ request: SIP_REQUEST_EVENT, result: SIP_RESULT_EVENT }, ({ action }) => {
+  const actions: readonly string[] = ['hangup', 'answer', 'reject', 'state', 'mute', 'unmute', 'caller', 'poll', 'voiceStop', 'voiceReset'];
+  serveRpc({ request: SIP_REQUEST_EVENT, result: SIP_RESULT_EVENT }, ({ action, since }) => {
     if (typeof action !== 'string' || !actions.includes(action)) return undefined;
     // Un solo pedido por vuelta para el piloto: registro de la llamada + lo que midió el audio
     if (action === 'poll') return { ...callInfo(), voice: readVoice() };
     if (action === 'voiceStop') {
       stopVoice();
+      return { ok: true };
+    }
+    if (action === 'voiceReset') {
+      if (typeof since !== 'number' || !Number.isFinite(since)) return { ok: false, reason: 'error' };
+      resetVoice(since);
       return { ok: true };
     }
     return { ...runSipAction(action as SipAction) };

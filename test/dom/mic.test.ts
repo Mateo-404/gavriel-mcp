@@ -66,6 +66,7 @@ describe('botón de silencio (DOM)', () => {
       caller: async () => null,
       poll: async () => null,
       voiceStop: async () => {},
+      voiceReset: async () => {},
       toggleMute: async () => {
         calls.push('mute');
         if (state.muted === null) return null;
