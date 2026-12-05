@@ -1,11 +1,10 @@
-// Instalador desde el código fuente: compila, genera el ejecutable único (SEA, sin necesidad de Node ni pnpm en
-// el equipo de destino) y lo instala con `gavriel install` (carpeta de usuario + PATH, sin admin).
+// Instalador desde el código fuente: compila, genera el ejecutable único (SEA) y lo instala con `gavriel install`
+// (carpeta de usuario + PATH, sin admin).
 //
-// Uso:   pnpm run install:cli            # solo el comando `gavriel`
-//        pnpm run install:mcp            # además registra el MCP en Claude Desktop
-//        node scripts/install.mjs [--mcp] [--client desktop|code] [--dir <carpeta>] [--no-path] [--yes] [--dry-run]
+// Uso:   bun run install:cli            # solo el comando `gavriel`
+//        bun run install:mcp            # además registra el MCP en Claude Desktop
+//        bun scripts/install.mjs [--mcp] [--client desktop|code] [--dir <carpeta>] [--no-path] [--yes] [--dry-run]
 //                                 [--skip-build] [--uninstall [--purge]]
-// Por qué sin bun: el binario SEA ya trae su propio runtime; bun sumaría un segundo runtime y otro gestor de paquetes.
 import { spawnSync } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { arch, platform } from "node:os";
@@ -50,7 +49,7 @@ const newestSource = () => {
 
 if (!values["skip-build"] && !values.uninstall) {
   console.log("› Compilando…");
-  run(process.execPath, [join(root, "node_modules", "typescript", "lib", "tsc.js"), "-p", "tsconfig.json"]);
+  run(process.execPath, ["x", "tsc", "-p", "tsconfig.json"]);
   if (!existsSync(exe) || statSync(exe).mtimeMs < newestSource()) {
     console.log("› Generando el ejecutable único…");
     run(process.execPath, [join(root, "scripts", "build-bin.mjs")]);

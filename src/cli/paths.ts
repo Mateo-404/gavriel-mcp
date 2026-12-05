@@ -1,12 +1,13 @@
-import { isSea } from "node:sea";
+import { createRequire } from "node:module";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-/** true si corre como ejecutable único (SEA); en desarrollo (node dist/cli.js) es false. */
+/** true si corre como ejecutable único (SEA); en desarrollo es false. */
 export const runningAsBinary = (): boolean => {
   try {
-    return isSea();
+    const req = createRequire(import.meta.url);
+    return !!(req("node:sea") as { isSea?: () => boolean }).isSea?.();
   } catch {
     return false;
   }

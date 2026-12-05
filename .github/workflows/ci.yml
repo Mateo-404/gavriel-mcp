@@ -1,6 +1,6 @@
 name: CI
 
-# Todo corre offline salvo `pnpm audit` (no bloqueante). Nada se conecta a
+# Todo corre offline salvo `bun audit` (no bloqueante). Nada se conecta a
 # app.gavriel.com.ar ni necesita credenciales.
 
 on:
@@ -18,23 +18,20 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        node: [24, 26]
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: ${{ matrix.node }}
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run typecheck
-      - run: pnpm run build
-      - run: pnpm run selfcheck
-      # Incluye contract.test: falla si test/tools.snapshot.json derivó (regenerar: pnpm test:snapshot).
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run build
+      - run: bun run selfcheck
+      # Incluye contract.test: falla si test/tools.snapshot.json derivó (regenerar: bun run test:snapshot).
       - name: Test
-        run: node --test "test/*.test.mjs"
+        run: bun test
       - name: Audit (prod deps, no bloqueante)
         continue-on-error: true
-        run: pnpm audit --prod
+        run: bun audit
       - name: Biome lint
-        run: pnpm run lint
+        run: bun run lint
