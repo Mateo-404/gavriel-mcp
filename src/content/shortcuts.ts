@@ -8,7 +8,7 @@
  *   ↑ ↓ ← →       recorren los eventos del panel; Enter abre el marcado.
  *   Alt + 1…9      en el panel abre el evento N; en una cuenta llama al contacto N (nunca a Jurisdicción ni al 911).
  *   Alt + Shift    en una cuenta: copia el nombre de la última persona a la que se llamó (last-contact.ts).
- *   Alt + Enter    en una cuenta: siguiente contacto de la ronda de llamadas (call-round.ts).
+ *   Alt + Enter    siguiente contacto de la ronda de llamadas (en la cuenta o desde cualquier pantalla; call-round.ts).
  *   Alt + M        durante una llamada: silencia o reactiva el micrófono (call-mute.ts).
  *   Ctrl + Espacio pausa o reanuda la canción (music-feature.ts), siempre.
  *   Ctrl + Enter   acción principal según contexto, en este orden: confirmar el diálogo abierto, cortar la llamada, atender
@@ -42,6 +42,8 @@ import { createActionCaller, createCloseSelected } from './close-selected';
 import { type PrimaryAction, planPrimary } from './ctrl-enter';
 import { installKeyHighlight } from './key-highlight';
 import { createRoundNext } from './round-next';
+import { createRoundDialClient } from './round-dial-client';
+import { ROUND_DIAL_ATTR } from '../shared/round-dial';
 import { createToast } from './toast';
 import { createLastContact, installArrowPaste } from './last-contact';
 import { createMusic } from './music-feature';
@@ -427,8 +429,14 @@ function main(): void {
         roundCalling = false;
       }
     },
+    remote: {
+      account: () => round.roundAccount(),
+      peek: () => round.peekRemote(),
+      call: createRoundDialClient(),
+      commit: (id, position, number) => round.commit(position, number, id),
+    },
     disarmAuto: () => autoRound.disarm(), // autoRound se declara más abajo
-    armAuto: () => armAuto(),
+    armAuto: (account) => armAuto(account),
     resetCallLock: () => calls.resetCallLock(),
     repaint: () => schedule(),
     pauseMs: ROUND_PAUSE_MS,
@@ -468,8 +476,8 @@ function main(): void {
   });
 
   /** Arma el piloto (la llamada de la ronda arrancó) y lo muestra en la barra. */
-  const armAuto = (): void => {
-    autoRound.arm();
+  const armAuto = (account?: string): void => {
+    autoRound.arm(account);
     schedule();
   };
 
@@ -568,9 +576,9 @@ function main(): void {
       return;
     }
 
-    // Alt + Enter en una cuenta: siguiente contacto de la ronda de llamadas
+    // Alt + Enter: siguiente contacto de la ronda (en una cuenta, o desde cualquier pantalla con una ronda en marcha)
     if (event.altKey && !event.ctrlKey && !event.getModifierState('AltGraph') && event.key === 'Enter') {
-      if (roundOn && currentAccountId()) {
+      if (roundOn && (currentAccountId() || round.roundAccount())) {
         consume(event);
         void roundNext();
       }
@@ -659,6 +667,9 @@ function main(): void {
     callRound: (value) => {
       roundOn = value;
       round.setEnabled(roundOn && enabled);
+      // Habilita el puente de la llamada desde cualquier pantalla (round-dial.ts, mundo MAIN) solo con la ronda prendida
+      if (roundOn) root.setAttribute(ROUND_DIAL_ATTR, '');
+      else root.removeAttribute(ROUND_DIAL_ATTR);
       schedule();
     },
     showCallCard: (value) => callCard.setEnabled(value),

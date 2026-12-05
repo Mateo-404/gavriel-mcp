@@ -65,8 +65,15 @@ export interface CallRound {
   paint: (contacts: RoundContact[], heading: HTMLElement | null) => void;
   /** A quién toca llamar ahora (posición 1…N) o por qué no hay nadie. No cambia nada. */
   peek: (contacts: RoundContact[]) => { position: number; round: RoundNumber } | { message: string };
-  /** La llamada a `position` arrancó: cuenta una llamada y la pinta «llamando» (solo en esta cuenta). */
-  commit: (position: number, round: RoundNumber) => void;
+  /**
+   * La llamada a `position` arrancó: cuenta una llamada y la pinta «llamando» (solo en esa cuenta). Sin `accountId`, la
+   * cuenta abierta; con él, la de la ronda llamada desde otra pantalla.
+   */
+  commit: (position: number, round: RoundNumber, accountId?: string) => void;
+  /** Cuenta de la ronda en marcha aunque no esté abierta (o null si no hay ninguna con llamadas). */
+  roundAccount: () => string | null;
+  /** A quién toca en la ronda en marcha, sin leer la pantalla (para llamar desde otra pantalla). */
+  peekRemote: () => { accountId: string; position: number; round: RoundNumber; name: string } | { message: string };
   /**
    * Se llamó a mano (botón del contacto, menú, Alt+N) al contacto `position` llamado `name`: si es un contacto pendiente de
    * la ronda de esta cuenta cuenta como Alt+Enter. Si el nombre no coincide con la fila, no cuenta. Devuelve true si contó.
@@ -287,8 +294,24 @@ export function createCallRound({ isCalling, accountId, repaint, auto, accountNa
       return { position: next.index + 1, round: next.round };
     },
 
-    commit(position, round) {
-      const id = accountId();
+    roundAccount() {
+      if (!enabled || !roundAccount) return null;
+      return store.get(roundAccount).rows.some((row) => row.calls > 0) ? roundAccount : null;
+    },
+
+    peekRemote() {
+      const id = api.roundAccount();
+      if (!id) return { message: 'No hay una ronda en marcha: abrí una cuenta para empezar' };
+      const state = store.get(id);
+      const next = pickNext(state);
+      if (!next) return { message: 'Ronda terminada · «Reiniciar ronda» en la cuenta para empezar de nuevo' };
+      const row = state.rows[next.index];
+      if (!row) return { message: 'No hay una ronda en marcha: abrí una cuenta para empezar' };
+      return { accountId: id, position: next.index + 1, round: next.round, name: row.name };
+    },
+
+    commit(position, round, explicit) {
+      const id = explicit ?? accountId();
       if (!id) return;
       const name = store.get(id).rows[position - 1]?.name ?? '';
       calling = { accountId: id, index: position - 1, name, at: Date.now(), seen: false };
