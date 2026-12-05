@@ -95,7 +95,7 @@ Fuera de alcance, porque no se puede resolver del lado del cliente: la lentitud 
   - **Lógica pura:** `account-search` (puntajes y parsers), `call-round` (estado, solo la versión unitaria), `contact-card`/`labels` (parser de contactos), `gavriel-data`, `event-alerts`, `media` (`nextTab`/`sameMedia`), `dedupe`, `storage` (normalización, que con la Fase 3 pasa a testear el esquema).
   - **Seguridad y puentes:** `gavriel-api` (allowlist, el token nunca sale, solo GET), `sip-bridge` (no cuelga «por las dudas»), `push-guard`, `rtc-fix` (`sanitizeSdp`).
   - **Integración:** **un** test DOM por feature crítica (ronda: avance y colores; diálogo: Ctrl+Enter con «.» y la acción posterior; índice: armado con 429 y candado; desplegable; marcador), más `bundle-smoke`.
-  - **e2e:** se queda como está (`node e2e/gavriel-cache-sounds.mjs`), corrido a mano antes de cada versión minor.
+  - **e2e:** se queda como está (`node e2e/gavriel-cache-sounds.ts`, Node 26 lo corre directo), corrido a mano antes de cada versión minor.
 - **Se borran o fusionan:**
   - `loading-bar-css.test.ts`, `icons.test.ts`, `manifest.test.ts` y `manifest-targets.test.ts`: se reemplazan por **una** verificación en `build.ts` que falla el build si el manifest no tiene los rulesets o los permisos esperados.
   - `fonts-rules`, `cache-rules` y `sound-rules`: se fusionan en `rules.test.ts`, con un caso por ruleset.

@@ -130,7 +130,11 @@ export function listTtl(url: string): number | null {
 export class ResponseCache {
   private entries = new Map<string, CachedResponse>();
 
-  constructor(private readonly ttlMs: number = DEDUPE_TTL_MS) {}
+  private readonly ttlMs: number;
+
+  constructor(ttlMs: number = DEDUPE_TTL_MS) {
+    this.ttlMs = ttlMs;
+  }
 
   /** La clave junta la URL absoluta y la sesión: otra sesión nunca ve esta respuesta. */
   static key(url: string, authorization: string | undefined): string {

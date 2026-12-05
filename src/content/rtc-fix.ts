@@ -27,7 +27,7 @@ interface PeerLike {
   addEventListener: (type: string, listener: (event?: unknown) => void) => void;
 }
 export interface RtcEnv {
-  proto?: PeerLike;
+  proto?: PeerLike | undefined;
   /** Los <audio> de la página (para reanudar el de la llamada). */
   audios?: () => Iterable<HTMLMediaElement>;
 }

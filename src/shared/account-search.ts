@@ -72,7 +72,7 @@ export function buildIndex(accounts: readonly IndexedAccount[]): IndexRow[] {
 }
 
 /** Un número de teléfono: solo dígitos y los separadores que se escriben a mano. */
-const looksLikePhone = (query: string): boolean => /^[\d\s()+.\-]+$/.test(query);
+const looksLikePhone = (query: string): boolean => /^[\d\s()+.-]+$/.test(query);
 
 interface Hit {
   score: number;

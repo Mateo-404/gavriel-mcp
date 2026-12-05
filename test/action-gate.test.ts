@@ -5,7 +5,10 @@ import { forChrome, forFirefox, type Manifest } from '../manifest-targets';
 const base = (await Bun.file('static/manifest.json').json()) as Manifest;
 
 class Matcher {
-  constructor(public readonly opts: unknown) {}
+  readonly opts: unknown;
+  constructor(opts: unknown) {
+    this.opts = opts;
+  }
 }
 class Show {}
 const dc = { PageStateMatcher: Matcher, ShowAction: Show } as never;

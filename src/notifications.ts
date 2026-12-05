@@ -88,13 +88,13 @@ export function notifyAlerts(alerts: readonly Alert[], now = Date.now()): void {
 }
 
 /** ¿El mensaje viene de una pestaña de Gavriel? Los avisos no se aceptan de ninguna otra página ni contexto. */
-export function fromGavriel(sender: { url?: string; tab?: { url?: string } } | undefined): boolean {
+export function fromGavriel(sender: { url?: string | undefined; tab?: { url?: string | undefined } | undefined } | undefined): boolean {
   const url = sender?.tab?.url ?? sender?.url ?? '';
   return url.startsWith('https://app.gavriel.com.ar/');
 }
 
 export function installNotifications(): void {
-  chrome.runtime.onMessage.addListener((message: unknown, sender?: { url?: string; tab?: { url?: string } }) => {
+  chrome.runtime.onMessage.addListener((message: unknown, sender?: chrome.runtime.MessageSender) => {
     const m = message as { type?: string; alerts?: unknown } | null;
     if (m?.type === 'gv-alerts' && Array.isArray(m.alerts)) {
       if (!fromGavriel(sender)) return false;

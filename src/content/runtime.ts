@@ -84,7 +84,7 @@ interface Subscriber {
   delayMs: number;
   timer: number | undefined;
   /** Solo corre en las pantallas cuya ruta (pathname) coincide; sin esto corre en todas. */
-  routes?: RegExp;
+  routes?: RegExp | undefined;
   /** Nombre para la medición (data-gv-perf). */
   name: string;
   /** Respaldo propio: red de seguridad (con la Navigation API, 15 s) o sondeo (Firefox, `fallbackMs`). */

@@ -29,10 +29,10 @@ export interface SavedIndex {
   complete: boolean;
   accounts: IndexedAccount[];
   /** Último intento de armado (con éxito o no) y cuántos fallaron seguidos: con eso se espera cada vez más antes de reintentar. */
-  lastAttemptAt?: number;
-  failures?: number;
+  lastAttemptAt?: number | undefined;
+  failures?: number | undefined;
   /** Por qué falló el último armado (para mostrarlo desde cualquier pestaña, no solo desde la que armaba). */
-  lastError?: string;
+  lastError?: string | undefined;
 }
 export interface IndexStore {
   load: () => Promise<SavedIndex | null>;

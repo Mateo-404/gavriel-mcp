@@ -175,7 +175,10 @@ function main(): void {
     Object.defineProperty(proto, prop, {
       ...descriptor[prop],
       set(this: HTMLMediaElement, value: boolean | number) {
-        if (soundName(this) === null) return descriptor[prop].set!.call(this, value);
+        if (soundName(this) === null) {
+          descriptor[prop].set!.call(this, value);
+          return;
+        }
         const asked = wanted.get(this) ?? { muted: this.muted, volume: this.volume };
         if (prop === 'muted') asked.muted = Boolean(value);
         else asked.volume = Number(value);

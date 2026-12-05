@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": { "correctness": "error" },
+  "rules": {
+    "unicorn/no-useless-spread": "off",
+    "no-unused-expressions": "off",
+    "no-unused-vars": ["warn", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }]
+  },
+  "overrides": [
+    {
+      "files": ["test/**", "scripts/**"],
+      "rules": { "no-eval": "off", "no-constant-binary-expression": "off", "no-unused-vars": "off" }
+    }
+  ],
+  "ignorePatterns": ["dist/**", "dist-firefox/**", "node_modules/**"]
+}
