@@ -48,6 +48,10 @@ export interface EventsNav {
   openNth: (n: number) => void;
   /** Los primeros eventos, en el orden de Alt+N, para mostrar su indicador. */
   numbered: () => EventCard[];
+  /** Todas las tarjetas en orden de lectura (columna por columna), para la selección por rango (panel-select.ts). */
+  cards: () => EventCard[];
+  /** Clave de la tarjeta marcada con las flechas, o null. */
+  focusedKey: () => string | null;
   /** Quita la marca. */
   clear: () => void;
   /** Mantiene la marca al día cuando la página se vuelve a dibujar. */
@@ -106,6 +110,8 @@ export function createEventsNav({ visible, toast }: Deps): EventsNav {
   return {
     active,
     hasFocus: () => focusKey !== null,
+    cards: () => columns().flat(),
+    focusedKey: () => focusKey,
 
     move(key) {
       const cols = columns();

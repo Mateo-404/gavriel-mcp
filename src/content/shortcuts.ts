@@ -6,6 +6,7 @@
  *   Mantener Alt  muestra los atajos Alt+N (solo mientras se mantiene) y, en una cuenta, abre el menú de contactos; al soltar
  *                  Alt todo se oculta. Un toque rápido de Alt no hace nada.
  *   ↑ ↓ ← →       recorren los eventos del panel; Enter abre el marcado.
+ *   Shift + clic   en el panel selecciona el rango de tarjetas; Ctrl + Shift + clic lo suma sin perder lo seleccionado (panel-select.ts).
  *   Alt + 1…9      en el panel abre el evento N; en una cuenta llama al contacto N (nunca a Jurisdicción ni al 911).
  *   Alt + Shift    en una cuenta: copia el nombre de la última persona a la que se llamó (last-contact.ts).
  *   Alt + Enter    siguiente contacto de la ronda de llamadas (en la cuenta o desde cualquier pantalla; call-round.ts).
@@ -43,6 +44,7 @@ import { type PrimaryAction, planPrimary } from './ctrl-enter';
 import { installKeyHighlight } from './key-highlight';
 import { createRoundNext } from './round-next';
 import { createRoundDialClient } from './round-dial-client';
+import { installPanelSelect } from './panel-select';
 import { ROUND_DIAL_ATTR } from '../shared/round-dial';
 import { createToast } from './toast';
 import { createLastContact, installArrowPaste } from './last-contact';
@@ -648,7 +650,10 @@ function main(): void {
     void closePeek();
   });
   // Si usás el mouse, la marca del teclado ya no tiene sentido
-  document.addEventListener('pointerdown', () => events.clear(), true);
+  // (con Shift no: la marca sirve de ancla para el Shift+clic de panel-select.ts, que la lee en el clic)
+  document.addEventListener('pointerdown', (event) => event.shiftKey || events.clear(), true);
+  // Shift+clic y Ctrl+Shift+clic en las tarjetas del panel: selección por rango (ver panel-select.ts)
+  installPanelSelect({ enabled: () => enabled && events.active(), cards: () => events.cards(), focusedKey: () => events.focusedKey(), toast });
 
   // ---------- Ajustes e inicio ----------
 
