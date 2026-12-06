@@ -19,7 +19,7 @@ import { type LiveEntry, LiveVersions, canReuse, liveAccountOf, parseFrame } fro
 import { fixEmptySort } from '../shared/request-fixes';
 import { parsePending } from '../shared/event-alerts';
 import { classifyUrl, parseAccount, parseCalls } from '../shared/gavriel-data';
-import { serveFromCache } from './xhr-dedupe';
+import { SERVED_PROPS, serveFromCache } from './xhr-dedupe';
 import { BURST_PATHS, BurstTable, burstMode, burstPath } from '../shared/burst-cache';
 
 declare global {
@@ -140,7 +140,12 @@ export function installNetTap(): void {
       const input = args[0];
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
       const method = args[1]?.method ?? (input instanceof Request ? input.method : 'GET');
-      if (isMutation(method) && isApiPath(url)) dropAll(); // el cierre rápido y otras escrituras van por fetch
+      if (isMutation(method) && isApiPath(url)) {
+        // el cierre rápido y otras escrituras van por fetch. Se vacía al salir Y al terminar: un GET que salió en medio podría
+        // traer datos de antes de que el servidor aplicara la escritura y quedar guardado minutos
+        dropAll();
+        void result.finally(dropAll).catch(() => {});
+      }
       if (classifyUrl(url)) {
         void result.then((response) => (response.ok ? response.clone().json().then((b) => handle(url, b)) : undefined)).catch(() => {});
       }
@@ -158,6 +163,9 @@ export function installNetTap(): void {
     this.__gvUrl = String(fixed);
     this.__gvMethod = String(method);
     this.__gvAuth = undefined;
+    // Un XHR reutilizado no hereda nada del pedido anterior (ni la marca de «no esperar» ni una respuesta servida de memoria)
+    this.__gvNoWait = false;
+    for (const prop of SERVED_PROPS) if (Object.prototype.hasOwnProperty.call(this, prop)) delete (this as unknown as Record<string, unknown>)[prop];
     return (open as (...a: unknown[]) => void).call(this, method, fixed, ...rest);
   } as typeof XMLHttpRequest.prototype.open;
 
@@ -182,7 +190,10 @@ export function installNetTap(): void {
     const url = this.__gvUrl;
     const method = this.__gvMethod ?? 'GET';
     // Cualquier escritura a la API puede cambiar lo guardado: se descarta todo
-    if (url && isMutation(method) && isApiPath(url)) dropAll();
+    if (url && isMutation(method) && isApiPath(url)) {
+      dropAll();
+      this.addEventListener('loadend', () => dropAll(), { once: true }); // y otra vez al terminar (ver el fetch de arriba)
+    }
     this.__gvAborted = false;
     // Pantalla de la cuenta: eventos e intervención abierta se reutilizan mientras no llegue un aviso que pueda tocar esta cuenta
     const liveAccount = url && method.toUpperCase() === 'GET' && dedupeOn() ? liveAccountOf(url) : null;
@@ -258,6 +269,7 @@ export function installNetTap(): void {
         }
       });
     }
+    let settle: ReturnType<typeof bursts.start> | null = null;
     // Ráfagas (ver shared/burst-cache.ts): un GET idéntico a otro que todavía viaja lo espera; pending-events, además, se reutiliza
     // hasta 15 s si no llegó ningún aviso del socket. Solo lo que no cubre otro caché
     const burst = url && !cache && !this.__gvNoWait && method.toUpperCase() === 'GET' && dedupeOn() ? burstPath(url, location.href) : null;
@@ -282,12 +294,12 @@ export function installNetTap(): void {
         });
         return;
       }
-      const settle = bursts.start(burst.key, stamp);
+      settle = bursts.start(burst.key, stamp);
       const gen = generation;
       this.addEventListener('loadend', () => {
         try {
           const ok = gen === generation && this.status >= 200 && this.status < 300 && (this.responseType === '' || this.responseType === 'text' || this.responseType === 'json');
-          settle(
+          settle?.(
             ok
               ? {
                   status: this.status,
@@ -301,7 +313,7 @@ export function installNetTap(): void {
           );
         } catch (error) {
           fault('net-burst', error);
-          settle(null, Date.now());
+          settle?.(null, Date.now());
         }
       });
     }
@@ -316,7 +328,12 @@ export function installNetTap(): void {
         }
       });
     }
-    return send.apply(this, args);
+    try {
+      return send.apply(this, args);
+    } catch (error) {
+      settle?.(null, Date.now()); // sin loadend: las ráfagas que esperaban este pedido no se quedan 5 s colgadas
+      throw error;
+    }
   };
 
   // Precarga: al dejar el mouse 250 ms sobre un ítem del menú se piden (una vez, solo lectura) las listas pesadas de esa pantalla, con la

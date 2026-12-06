@@ -107,6 +107,10 @@ export function createMascot(rand: () => number = Math.random): Mascot {
     } else {
       draw();
       runClock();
+      // El paso que quedó guardado mientras la pestaña estaba oculta sigue ahora (antes se despertaba cada 5 s a mirar)
+      const step = parked;
+      parked = null;
+      if (step) later(500, step);
     }
   };
   /** El redimensionado se agrupa en un solo cálculo por cuadro de pantalla (layout lee tamaños y fuerza el diseño). */
@@ -169,8 +173,11 @@ export function createMascot(rand: () => number = Math.random): Mascot {
     // Constantes y números propios (no datos de la página)
     scene.innerHTML = renderScenery({ width: stage, height, at: px, bikeAt, planeAt, pondAt: PLACES.pond, fireAt: PLACES.fire, night });
   };
+  /** Barra y cantidad de piezas de la última medición: si no cambiaron y la mascota sigue puesta, no hace falta volver a medir. */
+  let measured: { bar: Element | null; count: number } | null = null;
   const layout = (): void => {
     const bar = document.querySelector<HTMLElement>(TOPBAR);
+    measured = { bar, count: bar?.firstElementChild?.childElementCount ?? -1 };
     const row = bar?.firstElementChild;
     const first = row?.firstElementChild;
     const last = row?.lastElementChild;
@@ -202,6 +209,8 @@ export function createMascot(rand: () => number = Math.random): Mascot {
 
   // ---------- Motor: una sola cadena de pasos con un solo temporizador ----------
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Paso pendiente con la pestaña oculta (sin temporizador: lo retoma onVisible). */
+  let parked: (() => void) | null = null;
   let cheerTimer: ReturnType<typeof setTimeout> | undefined;
   let activity: Activity = 'idle';
   let waving = false;
@@ -210,7 +219,7 @@ export function createMascot(rand: () => number = Math.random): Mascot {
     clearTimeout(timer);
     timer = setTimeout(() => {
       if (!enabled) return;
-      if (document.hidden) return later(5000, step); // con la pestaña oculta espera, sin gastar nada
+      if (document.hidden) return void (parked = step); // con la pestaña oculta queda guardado, sin temporizador
       step();
     }, ms);
   };
@@ -375,7 +384,12 @@ export function createMascot(rand: () => number = Math.random): Mascot {
     },
     ensureMounted() {
       // En el próximo cuadro, no dentro de la pasada: layout() mide y escribe, y en medio de las lecturas forzaba el diseño
-      if (enabled && document.body) queueLayout();
+      if (!enabled || !document.body) return;
+      // Cada pasada del observador pedía medir (3 getBoundingClientRect y diseño forzado) aunque nada hubiera cambiado. El
+      // redimensionado de la ventana ya llama a layout por su lado
+      const bar = document.querySelector(TOPBAR);
+      if (root.isConnected && measured && measured.bar === bar && measured.count === (bar?.firstElementChild?.childElementCount ?? -1)) return;
+      queueLayout();
     },
     sense(now) {
       if (!enabled || now.calling === calling) return;
@@ -400,6 +414,8 @@ export function createMascot(rand: () => number = Math.random): Mascot {
         document.addEventListener('visibilitychange', onVisible);
       } else {
         for (const t of [timer, cheerTimer]) clearTimeout(t);
+        parked = null;
+        measured = null;
         clearInterval(clock);
         clock = undefined;
         window.removeEventListener('resize', queueLayout);

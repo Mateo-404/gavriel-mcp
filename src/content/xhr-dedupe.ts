@@ -1,6 +1,9 @@
 import { fault } from '../shared/fault';
 import { type CachedResponse, headerValue } from '../shared/dedupe';
 
+/** Propiedades que se fingen en el objeto al responder desde memoria (open() las borra si la página reutiliza el XHR). */
+export const SERVED_PROPS = ['getAllResponseHeaders', 'getResponseHeader', 'status', 'statusText', 'responseURL', 'readyState', 'responseText', 'response'] as const;
+
 /**
  * Responde un XMLHttpRequest desde memoria, con los mismos estados y eventos que uno real
  * (readyState 2, 3 y 4, `readystatechange`, `load`, `loadend`) para que axios lo trate igual.

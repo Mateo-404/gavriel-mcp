@@ -62,11 +62,14 @@ class FakeWs extends EventTarget {
 const realWs = (globalThis as unknown as { WebSocket: unknown }).WebSocket;
 
 const fetchCalls: string[] = [];
+/** Demora de la red falsa para fetch (una escritura lenta). */
+let fetchDelay = 0;
 beforeAll(() => {
   (globalThis as unknown as { WebSocket: unknown }).WebSocket = FakeWs;
   (globalThis as unknown as { XMLHttpRequest: unknown }).XMLHttpRequest = FakeXhr;
   (globalThis as unknown as { fetch: unknown }).fetch = async (input: string) => {
     fetchCalls.push(input);
+    if (fetchDelay) await new Promise((r) => setTimeout(r, fetchDelay));
     return { ok: true, clone: () => ({ json: async () => ({}) }) };
   };
   document.documentElement.setAttribute('data-gv-dedupe', '');
@@ -115,6 +118,18 @@ describe('caché de listas', () => {
     await pending;
     await pageGet(url);
     expect(hits(url)).toBe(2);
+  });
+
+  test('un pedido que salió DURANTE una escritura lenta no queda guardado (se vacía también al terminar)', async () => {
+    const url = '/api/users?limit=100';
+    const before = hits(url);
+    fetchDelay = 40;
+    const write = (globalThis.fetch as unknown as (u: string, i: RequestInit) => Promise<unknown>)('/api/interventions/y', { method: 'PATCH' });
+    await pageGet(url); // sale y vuelve mientras la escritura todavía viaja: puede traer datos de antes
+    await write;
+    fetchDelay = 0;
+    await pageGet(url);
+    expect(hits(url) - before).toBe(2);
   });
 
   test('la lista de Eventos nunca sale de memoria (alarmas en vivo)', async () => {
