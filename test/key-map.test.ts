@@ -1,0 +1,51 @@
+import { describe, expect, test } from 'bun:test';
+import { type KeyLike, classifyKey } from '../src/shared/key-map';
+
+const k = (key: string, code: string, mods: Partial<KeyLike> = {}): KeyLike => ({
+  key,
+  code,
+  altKey: false,
+  ctrlKey: false,
+  shiftKey: false,
+  metaKey: false,
+  isComposing: false,
+  altGraph: false,
+  ...mods,
+});
+const kind = (key: KeyLike): string | null => classifyKey(key)?.kind ?? null;
+
+describe('tabla de atajos', () => {
+  test.each([
+    [k(' ', 'Space', { ctrlKey: true }), 'media'],
+    [k('5', 'Digit5'), 'dialDigit'],
+    [k('Shift', 'ShiftLeft', { altKey: true, shiftKey: true }), 'copyLastContact'],
+    [k('Alt', 'AltLeft', { altKey: true, shiftKey: true }), 'copyLastContact'],
+    [k('ArrowDown', 'ArrowDown'), 'arrow'],
+    [k('ArrowDown', 'ArrowDown', { shiftKey: true }), 'arrow'],
+    [k('#', 'Digit3', { altKey: true, shiftKey: true }), 'filter'],
+    [k('q', 'KeyQ', { altKey: true }), 'filter'],
+    [k('Alt', 'AltLeft', { altKey: true }), 'altHold'],
+    [k('c', 'KeyC', { altKey: true }), 'copyClient'],
+    [k('m', 'KeyM', { altKey: true }), 'mute'],
+    [k('Enter', 'Enter', { altKey: true }), 'roundNext'],
+    [k('2', 'Digit2', { altKey: true }), 'altDigit'],
+    [k('Enter', 'Enter'), 'enter'],
+    [k('Escape', 'Escape'), 'escape'],
+    [k('Enter', 'Enter', { ctrlKey: true }), 'ctrlEnter'],
+  ] as const)('%#: %o → %s', (key, expected) => expect(kind(key)).toBe(expected));
+
+  test('AltGr (Ctrl+Alt), Meta, composición y Shift suelto no son atajos', () => {
+    expect(kind(k('2', 'Digit2', { altKey: true, ctrlKey: true }))).toBeNull();
+    expect(kind(k('c', 'KeyC', { altKey: true, altGraph: true }))).toBeNull();
+    expect(kind(k('Enter', 'Enter', { metaKey: true }))).toBeNull();
+    expect(kind(k('5', 'Digit5', { isComposing: true }))).toBeNull();
+    expect(kind(k('%', 'Digit5', { shiftKey: true }))).toBeNull();
+    expect(kind(k('Alt', 'AltLeft', { altKey: true, ctrlKey: true }))).toBeNull();
+    expect(kind(k('x', 'KeyX', { altKey: true }))).toBeNull();
+  });
+
+  test('los datos del comando salen de la tecla', () => {
+    expect(classifyKey(k('2', 'Digit2', { altKey: true }))).toEqual({ kind: 'altDigit', position: 2 });
+    expect(classifyKey(k('7', 'Digit7'))).toEqual({ kind: 'dialDigit', digit: '7' });
+  });
+});

@@ -20,8 +20,7 @@
  * durante 1,5 s, y no llama mientras hay un menú o diálogo modal abierto ni si ya hay una llamada en curso.
  */
 import { ATTR } from '../shared/html-attrs';
-import { isArrowKey } from '../shared/grid';
-import { digitFromKeyCode, filterFromLetterCode, shiftedDigit } from '../shared/labels';
+import { type KeyCommand, classifyKey, keyOf } from '../shared/key-map';
 import { readSettings, writeSettings } from '../shared/storage';
 import { accountIdFromLocation } from '../shared/routes';
 import { createBadges, type BadgeSpec } from './badges';
@@ -32,7 +31,7 @@ import { createCallRound } from './call-round';
 import { createRoundReturn } from './round-return';
 import { LOCK_MS, createCallActions } from './call-actions';
 import { sleep, waitFor } from './async';
-import { plainDigit, typeDigit } from './dial-input';
+import { typeDigit } from './dial-input';
 import { createClientCopy } from './client-copy';
 import { createAlertSender } from './alerts';
 import { createDataStore } from './data-store';
@@ -490,150 +489,115 @@ function main(): void {
     event.stopPropagation();
   };
 
+  // Qué comando es cada tecla lo decide la tabla pura de shared/key-map.ts; acá solo si aplica y qué se hace
   const onKeyDown = guard('teclado', (event: KeyboardEvent): void => {
     // Cualquier otra tecla junto con Alt (Alt+Tab, Alt+←…) no es "mantener Alt"
     if (event.key !== 'Alt') cancelPeekTimer();
-    if (!keysOn() || event.isComposing || event.repeat) return;
-    if (event.metaKey) return;
+    if (!keysOn() || event.isComposing || event.repeat || event.metaKey) return;
     // Con la ventana del cierre rápido abierta, Ctrl+Enter y Esc son de ella y de nadie más
     if (closeSelected.onKey(event)) return;
+    const command = classifyKey(keyOf(event));
+    if (command) runCommand(command, event);
+  });
 
-    // Ctrl + Espacio: pausa o reanuda la canción de Spotify / YouTube Music, siempre (también escribiendo o con un diálogo abierto)
-    if (event.ctrlKey && !event.altKey && !event.shiftKey && (event.code === 'Space' || event.key === ' ')) {
-      consume(event);
-      if (!mediaBar.togglePlayback()) toast('No hay Spotify ni YouTube Music abiertos');
-      return;
-    }
+  const filterBy = (position: number | null): void => {
+    if (!position || !events.active()) return;
+    if (modalOpen()) toast('Cerrá el menú o diálogo abierto para filtrar');
+    else if (!panel.toggleFilter(position)) toast(`No hay filtro ${position}`);
+  };
 
-    // Softphone abierto: los números van al campo «Número…» aunque no esté enfocado (solo dígitos)
-    const digit = plainDigit(event);
-    if (digit) {
-      const input = dialInput();
-      if (input && visible(input) && !isEditable(event.target) && !modalOpen() && document.activeElement !== input) {
+  function runCommand(command: KeyCommand, event: KeyboardEvent): void {
+    switch (command.kind) {
+      // Ctrl + Espacio: pausa o reanuda Spotify / YouTube Music, siempre (también escribiendo o con un diálogo abierto)
+      case 'media':
         consume(event);
-        typeDigit(input, digit);
-      }
-      return;
-    }
-
-    // Alt + Shift apretados juntos (sin otra tecla), en una cuenta: copia el nombre de la última persona a la que se llamó.
-    // No se consume la tecla: el sistema puede usar Alt+Shift para cambiar de idioma del teclado y eso no se puede impedir
-    // desde una página.
-    if (!event.ctrlKey && ((event.key === 'Shift' && event.altKey) || (event.key === 'Alt' && event.shiftKey))) {
-      if (currentAccountId()) void copyLastContact();
-      return;
-    }
-
-    // Flechas sobre los eventos del panel, con o sin Shift (por si otra cosa del navegador se queda con las flechas solas).
-    // Escribiendo en un campo o dentro de un menú no son nuestras.
-    if (!event.altKey && !event.ctrlKey && isArrowKey(event.key)) {
-      if (events.active() && !modalOpen() && !ownsArrowKeys(event.target) && events.move(event.key)) consume(event);
-      return;
-    }
-    // Alt + Shift + N: activa o desactiva el filtro N por tipo de evento (en el panel)
-    if (event.altKey && event.shiftKey && !event.ctrlKey && !event.getModifierState('AltGraph')) {
-      const position = shiftedDigit(event.code, event.key);
-      if (position && events.active()) {
-        consume(event);
-        if (modalOpen()) toast('Cerrá el menú o diálogo abierto para filtrar');
-        else if (!panel.toggleFilter(position)) toast(`No hay filtro ${position}`);
-      }
-      return;
-    }
-    if (event.shiftKey) return;
-
-    // Alt + Q/W/R/T/Y/U/I/O/P: lo mismo que Alt+Shift+1…9 (para teclados donde Alt+Shift cambia el idioma)
-    if (event.altKey && !event.ctrlKey && !event.getModifierState('AltGraph')) {
-      const letter = filterFromLetterCode(event.code);
-      if (letter && events.active() && !isEditable(event.target)) {
-        consume(event);
-        if (modalOpen()) toast('Cerrá el menú o diálogo abierto para filtrar');
-        else if (!panel.toggleFilter(letter)) toast(`No hay filtro ${letter}`);
+        if (!mediaBar.togglePlayback()) toast('No hay Spotify ni YouTube Music abiertos');
+        return;
+      // Softphone abierto: los números van al campo «Número…» aunque no esté enfocado
+      case 'dialDigit': {
+        const input = dialInput();
+        if (input && visible(input) && !isEditable(event.target) && !modalOpen() && document.activeElement !== input) {
+          consume(event);
+          typeDigit(input, command.digit);
+        }
         return;
       }
-    }
-
-    // Mantener Alt solo (sin Ctrl/Shift/Meta): se muestran los indicadores Alt+N y, tras un instante, se abre el menú de contactos
-    if (event.key === 'Alt') {
-      if (!event.ctrlKey) {
+      // Alt + Shift solos, en una cuenta: copia el nombre del último contacto. Sin consumir: el sistema la usa para el idioma
+      case 'copyLastContact':
+        if (currentAccountId()) void copyLastContact();
+        return;
+      // Flechas sobre los eventos del panel (escribiendo en un campo o dentro de un menú no son nuestras)
+      case 'arrow':
+        if (events.active() && !modalOpen() && !ownsArrowKeys(event.target) && events.move(command.key)) consume(event);
+        return;
+      // Alt + Shift + N o Alt + Q…P: filtro N por tipo de evento (en el panel)
+      case 'filter':
+        if (command.letter && isEditable(event.target)) return;
+        if (command.position && events.active()) consume(event);
+        filterBy(command.position);
+        return;
+      // Mantener Alt solo: indicadores Alt+N y, tras un instante, el menú de contactos
+      case 'altHold':
         root.setAttribute(ALT_ATTR, '');
         peekTimer = window.setTimeout(openPeek, PEEK_DELAY_MS);
-      }
-      return;
-    }
-
-    // Alt + C en una cuenta: copia «Estimado/a cliente» + nombre y dirección de la cuenta
-    if (event.altKey && !event.ctrlKey && !event.getModifierState('AltGraph') && event.code === 'KeyC') {
-      if (currentAccountId()) {
+        return;
+      // Alt + C en una cuenta: «Estimado/a cliente» + nombre y dirección
+      case 'copyClient':
+        if (currentAccountId()) {
+          consume(event);
+          void copyClientMessage();
+        }
+        return;
+      // Alt + M durante una llamada: silenciar o reactivar el micrófono
+      case 'mute':
+        if (isCalling()) {
+          consume(event);
+          void callMute.toggle();
+        }
+        return;
+      // Alt + Enter: siguiente de la ronda (en una cuenta, o desde cualquier pantalla con una ronda en marcha)
+      case 'roundNext':
+        if (roundOn() && (currentAccountId() || round.roundAccount())) {
+          consume(event);
+          void roundNext();
+        }
+        return;
+      case 'altDigit':
         consume(event);
-        void copyClientMessage();
-      }
-      return;
-    }
-
-    // Alt + M durante una llamada: silenciar o reactivar el micrófono (fuera de una llamada no se intercepta)
-    if (event.altKey && !event.ctrlKey && !event.getModifierState('AltGraph') && event.code === 'KeyM' && isCalling()) {
-      consume(event);
-      void callMute.toggle();
-      return;
-    }
-
-    // Alt + Enter: siguiente contacto de la ronda (en una cuenta, o desde cualquier pantalla con una ronda en marcha)
-    if (event.altKey && !event.ctrlKey && !event.getModifierState('AltGraph') && event.key === 'Enter') {
-      if (roundOn() && (currentAccountId() || round.roundAccount())) {
-        consume(event);
-        void roundNext();
-      }
-      return;
-    }
-
-    // Alt + dígito (sin Ctrl: en Windows AltGr se reporta como Ctrl+Alt)
-    if (event.altKey && !event.ctrlKey && !event.getModifierState('AltGraph')) {
-      const position = digitFromKeyCode(event.code);
-      if (position) {
-        consume(event);
-        if (events.active()) openEvent(position);
-        else void callContact(position);
-      }
-      return;
-    }
-
-    // Enter y Escape sobre los eventos del panel (sin ningún modificador)
-    if (!event.altKey && !event.ctrlKey) {
-      // Esc durante la cuenta regresiva de la ronda: la cancela (y no vuelve al panel ni hace nada más)
-      if (event.key === 'Escape' && roundNav.countdownActive()) {
-        roundNav.cancelCountdown();
-        consume(event);
+        if (events.active()) openEvent(command.position);
+        else void callContact(command.position);
+        return;
+      case 'enter': {
+        // Solo abre si el foco está en la tarjeta marcada (no si estás en un botón o campo)
+        const onMarkedCard = event.target === document.body || (event.target instanceof Element && event.target.hasAttribute(FOCUS_ATTR));
+        if (events.active() && !modalOpen() && events.hasFocus() && onMarkedCard && events.openFocused()) consume(event);
         return;
       }
-      // Enter solo abre si el foco está en la tarjeta marcada (no si estás en un botón o campo)
-      const onMarkedCard = event.target === document.body || (event.target instanceof Element && event.target.hasAttribute(FOCUS_ATTR));
-      if (event.key === 'Enter' && events.active() && !modalOpen() && events.hasFocus() && onMarkedCard && events.openFocused()) {
-        consume(event);
-        return;
-      }
-      if (event.key === 'Escape' && dialogOpen()) {
-        // Esc en un diálogo = su botón de salida («Cancelar»); si no tiene, Radix lo cierra solo
-        if (dialogConfirm.dismiss()) consume(event);
-      } else if (event.key === 'Escape') {
-        if (events.hasFocus()) events.clear(); // sin consumir: Gavriel también la usa
+      case 'escape':
+        // Durante la cuenta regresiva de la ronda: la cancela y nada más
+        if (roundNav.countdownActive()) {
+          roundNav.cancelCountdown();
+          consume(event);
+        } else if (dialogOpen()) {
+          // Esc en un diálogo = su botón de salida («Cancelar»); si no tiene, Radix lo cierra solo
+          if (dialogConfirm.dismiss()) consume(event);
+        } else if (events.hasFocus()) events.clear(); // sin consumir: Gavriel también la usa
         else if (events.active() && !modalOpen() && !isEditable(event.target) && panel.clearFilters()) consume(event);
         else if (canGoBack(event.target)) {
           consume(event);
           backButton()?.click();
         }
+        return;
+      case 'ctrlEnter': {
+        const action = plan();
+        if (action) {
+          consume(event);
+          runPrimary(action);
+        }
+        return;
       }
     }
-
-    // Ctrl + Enter
-    if (event.ctrlKey && !event.altKey && event.key === 'Enter') {
-      const action = plan();
-      if (action) {
-        consume(event);
-        runPrimary(action);
-      }
-    }
-  });
+  }
 
   const onKeyUp = guard('teclado', (event: KeyboardEvent): void => {
     if (event.key !== 'Alt') return;
