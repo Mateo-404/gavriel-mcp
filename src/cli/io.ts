@@ -71,41 +71,101 @@ const BS = "\b";
 // Entrada sin eco (password, semilla). Sin TTY (pipe) lee del mismo lector compartido (el prompt va a stderr).
 export function askHidden(question: string, stdin: NodeJS.ReadStream = process.stdin, output: NodeJS.WriteStream = process.stderr): Promise<string> {
   if (!stdin.isTTY) return ask(question);
-  closeInput(); // el modo raw no debe convivir con el eco de readline
+  // En TTY usamos raw mode: cerramos el lector readline compartido para evitar eco/mezcla.
+  closeInput();
   return new Promise((resolve, reject) => {
     output.write(question);
     let buf = "";
-    const finish = (): void => {
-      stdin.setRawMode(false);
-      stdin.pause();
-      stdin.off("data", onData);
+    let finished = false;
+    let escapeBuf = "";
+    const cleanup = (): void => {
+      if (finished) return;
+      finished = true;
+      stdin.removeListener("data", onData);
+      stdin.removeListener("end", onEnd);
+      stdin.removeListener("close", onClose);
+    };
+    const finishOk = (): void => {
+      cleanup();
+      try {
+        stdin.setRawMode(false);
+      } catch {
+        // ignore
+      }
+      try {
+        stdin.pause();
+      } catch {
+        // ignore
+      }
       output.write(LF);
     };
+    const rejectWith = (e: Error): void => {
+      cleanup();
+      try {
+        stdin.setRawMode(false);
+      } catch {
+        // ignore
+      }
+      try {
+        stdin.pause();
+      } catch {
+        // ignore
+      }
+      output.write(LF);
+      reject(e);
+    };
+    const onEnd = (): void => rejectWith(new InputError("Entrada cerrada", 1));
+    const onClose = (): void => rejectWith(new InputError("Entrada cerrada", 1));
     const onData = (chunk: string): void => {
-      if (chunk.startsWith("\u001b")) return; // flechas, Supr, etc.: no editan el texto
-      for (const c of chunk) {
+      for (let i = 0; i < chunk.length; i++) {
+        const c = chunk[i]!;
+        if (escapeBuf !== "") {
+          escapeBuf += c;
+          // Secuencias CSI tipo ESC [ ... letra final (A-Z a-z) o '~'
+          if (c >= "A" && c <= "Z") escapeBuf = "";
+          else if (c >= "a" && c <= "z") escapeBuf = "";
+          else if (c === "~") escapeBuf = "";
+          else if (escapeBuf.length > 12) escapeBuf = ""; // seguridad
+          continue;
+        }
+        if (c === "\u001b") {
+          escapeBuf = "\u001b";
+          continue;
+        }
         if (c === CR || c === LF) {
-          finish();
-          return resolve(buf.trim());
+          const out = buf.trim();
+          finishOk();
+          return resolve(out);
         }
         if (c === CTRL_C) {
-          finish();
-          return reject(new InputError("Cancelado", 130));
+          return rejectWith(new InputError("Cancelado", 130));
         }
         if (c === DEL || c === BS) {
           if (buf.length > 0) {
             buf = buf.slice(0, -1);
             output.write("\b \b");
           }
-        } else if (c >= " ") {
-          buf += c;
-          output.write("*"); // se ve la longitud, nunca el contenido
+          continue;
         }
+        if (c >= " " && c !== "\u007f") {
+          buf += c;
+          output.write("*");
+        }
+        // Otros controles se ignoran.
       }
     };
+    stdin.on("end", onEnd);
+    stdin.on("close", onClose);
     stdin.setEncoding("utf8");
-    stdin.setRawMode(true);
-    stdin.resume();
+    try {
+      stdin.setRawMode(true);
+      stdin.resume();
+    } catch (e) {
+      cleanup();
+      output.write(LF);
+      reject(e instanceof Error ? e : new Error(String(e)));
+      return;
+    }
     stdin.on("data", onData);
   });
 }
