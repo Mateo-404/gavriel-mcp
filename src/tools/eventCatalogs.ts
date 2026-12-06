@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { requireConfirm, confirmSchema, seg, destructiveGuard, okOrInput } from "./writeHelpers.js";
 import { registerTool, type Role } from "./roles.js";
+import { defineWrite } from "./registry.js";
 
 interface EventType { id: string; name: string; title?: string; eventsCodes?: Array<{ code: string; id: string; eventsTypeId?: string }> }
 interface EventCode { id: string; code: string; name?: string; eventsTypeId?: string; eventsFormatId?: string }
@@ -25,154 +26,104 @@ async function fetchCodes(client: GavrielClient, formatId: string): Promise<Even
 }
 
 export function registerEventCatalogTools(server: McpServer, client: GavrielClient, role: Role): void {
-  registerTool(
-    server, role, "full", "create_event_type",
-    {
-      title: "Crear tipo de evento",
-      description: "POST /events-types. Requiere confirm: true.",
-      inputSchema: {
-        name: z.string().min(1).describe("Nombre corto del tipo (ej: JDS)"),
-        title: z.string().min(1).describe("Título descriptivo"),
-        description: z.string().optional(),
-        icon: z.string().optional().describe("FontAwesome icon class"),
-        color: z.string().optional().describe("Hex color, ej #d9342f"),
-        sound: z.string().optional(),
-        requiresIntervention: z.boolean().optional(),
-        priority: z.number().int().optional(),
-        confirm: confirmSchema,
-      },
+  defineWrite(server, client, role, {
+    name: "create_event_type",
+    title: "Crear tipo de evento",
+    description: "POST /events-types. Requiere confirm: true.",
+    shape: {
+      name: z.string().min(1).describe("Nombre corto del tipo (ej: JDS)"),
+      title: z.string().min(1).describe("Título descriptivo"),
+      description: z.string().optional(),
+      icon: z.string().optional().describe("FontAwesome icon class"),
+      color: z.string().optional().describe("Hex color, ej #d9342f"),
+      sound: z.string().optional(),
+      requiresIntervention: z.boolean().optional(),
+      priority: z.number().int().optional(),
     },
-    async (args) => {
-      const body = buildBody(args as Record<string, unknown>, {
-        required: ["name", "title"],
-        optional: ["description", "icon", "color", "sound", "requiresIntervention", "priority"],
-      });
-      return requireConfirm(
-        args.confirm,
-        { tool: "create_event_type", method: "POST", path: "/events-types", params: body },
-        client,
-        () => client.post("/events-types", body),
-      ).then(ok);
+    method: "POST",
+    path: () => "/events-types",
+    body: {
+      required: ["name", "title"],
+      optional: ["description", "icon", "color", "sound", "requiresIntervention", "priority"],
     },
-  );
+  });
 
-  registerTool(
-    server, role, "full", "update_event_type",
-    {
-      title: "Actualizar tipo de evento",
-      description: "PATCH /events-types/{id}. Requiere confirm: true.",
-      inputSchema: {
-        eventTypeId: idSchema,
-        name: z.string().optional(),
-        title: z.string().optional(),
-        description: z.string().optional(),
-        icon: z.string().optional(),
-        color: z.string().optional(),
-        sound: z.string().optional(),
-        requiresIntervention: z.boolean().optional(),
-        priority: z.number().int().optional(),
-        confirm: confirmSchema,
-      },
+  defineWrite(server, client, role, {
+    name: "update_event_type",
+    title: "Actualizar tipo de evento",
+    description: "PATCH /events-types/{id}. Requiere confirm: true.",
+    shape: {
+      eventTypeId: idSchema,
+      name: z.string().optional(),
+      title: z.string().optional(),
+      description: z.string().optional(),
+      icon: z.string().optional(),
+      color: z.string().optional(),
+      sound: z.string().optional(),
+      requiresIntervention: z.boolean().optional(),
+      priority: z.number().int().optional(),
     },
-    async (args) => {
-      const body = buildBody(args as Record<string, unknown>, {
-        optional: ["name", "title", "description", "icon", "color", "sound", "requiresIntervention", "priority"],
-      });
-      return requireConfirm(
-        args.confirm,
-        { tool: "update_event_type", method: "PATCH", path: `/events-types/${seg(args.eventTypeId)}`, params: body },
-        client,
-        () => client.patch(`/events-types/${seg(args.eventTypeId)}`, body),
-      ).then(ok);
-    },
-  );
+    method: "PATCH",
+    path: (a) => `/events-types/${seg(a.eventTypeId)}`,
+    body: { optional: ["name", "title", "description", "icon", "color", "sound", "requiresIntervention", "priority"] },
+  });
 
-  registerTool(
-    server, role, "full", "delete_event_type",
-    {
-      title: "Eliminar tipo de evento",
-      description: "DELETE /events-types/{id}. Requiere confirm: true.",
-      inputSchema: { eventTypeId: idSchema, confirm: confirmSchema },
-      annotations: { destructiveHint: true },
-    },
-    async (args, ctx) => {
-      const exec = { tool: "delete_event_type", method: "DELETE", path: `/events-types/${seg(args.eventTypeId)}`, params: {} };
-      return requireConfirm(args.confirm, exec, client, () => client.delete(`/events-types/${seg(args.eventTypeId)}`), destructiveGuard("delete_event_type", exec, ctx)).then(okOrInput);
-    },
-  );
+  defineWrite(server, client, role, {
+    name: "delete_event_type",
+    title: "Eliminar tipo de evento",
+    description: "DELETE /events-types/{id}. Requiere confirm: true.",
+    shape: { eventTypeId: idSchema },
+    method: "DELETE",
+    path: (a) => `/events-types/${seg(a.eventTypeId)}`,
+  });
 
-  registerTool(
-    server, role, "full", "create_event_code",
-    {
-      title: "Crear código de evento",
-      description: "POST /events-codes. Requiere confirm: true.",
-      inputSchema: {
-        code: z.string().min(1).describe("Código del evento (ej: GTGEO)"),
-        name: z.string().min(1).describe("Nombre descriptivo"),
-        title: z.string().optional().describe("Título alternativo"),
-        description: z.string().optional(),
-        dataType: z.string().optional().describe("Tipo de dato (Zone, Alarm, etc.)"),
-        eventsTypeId: idSchema.describe("ID del tipo de evento asociado"),
-        eventsFormatId: idSchema.describe("ID del formato/protocolo"),
-        confirm: confirmSchema,
-      },
+  defineWrite(server, client, role, {
+    name: "create_event_code",
+    title: "Crear código de evento",
+    description: "POST /events-codes. Requiere confirm: true.",
+    shape: {
+      code: z.string().min(1).describe("Código del evento (ej: GTGEO)"),
+      name: z.string().min(1).describe("Nombre descriptivo"),
+      title: z.string().optional().describe("Título alternativo"),
+      description: z.string().optional(),
+      dataType: z.string().optional().describe("Tipo de dato (Zone, Alarm, etc.)"),
+      eventsTypeId: idSchema.describe("ID del tipo de evento asociado"),
+      eventsFormatId: idSchema.describe("ID del formato/protocolo"),
     },
-    async (args) => {
-      const body = buildBody(args as Record<string, unknown>, {
-        required: ["code", "name", "eventsTypeId", "eventsFormatId"],
-        optional: ["title", "description", "dataType"],
-      });
-      return requireConfirm(
-        args.confirm,
-        { tool: "create_event_code", method: "POST", path: "/events-codes", params: body },
-        client,
-        () => client.post("/events-codes", body),
-      ).then(ok);
+    method: "POST",
+    path: () => "/events-codes",
+    body: {
+      required: ["code", "name", "eventsTypeId", "eventsFormatId"],
+      optional: ["title", "description", "dataType"],
     },
-  );
+  });
 
-  registerTool(
-    server, role, "full", "update_event_code",
-    {
-      title: "Actualizar código de evento",
-      description: "PATCH /events-codes/{id}. Requiere confirm: true.",
-      inputSchema: {
-        eventCodeId: idSchema,
-        code: z.string().optional(),
-        name: z.string().optional(),
-        title: z.string().optional(),
-        description: z.string().optional(),
-        dataType: z.string().optional(),
-        eventsTypeId: idSchema.optional(),
-        confirm: confirmSchema,
-      },
+  defineWrite(server, client, role, {
+    name: "update_event_code",
+    title: "Actualizar código de evento",
+    description: "PATCH /events-codes/{id}. Requiere confirm: true.",
+    shape: {
+      eventCodeId: idSchema,
+      code: z.string().optional(),
+      name: z.string().optional(),
+      title: z.string().optional(),
+      description: z.string().optional(),
+      dataType: z.string().optional(),
+      eventsTypeId: idSchema.optional(),
     },
-    async (args) => {
-      const body = buildBody(args as Record<string, unknown>, {
-        optional: ["code", "name", "title", "description", "dataType", "eventsTypeId"],
-      });
-      return requireConfirm(
-        args.confirm,
-        { tool: "update_event_code", method: "PATCH", path: `/events-codes/${seg(args.eventCodeId)}`, params: body },
-        client,
-        () => client.patch(`/events-codes/${seg(args.eventCodeId)}`, body),
-      ).then(ok);
-    },
-  );
+    method: "PATCH",
+    path: (a) => `/events-codes/${seg(a.eventCodeId)}`,
+    body: { optional: ["code", "name", "title", "description", "dataType", "eventsTypeId"] },
+  });
 
-  registerTool(
-    server, role, "full", "delete_event_code",
-    {
-      title: "Eliminar código de evento",
-      description: "DELETE /events-codes/{id}. Requiere confirm: true.",
-      inputSchema: { eventCodeId: idSchema, confirm: confirmSchema },
-      annotations: { destructiveHint: true },
-    },
-    async (args, ctx) => {
-      const exec = { tool: "delete_event_code", method: "DELETE", path: `/events-codes/${seg(args.eventCodeId)}`, params: {} };
-      return requireConfirm(args.confirm, exec, client, () => client.delete(`/events-codes/${seg(args.eventCodeId)}`), destructiveGuard("delete_event_code", exec, ctx)).then(okOrInput);
-    },
-  );
+  defineWrite(server, client, role, {
+    name: "delete_event_code",
+    title: "Eliminar código de evento",
+    description: "DELETE /events-codes/{id}. Requiere confirm: true.",
+    shape: { eventCodeId: idSchema },
+    method: "DELETE",
+    path: (a) => `/events-codes/${seg(a.eventCodeId)}`,
+  });
 
   registerTool(
     server, role, "full", "bulk_create_event_codes",

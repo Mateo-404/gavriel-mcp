@@ -1,9 +1,10 @@
 import type { GavrielClient } from "../gavrielClient.js";
-import { ok, ensureOk, paginationSchema, okStructured, wrapReadOnly, forwardParams, okTruncated, truncateSchema, selectFields, requireFilters, fieldsSchema, idSchema, itemsOf, isoDateTime } from "./shared.js";
+import { ok, ensureOk, paginationSchema, okStructured, wrapReadOnly, forwardParams, selectFields, requireFilters, fieldsSchema, idSchema, itemsOf, isoDateTime } from "./shared.js";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { requireConfirm, confirmSchema, runBatch, destructiveGuard, okOrInput, seg } from "./writeHelpers.js";
 import { registerTool, type Role } from "./roles.js";
+import { defineRead } from "./registry.js";
 
 const EVENT_STATUSES = [
   "pending",
@@ -15,24 +16,13 @@ const EVENT_STATUSES = [
 ] as const;
 
 export function registerEventTools(server: McpServer, client: GavrielClient, role: Role): void {
-  server.registerTool(
-    "get_event",
-    {
-      title: "Obtener evento por ID",
-      description: "Usar cuando ya tenés el ID del evento y querés sus relaciones. No usar para listar/buscar (ver list_events / search_events) ni si querés también cuenta y conexión (ver get_event_context).",
-      inputSchema: z.object({
-              id: z.string().describe("ID del evento"),
-              truncate: truncateSchema,
-              fields: fieldsSchema,
-            }),
-      annotations: { readOnlyHint: true },
-    },
-    wrapReadOnly(async (args, ctx) => {
-      const res = await client.get(`/events/${seg(args.id)}`, undefined, { signal: ctx.mcpReq.signal });
-      const data = selectFields(ensureOk(res) as Record<string, unknown>, args.fields);
-      return args.truncate ? okTruncated(data, args.truncate) : ok(data);
-    }),
-  );
+  defineRead(server, client, {
+    name: "get_event",
+    title: "Obtener evento por ID",
+    description: "Usar cuando ya tenés el ID del evento y querés sus relaciones. No usar para listar/buscar (ver list_events / search_events) ni si querés también cuenta y conexión (ver get_event_context).",
+    shape: { id: z.string().describe("ID del evento") },
+    path: (a) => `/events/${seg(a.id)}`,
+  });
 
   server.registerTool(
     "list_events",
