@@ -1,7 +1,7 @@
 name: CI
 
-# Todo corre offline salvo `bun audit` (no bloqueante). Nada se conecta a
-# app.gavriel.com.ar ni necesita credenciales.
+# Todo corre offline salvo `bun audit`. Nada se conecta a app.gavriel.com.ar ni
+# necesita credenciales. Actions fijadas por SHA (supply chain); dependabot las sube.
 
 on:
   push:
@@ -11,27 +11,48 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: latest
+          bun-version-file: package.json # packageManager: misma versión local y en CI
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
+      - run: bun run lint
       - run: bun run build
       - run: bun run selfcheck
-      # Incluye contract.test: falla si test/tools.snapshot.json derivó (regenerar: bun run test:snapshot).
+      # Incluye contract.test (snapshot de tools/list) y destructive-guard (ninguna
+      # tool destructiva escribe sin aprobación humana).
       - name: Test
-        run: bun test
-      - name: Audit (prod deps, no bloqueante)
-        continue-on-error: true
+        run: bun run test
+      # El binario compilado se prueba en cada PR (antes solo en release).
+      - name: Build binary (host)
+        run: bun run build:bin
+      - name: Smoke test binary (mcp serve por stdio)
+        run: bun run smoke:bin
+      - name: Audit (bloqueante)
         run: bun audit
-      - name: Biome lint
-        run: bun run lint
+
+  codeql:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: javascript-typescript
+          queries: security-extended
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5

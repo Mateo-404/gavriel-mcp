@@ -38,7 +38,7 @@ test("contrato: tools/list por stdio coincide con el snapshot", async () => {
       writeFileSync(SNAP, JSON.stringify(current, null, 2) + "\n");
       return;
     }
-    assert.deepEqual(current, JSON.parse(readFileSync(SNAP, "utf8")), "snapshot desactualizado: UPDATE_SNAPSHOT=1 pnpm test");
+    assert.deepEqual(current, JSON.parse(readFileSync(SNAP, "utf8")), "snapshot desactualizado: bun run test:snapshot");
   } finally {
     await client.close();
   }

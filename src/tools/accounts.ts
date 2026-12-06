@@ -1,5 +1,5 @@
 import type { GavrielClient } from "../gavrielClient.js";
-import { ok, err, paginationSchema, okStructured, okTruncated, truncateSchema, selectFields, normalizeAccountNumber, buildBody, wrapReadOnly, forwardParams, fieldsSchema, idSchema, isoDateTime } from "./shared.js";
+import { ok, err, ensureOk, paginationSchema, okStructured, okTruncated, truncateSchema, selectFields, normalizeAccountNumber, buildBody, wrapReadOnly, forwardParams, fieldsSchema, idSchema, isoDateTime, totalOf } from "./shared.js";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { requireConfirm, confirmSchema, runBatch, destructiveGuard, okOrInput, seg } from "./writeHelpers.js";
@@ -29,6 +29,30 @@ export function leanDevice(d: Record<string, unknown>): Record<string, unknown> 
     if (n && typeof n === "object") out[k] = { id: n.id, name: n.name ?? n.code };
   }
   return out;
+}
+
+/**
+ * Planifica PATCHs de `order` sin colisiones transitorias (unique constraint).
+ * Simula rondas: un contacto se mueve cuando ningún otro pendiente ocupa su
+ * destino. `safeOrder` es la secuencia a ejecutar; si queda un ciclo,
+ * `needsTempSweep` indica que hay que pasar todo a valores temporales primero.
+ * ponytail: O(n²) por ronda — n = contactos de una cuenta, sobra.
+ */
+export function planContactMoves(
+  current: Array<{ id: string; order: number | null }>,
+  finals: Map<string, number>,
+  moving: string[],
+): { safeOrder: string[]; needsTempSweep: boolean } {
+  const state = new Map(current.map((c) => [c.id, c.order ?? Number.MAX_SAFE_INTEGER]));
+  const pending = new Set(moving);
+  const safeOrder: string[] = [];
+  while (pending.size > 0) {
+    // Destino libre = ningún otro contacto tiene hoy ese order.
+    const ready = [...pending].filter((id) => ![...state].some(([other, o]) => other !== id && o === finals.get(id)));
+    if (ready.length === 0) return { safeOrder, needsTempSweep: true };
+    for (const id of ready) { state.set(id, finals.get(id)!); pending.delete(id); safeOrder.push(id); }
+  }
+  return { safeOrder, needsTempSweep: false };
 }
 
 export function registerAccountTools(server: McpServer, client: GavrielClient, role: Role): void {
@@ -128,7 +152,7 @@ export function registerAccountTools(server: McpServer, client: GavrielClient, r
     async (args, ctx) => {
       const params: Record<string, unknown> = { page: args.page, limit: args.limit, ...forwardParams(args as Record<string, unknown>, ["search", "name", "code"]) };
       const res = await client.get("/accounts", params, { signal: ctx.mcpReq.signal });
-      let data = res.data;
+      let data = ensureOk(res);
       const target = args.code ?? args.search;
       if (args.exact && target) {
         const want = normalizeAccountNumber(target);
@@ -305,7 +329,7 @@ export function registerAccountTools(server: McpServer, client: GavrielClient, r
       if (args.modelId) params.modelId = args.modelId;
       if (args.status) params.status = args.status;
       const res = await client.get(`/accounts/${seg(args.id)}/devices`, Object.keys(params).length ? params : undefined, { signal: ctx.mcpReq.signal });
-      let data = res.data;
+      let data = ensureOk(res);
       if (Array.isArray(data)) {
         data = args.fields
           ? data.map((item) => selectFields(item as Record<string, unknown>, args.fields as string[]))
@@ -329,7 +353,7 @@ export function registerAccountTools(server: McpServer, client: GavrielClient, r
     },
     wrapReadOnly(async (args, ctx) => {
       const res = await client.get(`/accounts/${seg(args.id)}/partitions`, undefined, { signal: ctx.mcpReq.signal });
-      let data = res.data;
+      let data = ensureOk(res);
       if (args.fields && Array.isArray(data)) {
         data = data.map((item) => selectFields(item as Record<string, unknown>, args.fields as string[]));
       }
@@ -351,7 +375,7 @@ export function registerAccountTools(server: McpServer, client: GavrielClient, r
     },
     wrapReadOnly(async (args, ctx) => {
       const res = await client.get(`/account-users/account/${seg(args.id)}`, undefined, { signal: ctx.mcpReq.signal });
-      let data = res.data;
+      let data = ensureOk(res);
       if (args.fields && Array.isArray(data)) {
         data = data.map((item) => selectFields(item as Record<string, unknown>, args.fields as string[]));
       }
@@ -374,7 +398,7 @@ export function registerAccountTools(server: McpServer, client: GavrielClient, r
     wrapReadOnly(async (args, ctx) => {
       const accountId = normalizeAccountNumber(args.accountId);
       const res = await client.get("/account-contacts", { accountId }, { signal: ctx.mcpReq.signal });
-      let data = res.data;
+      let data = ensureOk(res);
       if (args.fields && Array.isArray(data)) {
         data = data.map((item) => selectFields(item as Record<string, unknown>, args.fields as string[]));
       }
@@ -399,7 +423,7 @@ export function registerAccountTools(server: McpServer, client: GavrielClient, r
         ? `/useful-contacts/jurisdiction/${seg(args.jurisdictionId)}`
         : "/useful-contacts";
       const res = await client.get(path, undefined, { signal: ctx.mcpReq.signal });
-      let data = res.data;
+      let data = ensureOk(res);
       if (args.fields && Array.isArray(data)) {
         data = data.map((item) => selectFields(item as Record<string, unknown>, args.fields as string[]));
       }
@@ -423,7 +447,7 @@ export function registerAccountTools(server: McpServer, client: GavrielClient, r
     },
     wrapReadOnly(async (args, ctx) => {
       const res = await client.get(`/zones/account/${seg(args.id)}`, undefined, { signal: ctx.mcpReq.signal });
-      let data = res.data;
+      let data = ensureOk(res);
       if (Array.isArray(data) && !args.full && !args.include?.includes("account")) {
         data = data.map((z) => { const { account: _a, ...rest } = z as Record<string, unknown>; return rest; });
       }
@@ -522,6 +546,10 @@ export function registerAccountTools(server: McpServer, client: GavrielClient, r
         return err(`GET /account-contacts -> ${listRes.status}: ${JSON.stringify(listRes.data).slice(0, 200)}`);
       }
       const contacts = (Array.isArray(listRes.data) ? listRes.data : (listRes.data as { data?: unknown[] })?.data ?? []) as Array<{ id?: string; name?: string; order?: number }>;
+      // Si el backend paginó la respuesta, la validación "incluye TODOS" sería falsa.
+      if (totalOf(listRes.data) > contacts.length) {
+        return err(`La cuenta tiene ${totalOf(listRes.data)} contactos pero se recibieron ${contacts.length} (respuesta paginada). Reordenamiento abortado.`);
+      }
       const currentIds = contacts.filter((c) => c.id).map((c) => c.id as string);
       const byId = new Map(contacts.filter((c) => c.id).map((c) => [c.id as string, c]));
 
@@ -550,23 +578,22 @@ export function registerAccountTools(server: McpServer, client: GavrielClient, r
       // (dos contactos con el mismo `order` al mismo tiempo). Si hay ciclo,
       // barre todo a valores temporales altos antes de fijar los finales.
       // ponytail: O(n²) por paso — n = contactos de una cuenta, sobra.
-      const state = new Map(currentIds.map((id) => [id, byId.get(id)?.order ?? Number.MAX_SAFE_INTEGER]));
-      const pending = new Set(cambios.map((c) => c.contactId));
-      let needsTempSweep = false;
-      while (pending.size > 0 && !needsTempSweep) {
-        const ready = [...pending].filter((id) =>
-          ![...pending].some((other) => other !== id && state.get(other) === finals.get(id)),
-        );
-        if (ready.length === 0) { needsTempSweep = true; break; }
-        for (const id of ready) { state.set(id, finals.get(id)!); pending.delete(id); }
-      }
+      const { safeOrder, needsTempSweep } = planContactMoves(
+        currentIds.map((id) => ({ id, order: byId.get(id)?.order ?? null })),
+        finals,
+        cambios.map((c) => c.contactId),
+      );
 
       type Move = { contactId: string; order: number };
       const fases: Move[][] = [];
       if (needsTempSweep) {
+        // Con ciclo: todo a valores temporales libres primero; después cualquier orden es seguro.
         fases.push(cambios.map((c, i) => ({ contactId: c.contactId, order: 1_000_000 + i * 10 })));
+        fases.push(cambios.map((c) => ({ contactId: c.contactId, order: finals.get(c.contactId)! })));
+      } else {
+        // Sin ciclo: ejecutar en el orden seguro calculado (cada uno cuando su destino está libre).
+        fases.push(safeOrder.map((id) => ({ contactId: id, order: finals.get(id)! })));
       }
-      fases.push(cambios.map((c) => ({ contactId: c.contactId, order: finals.get(c.contactId)! })));
 
       if (!args.confirm) {
         return ok({
@@ -581,7 +608,9 @@ export function registerAccountTools(server: McpServer, client: GavrielClient, r
       }
 
       const resultados: Array<{ contactId: string; ok: boolean; status?: number; error?: string }> = [];
-      for (const fase of fases) {
+      for (const [fi, fase] of fases.entries()) {
+        // Si falló la pasada temporal, la final chocaría: se corta acá.
+        if (fi > 0 && resultados.some((r) => !r.ok)) break;
         for (const move of fase) {
           const path = `/account-contacts/${seg(move.contactId)}`;
           try {

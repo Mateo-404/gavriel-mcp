@@ -4,6 +4,7 @@ import { GavrielClient } from "./gavrielClient.js";
 import { buildServer } from "./server.js";
 import { setLogDir, flushLogs } from "./auditLog.js";
 import { startPoller } from "./notifications/poller.js";
+import { startRealtime } from "./realtime/socket.js";
 import { setDestructiveApproval } from "./tools/writeHelpers.js";
 import { readTotpSeed } from "./secrets.js";
 import { totpFresh } from "./totp.js";
@@ -23,12 +24,18 @@ export async function serve(): Promise<void> {
   const server = buildServer(client, config.GAVRIEL_MCP_ROLE);
   server.server.registerCapabilities({ logging: {} });
   await server.connect(new StdioServerTransport());
-  const stopPoller = startPoller(server, client);
-  if (stopPoller) server.server.onclose = stopPoller;
+  // Realtime opt-in: socket de monitoreo para invalidar cache y disparar el poller.
+  const realtime = process.env.GAVRIEL_REALTIME === "1" ? startRealtime(client, config.GAVRIEL_API_BASE) : null;
+  const stopPoller = startPoller(server, client, realtime);
+  const stopAll = () => {
+    stopPoller?.();
+    realtime?.stop();
+  };
+  server.server.onclose = stopAll;
   // Cierre ordenado: volcar la cola de logs de auditoría antes de salir.
   for (const sig of ["SIGINT", "SIGTERM"] as const) {
     process.once(sig, () => {
-      stopPoller?.();
+      stopAll();
       void flushLogs().finally(() => process.exit(0));
     });
   }

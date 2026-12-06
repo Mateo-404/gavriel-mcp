@@ -10,13 +10,13 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 
-// End-to-end con el ejecutable único real (SEA): instalación, registro en 3 clientes MCP, servidor y desinstalación.
+// End-to-end con el ejecutable único real (bun --compile): instalación, registro en 3 clientes MCP, servidor y desinstalación.
 // Todo aislado en un directorio temporal; nunca toca el PATH real (--no-path) ni los archivos de config del usuario.
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const EXT = platform() === "win32" ? ".exe" : "";
 const BIN = join(ROOT, "bin", `gavriel-${platform()}-${arch()}${EXT}`);
 const HAVE_BIN = existsSync(BIN);
-const opts = { skip: HAVE_BIN ? false : "falta bin/ (pnpm run build:bin)" };
+const opts = { skip: HAVE_BIN ? false : "falta bin/ (bun run build:bin)" };
 
 function sandbox() {
   const dir = mkdtempSync(join(tmpdir(), "gavriel-inst-"));

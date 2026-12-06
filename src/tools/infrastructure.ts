@@ -2,8 +2,9 @@ import type { GavrielClient } from "../gavrielClient.js";
 import { buildBody } from "./shared.js";
 import { z } from "zod";
 import type { McpServer, ServerContext } from "@modelcontextprotocol/server";
-import { requireConfirm, confirmSchema, destructiveGuard, okOrInput, seg } from "./writeHelpers.js";
+import { confirmSchema, seg } from "./writeHelpers.js";
 import { registerTool, type Role } from "./roles.js";
+import { executeWrite } from "./registry.js";
 
 const id = (what: string) => z.string().regex(/^[\w-]+$/).describe(what);
 const optId = (what: string) => z.string().regex(/^[\w-]+$/).optional().describe(what);
@@ -11,20 +12,12 @@ const optId = (what: string) => z.string().regex(/^[\w-]+$/).optional().describe
 type Method = "POST" | "PATCH" | "PUT" | "DELETE";
 
 export function registerInfrastructureTools(server: McpServer, client: GavrielClient, role: Role): void {
-  // Todas las escrituras: preview sin confirm; `guarded` fuerza aprobación humana.
-  const putCall = (path: string, body: unknown) => client.put(path, body);
+  // Todas las escrituras: preview sin confirm. La aprobación humana se deriva
+  // de isDestructive() en executeWrite; `guarded` solo la FUERZA además (nunca la quita).
   const run = (
     tool: string, method: Method, path: string, body: Record<string, unknown> | undefined,
     confirm: boolean, ctx: ServerContext, guarded = false,
-  ) => {
-    const exec = { tool, method, path, params: body ?? {} };
-    const call = () =>
-      method === "POST" ? client.post(path, body ?? {})
-        : method === "PATCH" ? client.patch(path, body ?? {})
-        : method === "PUT" ? putCall(path, body ?? {})
-        : client.delete(path);
-    return requireConfirm(confirm, exec, client, call, guarded ? destructiveGuard(tool, exec, ctx) : undefined).then(okOrInput);
-  };
+  ) => executeWrite(client, tool, method, path, body, confirm, ctx, { forceGuard: guarded });
 
   // ── Bridges ───────────────────────────────────────────────────────
   const bridgeFields = {

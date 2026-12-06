@@ -2,7 +2,7 @@
 // de requireConfirm, verifica la cola de escrituras, buildQueryString, la
 // whitelist de `get`, el orden de resolución de secretos y los
 // reintentos/backoff de gavrielClient (401, 429, 5xx, errores de red).
-// Uso: npm run selfcheck   (requiere build previo)
+// Uso: bun run selfcheck   (requiere build previo)
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";

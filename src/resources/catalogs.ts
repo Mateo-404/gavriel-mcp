@@ -29,12 +29,26 @@ const CATALOGS = [
   { path: "/companies/type/technical", name: "Empresas técnicas" },
 ] as const;
 
-// ponytail: cache global por path con TTL 1h; si hiciera falta invalidación por evento,
-// se agrega un Map de versiones o se baja el TTL — hoy alcanza para catálogos semi-estáticos.
-const cache = new Map<string, { expiresAt: number; data: unknown }>();
-// single-flight: lecturas concurrentes del mismo catálogo frío comparten un único GET
-// (sin esto, el primer arranque dispara N fetches idénticos en paralelo).
-const inFlight = new Map<string, Promise<unknown>>();
+const PAGE_SIZE = 200;
+const MAX_PAGES = 25; // tope de seguridad: 5000 ítems por catálogo
+
+// Cache: vive en GavrielClient (get con ttl). Así las escrituras de catálogo
+// (upsert_catalog_item, create_event_type, …) lo invalidan por prefijo y el
+// single-flight de lecturas concurrentes es el mismo que el del resto de tools.
+// Pagina hasta agotar: antes se cortaba en limit=200 sin avisar (ciudades, códigos).
+export async function fetchCatalog(client: GavrielClient, path: string): Promise<unknown> {
+  const first = ensureOk(await client.get(path, { limit: PAGE_SIZE, page: 1 }, { ttl: TTL_MS }), `catálogo ${path}`);
+  if (Array.isArray(first)) return first;
+  const env = first as { data?: unknown[]; meta?: { pagination?: { pages?: number; totalPages?: number } } };
+  const pages = Math.min(env.meta?.pagination?.pages ?? env.meta?.pagination?.totalPages ?? 1, MAX_PAGES);
+  if (!Array.isArray(env.data) || pages <= 1) return first;
+  const rest = await Promise.all(
+    Array.from({ length: pages - 1 }, (_, i) =>
+      client.get(path, { limit: PAGE_SIZE, page: i + 2 }, { ttl: TTL_MS }).then((r) => ensureOk<{ data?: unknown[] }>(r, `catálogo ${path}`).data ?? []),
+    ),
+  );
+  return { ...env, data: [...env.data, ...rest.flat()] };
+}
 
 function compactEventsTypes(data: unknown): unknown {
   const items = Array.isArray(data) ? data : (data as { data?: unknown[] })?.data ?? [];
@@ -61,26 +75,9 @@ export function registerCatalogResources(server: McpServer, client: GavrielClien
         mimeType: "application/json",
       },
       async () => {
-        const now = Date.now();
-        const hit = cache.get(path);
-        if (hit && hit.expiresAt > now) {
-          return { contents: [{ uri, mimeType: "application/json", text: JSON.stringify(hit.data) }] };
-        }
-        let p = inFlight.get(path);
-        if (!p) {
-          p = client
-            .get(path, { limit: 200 })
-            .then((res) => {
-              const data = ensureOk(res, `catálogo ${path}`);
-              const compacted = isEventsTypes ? compactEventsTypes(data) : data;
-              cache.set(path, { expiresAt: Date.now() + TTL_MS, data: compacted });
-              return compacted;
-            })
-            .finally(() => inFlight.delete(path));
-          inFlight.set(path, p);
-        }
+        const raw = await fetchCatalog(client, path);
+        const data = isEventsTypes ? compactEventsTypes(raw) : raw;
         // Si falla, la excepción se propaga: el cliente recibe un error JSON-RPC con la causa.
-        const data = await p;
         return { contents: [{ uri, mimeType: "application/json", text: JSON.stringify(data) }] };
       },
     );

@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { GavrielClient } from "../gavrielClient.js";
 import { ok, err, normalizeAccountNumber } from "./shared.js";
+import { flattenPendingAccount } from "../notifications/pending.js";
 import { registerTool, type Role } from "./roles.js";
 import { seg } from "./writeHelpers.js";
 
@@ -117,7 +118,7 @@ export function registerCompositeTools(server: McpServer, client: GavrielClient,
     const fmtDetails = await run.pool(rows(formats).slice(0, 10), (f) => run.get(`formato ${f.id}`, `/events-formats/${seg(String(f.id))}`, undefined, CATALOG_TTL));
     const codes = new Map<string, Rec>();
     for (const fd of fmtDetails) for (const c of asArray(asRec(fd).eventsCodes)) for (const k of [asRec(c).id, asRec(c).code]) if (k !== undefined) codes.set(String(k), asRec(c));
-    let accounts = rows(pend);
+    let accounts = rows(pend).map(flattenPendingAccount) as Rec[];
     if (a.accountId) accounts = accounts.filter((x) => String(x.id ?? x.accountId) === a.accountId);
     if (!accounts.length && a.accountId) accounts = [{ id: a.accountId }];
     accounts = [...accounts].sort((x, y) => pendingOf(y) - pendingOf(x)).slice(0, a.limit * 2);

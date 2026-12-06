@@ -1,0 +1,7 @@
+# Configuración de bun para desarrollo/CI (los binarios compilados NO la cargan:
+# build-bin usa --no-compile-autoload-bunfig).
+
+[install]
+# Cooldown de supply chain: no instalar versiones publicadas hace menos de 3 días
+# (reemplaza minimumReleaseAge del pnpm-workspace.yaml, que bun ignoraba).
+minimumReleaseAge = 259200

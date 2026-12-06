@@ -1,5 +1,5 @@
 import type { GavrielClient } from "../gavrielClient.js";
-import { ok, wrapReadOnly, buildBody, okTruncated, truncateSchema, selectFields, fieldsSchema, idSchema, isoDateTime } from "./shared.js";
+import { ok, wrapReadOnly, buildBody, okTruncated, truncateSchema, selectFields, fieldsSchema, idSchema, isoDateTime, ensureOk } from "./shared.js";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { requireConfirm, confirmSchema, seg } from "./writeHelpers.js";
@@ -29,7 +29,7 @@ export function registerActivityTools(server: McpServer, client: GavrielClient, 
     },
     wrapReadOnly(async (args) => {
       const res = await client.get(`/activities/ticket/${seg(args.id)}`);
-      return okTruncated(selectFields(res.data as Record<string, unknown>, args.fields as string[] | undefined), args.truncate);
+      return okTruncated(selectFields(ensureOk(res) as Record<string, unknown>, args.fields as string[] | undefined), args.truncate);
     }),
   );
 
@@ -45,7 +45,7 @@ export function registerActivityTools(server: McpServer, client: GavrielClient, 
     },
     wrapReadOnly(async (args) => {
       const res = await client.get("/activities/stats");
-      return okTruncated(res.data, args.truncate);
+      return okTruncated(ensureOk(res), args.truncate);
     }),
   );
 

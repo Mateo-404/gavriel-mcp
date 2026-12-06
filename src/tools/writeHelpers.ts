@@ -21,11 +21,17 @@ const ACTION_SEGMENTS = new Set([
 ]);
 
 // Segmento de path seguro: los ids vienen de input del modelo, nunca se interpolan crudos.
-export const seg = (id: string): string => encodeURIComponent(id);
+// encodeURIComponent deja pasar "." y "..", que el parser de URL resuelve
+// (/api/tickets/.. -> /api/): se rechazan para no escapar del recurso.
+export const seg = (id: string | number): string => {
+  const s = String(id);
+  if (s === "" || s === "." || s === "..") throw new Error(`ID inválido para path: ${JSON.stringify(s)}`);
+  return encodeURIComponent(s);
+};
 
 export const confirmSchema = z
   .boolean()
-  .describe("true = ejecutar. false/omitido = preview.")
+  .describe("true=ejecutar; omitido=preview")
   .default(false);
 
 export interface WriteExecution {
@@ -85,7 +91,7 @@ export function destructiveGuard(
   const counts = Object.entries(p && typeof p === "object" ? p : {})
     .filter(([k, v]) => Array.isArray(v) || (k === "count" && typeof v === "number"))
     .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.length : v}`);
-  const body = (JSON.stringify(exec.params) ?? "").slice(0, 300);
+  const body = (JSON.stringify(redactSecrets(exec.params)) ?? "").slice(0, 300);
   const params: ElicitRequestFormParams = {
     mode: "form",
     message:
@@ -208,8 +214,10 @@ export async function requireConfirm(
       responseBody: summarize(data),
       ok: status >= 200 && status < 300,
     });
-    return { ok: status >= 200 && status < 300, status, data };
+    const okStatus = status >= 200 && status < 300;
+    return okStatus ? { ok: true, status, data } : { ok: false, writeStatus: "http_error", status, data };
   } catch (err) {
+    const message = (err as Error).message;
     logWrite({
       tool: exec.tool,
       method: exec.method,
@@ -217,10 +225,32 @@ export async function requireConfirm(
       params: exec.params,
       userEmail: client.email,
       ok: false,
-      error: (err as Error).message,
+      error: message,
     });
-    throw err;
+    // Error antes de tener respuesta: no aplica si el request nunca salió.
+    if (!isTransportError(err)) throw err;
+    // Timeout / red caída: el backend pudo haber aplicado la escritura. No
+    // relanzar (el modelo reintentaría y podría duplicar): se informa
+    // "resultado desconocido" y se re-lee el recurso cuando es posible.
+    const verifiedState = await verifyAfterWrite(exec, client);
+    return {
+      ok: false,
+      writeStatus: "outcome_unknown",
+      error: message,
+      warning:
+        "La escritura pudo haberse aplicado (timeout o error de red). NO reintentes a ciegas: revisá verifiedState o re-consultá el recurso antes de repetirla.",
+      verifiedState,
+    };
   }
+}
+
+function isTransportError(err: unknown): boolean {
+  const e = err as { name?: string; message?: string; transport?: boolean; cause?: { code?: string } } | null;
+  if (!e) return false;
+  if (e.transport === true) return true; // marcado por GavrielClient.requestInner
+  if (e.name === "TimeoutError" || e.name === "AbortError") return true;
+  if (e.cause?.code && /^(ECONNRESET|ETIMEDOUT|EPIPE|UND_ERR_|ECONNABORTED)/.test(e.cause.code)) return true;
+  return /fetch failed|socket hang up|network|terminated/i.test(e.message ?? "");
 }
 
 /**
@@ -259,10 +289,13 @@ export function buildPreview(exec: WriteExecution): unknown {
   };
 }
 
-// Preview: oculta solo el código de verificación live view (el resto de params se muestra tal cual).
-function redactSecrets(p: unknown): unknown {
-  if (!p || typeof p !== "object" || Array.isArray(p) || !("cloudLiveViewVerification" in p)) return p;
-  return { ...p, cloudLiveViewVerification: "[REDACTED]" };
+// Preview / elicitation: oculta secretos (passwords, tokens, códigos de verificación)
+// a cualquier profundidad. El resto de params se muestra tal cual.
+const SECRET_KEY = /^(password|newPassword|currentPassword|token|accessToken|refreshToken|secret|apiKey|otp|totp|pin|cloudLiveViewVerification)$/i;
+export function redactSecrets(p: unknown): unknown {
+  if (Array.isArray(p)) return p.map(redactSecrets);
+  if (!p || typeof p !== "object") return p;
+  return Object.fromEntries(Object.entries(p).map(([k, v]) => [k, SECRET_KEY.test(k) ? "[REDACTED]" : redactSecrets(v)]));
 }
 
 function summarize(data: unknown, maxLen = 1000): unknown {

@@ -14,7 +14,7 @@ monitoring system — as tools for AI agents (OpenCode, Claude Desktop).
 ## Requirements
 
 * To **use** gavriel: nothing. The single-file executable bundles its own runtime (no Bun/Node needed).
-* To **build or develop**: [Bun](https://bun.sh) (CI and release builds use Bun; release binaries still embed Node via SEA).
+* To **build or develop**: [Bun](https://bun.sh) (development, CI and the release binaries, built with `bun build --compile`).
 * Gavriel user credentials (`app.gavriel.com.ar`)
 
 ## Installation
@@ -27,15 +27,15 @@ your PATH and, if you ask, registers the MCP in your AI clients.
 
 ```powershell
 # Windows (PowerShell)
-irm https://raw.githubusercontent.com/mateo-404/gavriel-mcp/main/scripts/install.ps1 | iex
+irm https://github.com/mateo-404/gavriel-mcp/releases/latest/download/install.ps1 | iex
 # also register the MCP (log in first with `gavriel login`, or run `gavriel mcp install` later):
-$env:GAVRIEL_REGISTER = "all"; irm https://raw.githubusercontent.com/mateo-404/gavriel-mcp/main/scripts/install.ps1 | iex
+$env:GAVRIEL_REGISTER = "all"; irm https://github.com/mateo-404/gavriel-mcp/releases/latest/download/install.ps1 | iex
 ```
 
 ```bash
 # Linux / macOS
-curl -fsSL https://raw.githubusercontent.com/mateo-404/gavriel-mcp/main/scripts/install.sh | sh
-curl -fsSL https://raw.githubusercontent.com/mateo-404/gavriel-mcp/main/scripts/install.sh | GAVRIEL_REGISTER=all sh
+curl -fsSL https://github.com/mateo-404/gavriel-mcp/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/mateo-404/gavriel-mcp/releases/latest/download/install.sh | GAVRIEL_REGISTER=all sh
 ```
 
 Already have the executable (e.g. a download)? Run it once and let it install itself:
@@ -131,7 +131,9 @@ as `user_config`, the password is sensitive). After `bun install && bun run buil
 | `GAVRIEL_MCP_ROLE`                 | no       | `full`                                |
 | `GAVRIEL_MCP_WRITE_CONCURRENCY`    | no       | `5` (1–20)                            |
 | `GAVRIEL_MCP_DESTRUCTIVE_APPROVAL` | no       | `elicitation` (`off` to disable)      |
-| `GAVRIEL_MCP_TOOLSETS`             | no       | `all` (comma-separated toolsets)      |
+| `GAVRIEL_MCP_TOOLSETS`             | no       | `all` (comma-separated toolsets, or `lazy`) |
+| `GAVRIEL_MCP_MAX_RESPONSE_CHARS`   | no       | `150000` (hard cap per tool response; larger results are cut by item with a note) |
+| `GAVRIEL_REALTIME`                 | no       | off (`1` = Socket.IO monitoring feed: event-driven cache invalidation and poller) |
 | `GAVRIEL_PROFILE`                  | no       | active profile (see CLI); picks the account profile |
 | `GAVRIEL_CONFIG_DIR`               | no       | `~/.config/gavriel` (profiles.json, no secrets) |
 | `GAVRIEL_ALLOW_CUSTOM_API_BASE`    | no       | unset (`1`, real environment only, allows a non-Gavriel API host) |
@@ -263,7 +265,7 @@ the secret:
 
 ## Toolsets
 
-`GAVRIEL_MCP_TOOLSETS` (comma-separated, default `all`) selects which tool modules are registered. Groups: `core` (tickets, events, accounts, interventions, activities, conversations, search, dashboards, batch, health, audit, get, services, org, monitoring, devices, event catalogs, catalog/entity resources, prompts), `notifications`, `video`, `telephony`, `infrastructure`, `coreGaps`, `composites`. Unknown names abort startup with the list of valid ones.
+`GAVRIEL_MCP_TOOLSETS` (comma-separated, default `all`) selects which tool modules are registered. Groups: `core` (tickets, events, accounts, interventions, activities, conversations, search, dashboards, batch, health, audit, get, services, org, monitoring, devices, event catalogs, catalog/entity resources, prompts), `notifications`, `video`, `telephony`, `infrastructure`, `coreGaps`, `composites`. Unknown names abort startup with the list of valid ones. `lazy` starts with `core` plus an `enable_toolset` meta-tool that loads the other groups on demand (`notifications/tools/list_changed`), roughly halving the tools/list cost per session (see `docs/bench/`).
 
 ## Tools
 
@@ -357,7 +359,7 @@ company/type/technical.
 `TIER3_PENDIENTE.md` is a historical inventory and is **partly stale**: deletions,
 user management, infrastructure, catalogs and file linking have since been
 implemented (all behind `confirm` and, by default, human elicitation). The
-authoritative tool list is `test/tools.snapshot.json` (213 tools).
+authoritative tool list is `test/tools.snapshot.json` (217 tools).
 
 ## Write Log
 

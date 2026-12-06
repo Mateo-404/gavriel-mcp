@@ -8,7 +8,30 @@ tag `vX.Y.Z`.
 
 ## [Unreleased]
 
+### Fixed
+- `isoDateTime` rejected every real date (regex without backslashes): `dateFrom`/`dateTo`/`validFrom`/`validUntil`/`readAt` in 17 parameters.
+- Pending-events poller never detected anything: `accounts-with-pending-events` returns `{data:[{account,…}]}` and it read a bare array / `item.id`. Same bug made `get_pending_events_dashboard` query every pending event for each row and `triage_events` query `accountId=undefined`.
+- `reorder_account_contacts` computed a collision-free order but executed in request order (unique-constraint conflicts); the final pass now stops if the temporary sweep fails, and paginated contact lists abort.
+- Read ids could escape their resource with `..` (`/tickets/..` → `/`): `seg()` rejects dot segments.
+- Several reads returned HTTP error bodies as successful data (accounts, activities, conversations, interventions, audit, tickets); `list_interventions openOnly` always returned `[]`.
+- Self-install reported "installed" instead of "already installed" when paths differed only by 8.3 short names.
+
+### Added
+- Write outcome model: `writeStatus: "outcome_unknown"` (timeout/network, with read-back, never rethrown so the agent does not duplicate) and `"http_error"`; both set `isError`.
+- `src/tools/registry.ts` (`defineRead`/`defineWrite`/`executeWrite`): destructive approval derived from `isDestructive` for every registered write; coreGaps/notifications/infrastructure mini-frameworks route through it.
+- `test/destructive-guard.test.mjs`: every destructive tool is called with `confirm:true` against a client without elicitation; zero writes allowed.
+- Realtime (opt-in `GAVRIEL_REALTIME=1`): Socket.IO monitoring feed (`join-monitoring`) for per-account cache invalidation and an event-driven poller; validated live.
+- `GAVRIEL_MCP_TOOLSETS=lazy` + `enable_toolset`; global response cap `GAVRIEL_MCP_MAX_RESPONSE_CHARS`; compact published JSON Schema (no `$schema`, no ±2^53 int bounds).
+- Tools from frontend reverse engineering: `get_my_scope`, `get_access_admin`, `get_account_community` (`docs/reverse-engineering.md`).
+- Alarm classification (Contact ID / `eventsType`) in poller notifications.
+- `scripts/bench.mjs`, `scripts/smoke-bin.mjs`, `scripts/realtime-probe.mjs`; `docs/AUDITORIA.md`.
+
 ### Changed
+- Binaries are built with `bun build --compile` (cross-compiled from one runner, `.env`/bunfig autoload disabled) instead of Node SEA + postject; fixes the mislabelled darwin-x64 asset. Release now runs typecheck/lint/tests, smoke-tests each OS, attaches an SBOM and the installers.
+- CI: macOS job, blocking `bun audit`, binary build + smoke on PRs, CodeQL, actions pinned by SHA, bun version from `packageManager`; Dependabot ecosystem `bun`; `bunfig.toml` with a 3-day `minimumReleaseAge`.
+- Client: background token refresh, monotonic `x-new-token`, per-resource circuit breaker, byte-bounded cache, cache flush on `x-access-version` change, `postRead` for POST-based reads; catalog resources use the client cache (invalidated by writes) and paginate.
+- Audit log: 0700/0600 permissions on POSIX, 5 rotations; previews/elicitation redact secrets at any depth.
+- Removed `tsx`, `esbuild`, `postject` and `pnpm-workspace.yaml`.
 - Windows DPAPI now uses .NET `ProtectedData` directly (same blob format as `ConvertFrom-SecureString`, existing secrets stay readable); the PowerShell security module could not be loaded on the GitHub runner, which broke the Windows CI.
 - Dependencies at latest: zod 4.6.7, @types/node 26.6.5, tsx 4.23.15, Biome 2.6.2 and mcpb 2.1.2 as pinned devDependencies, pnpm 12.14.0. SDK 2.3.1, TypeScript 7.0.2, esbuild 0.28.2 were already current.
 - Node >=24 (LTS); CI matrix Node 24 and 26; upload-artifact v7, download-artifact v8, attest-build-provenance v4. Lint is now blocking in CI.

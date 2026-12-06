@@ -45,7 +45,8 @@ function dpapiFile(account: string): string {
 }
 
 // Ruta absoluta: evita que un powershell.exe plantado en el PATH/cwd reciba los secretos.
-function powershellExe(): string {
+// Única fuente de verdad (también la usa cli/install.ts para el PATH de usuario).
+export function powershellExe(): string {
   const abs = join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
   return existsSync(abs) ? abs : "powershell.exe";
 }

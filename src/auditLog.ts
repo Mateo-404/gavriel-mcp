@@ -1,4 +1,4 @@
-import { mkdirSync, appendFileSync, statSync, renameSync } from "node:fs";
+import { mkdirSync, appendFileSync, statSync, renameSync, chmodSync, existsSync } from "node:fs";
 import { appendFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -7,12 +7,20 @@ let LOG_DIR = join(homedir(), ".local", "share", "gavriel-mcp");
 const LOG_FILE = () => join(LOG_DIR, "writes.log");
 const PERF_FILE = () => join(LOG_DIR, "perf.log");
 const MAX_LOG_BYTES = 5 * 1024 * 1024;
+// Archivos rotados que se conservan (writes.log.1 … .N): el log de escrituras es
+// el rastro de auditoría local; con uno solo se perdía tras ~10 MB.
+const MAX_ROTATIONS = 5;
+// writes.log contiene emails y datos de negocio (teléfonos, contactos): solo el dueño.
+const DIR_MODE = 0o700;
+const FILE_MODE = 0o600;
 
 let logDirReady = false;
 
 export function setLogDir(dir: string): void {
   LOG_DIR = dir;
-  try { mkdirSync(dir, { recursive: true }); } catch { /* already exists */ }
+  try { mkdirSync(dir, { recursive: true, mode: DIR_MODE }); } catch { /* already exists */ }
+  // En POSIX endurece también un directorio preexistente (creado con 0755 por versiones viejas).
+  if (process.platform !== "win32") try { chmodSync(dir, DIR_MODE); } catch { /* best effort */ }
   logDirReady = true;
 }
 
@@ -77,7 +85,11 @@ const inflight = new Map<string, string>();
 
 function rotateIfNeeded(file: string): void {
   try {
-    if (statSync(file).size > MAX_LOG_BYTES) renameSync(file, `${file}.1`);
+    if (statSync(file).size <= MAX_LOG_BYTES) return;
+    for (let i = MAX_ROTATIONS - 1; i >= 1; i--) {
+      if (existsSync(`${file}.${i}`)) renameSync(`${file}.${i}`, `${file}.${i + 1}`);
+    }
+    renameSync(file, `${file}.1`);
   } catch { /* no existe todavía */ }
 }
 
@@ -95,7 +107,7 @@ async function flush(): Promise<void> {
       rotateIfNeeded(file);
       const chunk = lines.join("");
       inflight.set(file, chunk);
-      await appendFile(file, chunk, "utf8").catch((e: Error) =>
+      await appendFile(file, chunk, { encoding: "utf8", mode: FILE_MODE }).catch((e: Error) =>
         console.error(`[auditLog] no se pudo escribir ${file}: ${e.message}`),
       );
       inflight.delete(file);
@@ -115,10 +127,10 @@ export async function flushLogs(): Promise<void> {
 // shortcut: si el append en vuelo ya escribió parte, puede duplicar esas líneas (mejor que perderlas).
 process.on("exit", () => {
   for (const [file, chunk] of inflight) {
-    try { appendFileSync(file, chunk, "utf8"); } catch { /* best effort */ }
+    try { appendFileSync(file, chunk, { encoding: "utf8", mode: FILE_MODE }); } catch { /* best effort */ }
   }
   for (const [file, lines] of pending) {
-    try { appendFileSync(file, lines.join(""), "utf8"); } catch { /* best effort */ }
+    try { appendFileSync(file, lines.join(""), { encoding: "utf8", mode: FILE_MODE }); } catch { /* best effort */ }
   }
 });
 

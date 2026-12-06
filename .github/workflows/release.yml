@@ -1,12 +1,10 @@
 name: Release
 
-# Build native single-executable binaries (Node.js SEA) for each platform and
-# attach them to the GitHub Release created from the pushed tag. Two binaries
-# per platform: gavriel-mcp-<plat>-<arch> (MCP server) and gavriel-<plat>-<arch> (CLI).
-#
-# No third-party RUNTIME deps: SEA embeds Node natively. esbuild + postject
-# are build-time only (postject is a Node.js-org tool, not shipped in the
-# binary). This avoids deprecated/unmaintained packagers (e.g. pkg, CVE-2024-24828).
+# Binarios autocontenidos con `bun build --compile`, compilados en forma cruzada
+# desde UN runner (un target por plataforma/arch, sin depender de la arch del
+# runner: arregla el darwin-x64 mal etiquetado de la etapa Node SEA). Dos binarios
+# por target: gavriel-mcp-<plat>-<arch> (servidor MCP) y gavriel-<plat>-<arch> (CLI).
+# Antes de publicar: typecheck + lint + tests + smoke del binario en cada SO nativo.
 
 on:
   push:
@@ -16,12 +14,12 @@ permissions: {}
 
 jobs:
   verify:
-    name: Verify tag matches version
+    name: Verify tag, version and tests
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Check tag, package.json, manifest.json and CHANGELOG
         shell: bash
         run: |
@@ -31,78 +29,99 @@ jobs:
           [ "$v" = "$pv" ] || { echo "tag $v != package.json $pv"; exit 1; }
           [ "$v" = "$mv" ] || { echo "tag $v != manifest.json $mv"; exit 1; }
           grep -qF "## [$v]" CHANGELOG.md || { echo "CHANGELOG.md sin entrada para $v"; exit 1; }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run lint
+      - run: bun run build
+      - run: bun run selfcheck
+      - run: bun run test
 
   build:
     needs: verify
-    name: ${{ matrix.platform }}-${{ matrix.arch }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write # attest-build-provenance
       attestations: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            platform: linux
-            arch: x64
-          - os: macos-latest
-            platform: darwin
-            arch: arm64
-          - os: macos-latest
-            platform: darwin
-            arch: x64
-          - os: windows-latest
-            platform: win32
-            arch: x64
     steps:
-      - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: latest
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          architecture: ${{ matrix.arch }}
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-      - name: Build
-        run: bun run build
-      - name: Build single-executable binaries (Node SEA)
-        run: bun run build:bin
-      - name: Checksum
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - name: Compile all targets
+        run: bun scripts/build-bin.mjs --targets=linux-x64,linux-arm64,darwin-x64,darwin-arm64,windows-x64
+      - name: Checksums
         shell: bash
         run: |
           cd bin
-          # gavriel-* cubre gavriel-mcp-<plat>-<arch> y gavriel-<plat>-<arch>
           for f in gavriel-*; do
             case "$f" in *.sha256) continue ;; esac
-            if command -v sha256sum >/dev/null; then sha256sum "$f" > "$f.sha256"; else shasum -a 256 "$f" > "$f.sha256"; fi
+            sha256sum "$f" > "$f.sha256"
           done
+      - name: SBOM (CycloneDX)
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: bin/gavriel-sbom.cdx.json
+          upload-artifact: false
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-path: bin/gavriel-*
-      - name: Upload artifact
-        uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: gavriel-${{ matrix.platform }}-${{ matrix.arch }}
+          name: binaries
           path: bin/gavriel-*
           if-no-files-found: error
 
+  # El binario cruzado se ejecuta en su SO real antes de publicar.
+  smoke:
+    needs: build
+    name: smoke ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { os: ubuntu-latest, bin: gavriel-linux-x64 }
+          - { os: windows-latest, bin: gavriel-win32-x64.exe }
+          - { os: macos-latest, bin: gavriel-darwin-arm64 }
+          - { os: macos-13, bin: gavriel-darwin-x64 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: binaries
+          path: bin
+      - shell: bash
+        run: chmod +x bin/gavriel-* && bun scripts/smoke-bin.mjs "bin/${{ matrix.bin }}"
+
   release:
     name: Publish release
-    needs: build
+    needs: smoke
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Download artifacts
-        uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
+          name: binaries
           path: artifacts
-          merge-multiple: true
+      # Instaladores versionados con el release (antes se servían desde main).
+      - run: cp scripts/install.ps1 scripts/install.sh artifacts/
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

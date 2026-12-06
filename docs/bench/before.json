@@ -1,0 +1,82 @@
+[
+  {
+    "toolsets": "all",
+    "role": "full",
+    "tools": 214,
+    "bytes": 190575,
+    "tokensEst": 47644,
+    "startupMs": 343
+  },
+  {
+    "toolsets": "all",
+    "role": "lite",
+    "tools": 101,
+    "bytes": 85173,
+    "tokensEst": 21293,
+    "startupMs": 226
+  },
+  {
+    "toolsets": "all",
+    "role": "readonly",
+    "tools": 90,
+    "bytes": 76029,
+    "tokensEst": 19007,
+    "startupMs": 494
+  },
+  {
+    "toolsets": "core",
+    "role": "full",
+    "tools": 102,
+    "bytes": 84725,
+    "tokensEst": 21181,
+    "startupMs": 304
+  },
+  {
+    "toolsets": "notifications",
+    "role": "full",
+    "tools": 22,
+    "bytes": 21066,
+    "tokensEst": 5267,
+    "startupMs": 267
+  },
+  {
+    "toolsets": "video",
+    "role": "full",
+    "tools": 11,
+    "bytes": 10037,
+    "tokensEst": 2509,
+    "startupMs": 190
+  },
+  {
+    "toolsets": "telephony",
+    "role": "full",
+    "tools": 16,
+    "bytes": 14164,
+    "tokensEst": 3541,
+    "startupMs": 203
+  },
+  {
+    "toolsets": "infrastructure",
+    "role": "full",
+    "tools": 22,
+    "bytes": 19995,
+    "tokensEst": 4999,
+    "startupMs": 190
+  },
+  {
+    "toolsets": "coreGaps",
+    "role": "full",
+    "tools": 35,
+    "bytes": 34079,
+    "tokensEst": 8520,
+    "startupMs": 194
+  },
+  {
+    "toolsets": "composites",
+    "role": "full",
+    "tools": 6,
+    "bytes": 6515,
+    "tokensEst": 1629,
+    "startupMs": 192
+  }
+]

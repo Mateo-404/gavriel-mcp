@@ -2,7 +2,7 @@
 # Instala gavriel (CLI + servidor MCP en un solo ejecutable) en Linux/macOS, sin sudo ni Node.
 # Descarga el binario de la última release, verifica su SHA-256 y ejecuta `gavriel install`.
 #
-#   curl -fsSL https://raw.githubusercontent.com/mateo-404/gavriel-mcp/main/scripts/install.sh | sh
+#   curl -fsSL https://github.com/mateo-404/gavriel-mcp/releases/latest/download/install.sh | sh
 #   curl -fsSL .../install.sh | GAVRIEL_REGISTER=codex,opencode sh
 #
 # Variables: GAVRIEL_REGISTER (all | desktop,codex,opencode,code), GAVRIEL_INSTALL_DIR, GAVRIEL_BASE_URL,

@@ -6,7 +6,7 @@ import { closeInput, InputError } from "./cli/io.js";
 import { runMenu } from "./cli/menu.js";
 import * as ui from "./cli/ui.js";
 
-// Injected at bundle time by esbuild (see scripts/build-bin.mjs).
+// Injected at compile time by `bun build --define` (see scripts/build-bin.mjs).
 declare const __GAVRIEL_VERSION__: string | undefined;
 function readVersion(): string {
   if (typeof __GAVRIEL_VERSION__ !== "undefined") return __GAVRIEL_VERSION__;
