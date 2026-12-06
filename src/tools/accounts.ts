@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { requireConfirm, confirmSchema, runBatch, destructiveGuard, okOrInput, seg } from "./writeHelpers.js";
 import { registerTool, type Role } from "./roles.js";
+import { defineWrite } from "./registry.js";
 
 const ACCOUNT_FIELDS = [
   "accountNumber", "name", "description", "note", "address", "city", "state",
@@ -166,59 +167,39 @@ export function registerAccountTools(server: McpServer, client: GavrielClient, r
     },
   );
 
-  registerTool(
-    server, role, "full", "update_account",
-    {
-      title: "Actualizar cuenta",
-      description:
-        "PATCH /accounts/{id} (solo envía los provistos). Campos confirmados. Requiere confirm: true.",
-      inputSchema: {
-        id: idSchema,
-        ...Object.fromEntries(
-          ACCOUNT_FIELDS.map((f) => [f, z.string().nullish()]),
-        ),
-        confirm: confirmSchema,
-      },
+  defineWrite(server, client, role, {
+    name: "update_account",
+    title: "Actualizar cuenta",
+    description:
+      "PATCH /accounts/{id} (solo envía los provistos). Campos confirmados. Requiere confirm: true.",
+    shape: {
+      id: idSchema,
+      ...Object.fromEntries(
+        ACCOUNT_FIELDS.map((f) => [f, z.string().nullish()]),
+      ),
     },
-    async (args) => {
-      const body = buildBody(args as Record<string, unknown>, { optional: ACCOUNT_FIELDS });
-      return requireConfirm(
-        args.confirm,
-        { tool: "update_account", method: "PATCH", path: `/accounts/${seg(args.id)}`, params: body },
-        client,
-        () => client.patch(`/accounts/${seg(args.id)}`, body),
-      ).then(ok);
-    },
-  );
+    method: "PATCH",
+    path: (a) => `/accounts/${seg(a.id)}`,
+    body: { optional: ACCOUNT_FIELDS },
+  });
 
-  registerTool(
-    server, role, "lite", "add_account_note",
-    {
-      title: "Agregar nota a cuenta",
-      description:
-        "POST /accounts/{id}/notes. type: bitacora (log), temporal (con rango de fechas) o fija. Requiere confirm: true.",
-      inputSchema: {
-        accountId: idSchema,
-        type: z.enum(["bitacora", "temporal", "fija"]).describe("Tipo de nota"),
-        content: z.string().min(1),
-        validFrom: isoDateTime.optional().describe("ISO datetime, solo para tipo temporal"),
-        validUntil: isoDateTime.optional().describe("ISO datetime, solo para tipo temporal"),
-        confirm: confirmSchema,
-      },
+  defineWrite(server, client, role, {
+    name: "add_account_note",
+    title: "Agregar nota a cuenta",
+    description:
+      "POST /accounts/{id}/notes. type: bitacora (log), temporal (con rango de fechas) o fija. Requiere confirm: true.",
+    shape: {
+      accountId: idSchema,
+      type: z.enum(["bitacora", "temporal", "fija"]).describe("Tipo de nota"),
+      content: z.string().min(1),
+      validFrom: isoDateTime.optional().describe("ISO datetime, solo para tipo temporal"),
+      validUntil: isoDateTime.optional().describe("ISO datetime, solo para tipo temporal"),
     },
-    async (args) => {
-      const body = buildBody(args as Record<string, unknown>, {
-        required: ["type", "content"],
-        optional: ["validFrom", "validUntil"],
-      });
-      return requireConfirm(
-        args.confirm,
-        { tool: "add_account_note", method: "POST", path: `/accounts/${seg(args.accountId)}/notes`, params: body },
-        client,
-        () => client.post(`/accounts/${seg(args.accountId)}/notes`, body),
-      ).then(ok);
-    },
-  );
+    min: "lite",
+    method: "POST",
+    path: (a) => `/accounts/${seg(a.accountId)}/notes`,
+    body: { required: ["type", "content"], optional: ["validFrom", "validUntil"] },
+  });
 
   registerTool(
     server, role, "full", "bulk_add_account_note",
@@ -258,54 +239,33 @@ export function registerAccountTools(server: McpServer, client: GavrielClient, r
     },
   );
 
-  registerTool(
-    server, role, "full", "update_account_note",
-    {
-      title: "Actualizar nota de cuenta",
-      description: "PATCH /accounts/{id}/notes/{noteId}. Requiere confirm: true.",
-      inputSchema: {
-        accountId: idSchema,
-        noteId: idSchema,
-        content: z.string().optional(),
-        validFrom: z.string().optional(),
-        validUntil: z.string().optional(),
-        confirm: confirmSchema,
-      },
+  defineWrite(server, client, role, {
+    name: "update_account_note",
+    title: "Actualizar nota de cuenta",
+    description: "PATCH /accounts/{id}/notes/{noteId}. Requiere confirm: true.",
+    shape: {
+      accountId: idSchema,
+      noteId: idSchema,
+      content: z.string().optional(),
+      validFrom: z.string().optional(),
+      validUntil: z.string().optional(),
     },
-    async (args) => {
-      const body = buildBody(args as Record<string, unknown>, { optional: ["content", "validFrom", "validUntil"] });
-      return requireConfirm(
-        args.confirm,
-        { tool: "update_account_note", method: "PATCH", path: `/accounts/${seg(args.accountId)}/notes/${seg(args.noteId)}`, params: body },
-        client,
-        () => client.patch(`/accounts/${seg(args.accountId)}/notes/${seg(args.noteId)}`, body),
-      ).then(ok);
-    },
-  );
+    method: "PATCH",
+    path: (a) => `/accounts/${seg(a.accountId)}/notes/${seg(a.noteId)}`,
+    body: { optional: ["content", "validFrom", "validUntil"] },
+  });
 
-  registerTool(
-    server, role, "full", "delete_account_note",
-    {
-      title: "Eliminar nota de cuenta",
-      description: "DELETE /accounts/{id}/notes/{noteId}. Requiere confirm: true.",
-      inputSchema: {
-        accountId: idSchema,
-        noteId: idSchema,
-        confirm: confirmSchema,
-      },
-      annotations: { destructiveHint: true },
+  defineWrite(server, client, role, {
+    name: "delete_account_note",
+    title: "Eliminar nota de cuenta",
+    description: "DELETE /accounts/{id}/notes/{noteId}. Requiere confirm: true.",
+    shape: {
+      accountId: idSchema,
+      noteId: idSchema,
     },
-    async (args, ctx) => {
-      const exec = { tool: "delete_account_note", method: "DELETE", path: `/accounts/${seg(args.accountId)}/notes/${seg(args.noteId)}`, params: {} };
-      return requireConfirm(
-        args.confirm,
-        exec,
-        client,
-        () => client.delete(`/accounts/${seg(args.accountId)}/notes/${seg(args.noteId)}`),
-        destructiveGuard("delete_account_note", exec, ctx),
-      ).then(okOrInput);
-    },
-  );
+    method: "DELETE",
+    path: (a) => `/accounts/${seg(a.accountId)}/notes/${seg(a.noteId)}`,
+  });
 
   server.registerTool(
     "list_account_devices",
@@ -458,65 +418,47 @@ export function registerAccountTools(server: McpServer, client: GavrielClient, r
     }),
   );
 
-  registerTool(
-    server, role, "full", "add_account_contact",
-    {
-      title: "Agregar contacto a cuenta",
-      description:
-        "POST /account-contacts. `order` = posición del contacto (menor = primero). " +
-        "Si la posición está rodeada de orders contiguos, llamá antes reorder_account_contacts para dejar lugar. Requiere confirm: true.",
-      inputSchema: {
-        accountId: idSchema,
-        name: z.string().min(1),
-        phone: z.string().optional(),
-        email: z.string().optional(),
-        description: z.string().optional(),
-        order: z.number().int().optional(),
-        confirm: confirmSchema,
-      },
+  defineWrite(server, client, role, {
+    name: "add_account_contact",
+    title: "Agregar contacto a cuenta",
+    description:
+      "POST /account-contacts. `order` = posición del contacto (menor = primero). " +
+      "Si la posición está rodeada de orders contiguos, llamá antes reorder_account_contacts para dejar lugar. Requiere confirm: true.",
+    shape: {
+      accountId: idSchema,
+      name: z.string().min(1),
+      phone: z.string().optional(),
+      email: z.string().optional(),
+      description: z.string().optional(),
+      order: z.number().int().optional(),
     },
-    async (args) => {
-      const accountId = normalizeAccountNumber(args.accountId);
-      const body = buildBody({ ...args, accountId } as Record<string, unknown>, {
+    method: "POST",
+    path: () => "/account-contacts",
+    body: (a) =>
+      buildBody({ ...a, accountId: normalizeAccountNumber(a.accountId) }, {
         required: ["accountId", "name"],
         optional: ["phone", "email", "description", "order"],
-      });
-      return requireConfirm(
-        args.confirm,
-        { tool: "add_account_contact", method: "POST", path: "/account-contacts", params: body },
-        client,
-        () => client.post("/account-contacts", body),
-      ).then(ok);
-    },
-  );
+      }),
+  });
 
-  registerTool(
-    server, role, "full", "update_account_contact",
-    {
-      title: "Actualizar contacto de cuenta",
-      description:
-        "PATCH /account-contacts/{id}. `order` = posición/prioridad del contacto (menor = primero). " +
-        "Para mover varios o insertar en una posición usá reorder_account_contacts, que correja el resto automáticamente. Requiere confirm: true.",
-      inputSchema: {
-        contactId: idSchema,
-        name: z.string().optional(),
-        phone: z.string().optional(),
-        email: z.string().optional(),
-        description: z.string().optional(),
-        order: z.number().int().optional().describe("Posición del contacto (menor = primero)"),
-        confirm: confirmSchema,
-      },
+  defineWrite(server, client, role, {
+    name: "update_account_contact",
+    title: "Actualizar contacto de cuenta",
+    description:
+      "PATCH /account-contacts/{id}. `order` = posición/prioridad del contacto (menor = primero). " +
+      "Para mover varios o insertar en una posición usá reorder_account_contacts, que correja el resto automáticamente. Requiere confirm: true.",
+    shape: {
+      contactId: idSchema,
+      name: z.string().optional(),
+      phone: z.string().optional(),
+      email: z.string().optional(),
+      description: z.string().optional(),
+      order: z.number().int().optional().describe("Posición del contacto (menor = primero)"),
     },
-    async (args) => {
-      const body = buildBody(args as Record<string, unknown>, { optional: ["name", "phone", "email", "description", "order"] });
-      return requireConfirm(
-        args.confirm,
-        { tool: "update_account_contact", method: "PATCH", path: `/account-contacts/${seg(args.contactId)}`, params: body },
-        client,
-        () => client.patch(`/account-contacts/${seg(args.contactId)}`, body),
-      ).then(ok);
-    },
-  );
+    method: "PATCH",
+    path: (a) => `/account-contacts/${seg(a.contactId)}`,
+    body: { optional: ["name", "phone", "email", "description", "order"] },
+  });
 
   registerTool(
     server, role, "full", "reorder_account_contacts",
