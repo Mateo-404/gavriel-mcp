@@ -13,7 +13,7 @@ import { CACHE_RULESET, FONTS_RULESET, PUSH_RULESET, syncSoundRules } from './sh
 import { SOUND_FILES_INDEX, sanitizeIndex } from './shared/sound-files';
 
 /** Deja a la vista (Ajustes y atributo de <html>) qué reglas quedaron activas, o por qué fallaron. */
-async function publishStatus(error?: unknown): Promise<void> {
+async function publishStatus(error: unknown = null): Promise<void> {
   try {
     const [rulesets, dynamic] = await Promise.all([
       chrome.declarativeNetRequest.getEnabledRulesets(),
@@ -61,4 +61,6 @@ chrome.runtime.onStartup.addListener(() => void sync());
 chrome.storage.onChanged.addListener((changes, area) => {
   if (touches(changes, area, 'mutedSounds', 'muteEnabled', 'cacheAssets', 'localFonts', 'blockPush') || (area === 'local' && SOUND_FILES_INDEX in changes)) void sync();
 });
-void sync(); // también al despertar el service worker
+// No se sincroniza en cada despertar: las reglas dinámicas y los conjuntos activos persisten entre sesiones (Chrome solo
+// reinicia los conjuntos al actualizar, y eso dispara onInstalled). Antes cada mensaje de una pestaña de música o de
+// tipografías despertaba el fondo y repetía lecturas del almacenamiento y escrituras de reglas.

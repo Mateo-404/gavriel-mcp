@@ -9,6 +9,7 @@
  * El estado se guarda en chrome.storage.session para sobrevivir a que el service worker se duerma.
  */
 import { type TabMedia, isMediaAction, sameMedia, sanitizeState } from './shared/media';
+import { asRecord } from './shared/schema';
 
 const KEY = 'mediaTabs';
 const STALE_MS = 15 * 60_000;
@@ -78,7 +79,7 @@ async function broadcast(list: TabMedia[]): Promise<void> {
 
 export function installMediaRouter(): void {
   chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
-    const m = message as { type?: string; state?: unknown; tabId?: unknown; action?: unknown; value?: unknown } | null;
+    const m = asRecord(message);
 
     if (m?.type === 'media-state' && sender.tab?.id !== undefined) {
       const state = sanitizeState(m.state);
@@ -117,8 +118,8 @@ export function installMediaRouter(): void {
     }
 
     if (m?.type === 'media-command' && typeof m.tabId === 'number' && isMediaAction(m.action)) {
-      const value = typeof m.value === 'number' ? m.value : undefined;
-      void chrome.tabs.sendMessage(m.tabId, { type: 'media-command', action: m.action, value }).catch(() => {});
+      const command = { type: 'media-command', action: m.action, ...(typeof m.value === 'number' ? { value: m.value } : {}) };
+      void chrome.tabs.sendMessage(m.tabId, command).catch(() => {});
       return false;
     }
     return false;
