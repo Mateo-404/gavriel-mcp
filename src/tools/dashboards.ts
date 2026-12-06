@@ -1,5 +1,6 @@
 import type { GavrielClient } from "../gavrielClient.js";
 import { ok, ensureOk, wrapReadOnly, totalOf, itemsOf } from "./shared.js";
+import { flattenPendingAccount } from "../notifications/pending.js";
 import { seg } from "./writeHelpers.js";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
@@ -166,7 +167,7 @@ export function registerDashboardTools(server: McpServer, client: GavrielClient)
     },
     wrapReadOnly(async (args, ctx) => {
       const accountsRes = await client.get("/events/accounts-with-pending-events", undefined, { signal: ctx.mcpReq.signal });
-      const accounts = itemsOf(ensureOk(accountsRes, "cuentas con eventos pendientes")).slice(0, args.limit);
+      const accounts = itemsOf(ensureOk(accountsRes, "cuentas con eventos pendientes")).map(flattenPendingAccount).slice(0, args.limit) as Array<Record<string, any>>;
 
       // Pool de CONCURRENCY workers; resultados por índice para conservar el orden original.
       const rows: unknown[] = new Array(accounts.length);

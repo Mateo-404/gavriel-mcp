@@ -3,8 +3,12 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-/** true si corre como ejecutable único (SEA); en desarrollo es false. */
+// Constante inyectada por scripts/build-bin.mjs (`bun build --compile --define`).
+declare const __GAVRIEL_BINARY__: boolean | undefined;
+
+/** true si corre como ejecutable único (bun --compile o Node SEA legacy); en desarrollo es false. */
 export const runningAsBinary = (): boolean => {
+  if (typeof __GAVRIEL_BINARY__ !== "undefined" && __GAVRIEL_BINARY__) return true;
   try {
     const req = createRequire(import.meta.url);
     return !!(req("node:sea") as { isSea?: () => boolean }).isSea?.();

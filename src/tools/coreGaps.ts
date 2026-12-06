@@ -2,8 +2,9 @@ import type { McpServer, ServerContext } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { GavrielClient } from "../gavrielClient.js";
 import { ok, okTruncated, err, wrapReadOnly, ensureOk, buildBody, forwardParams, selectFields, paginationSchema, truncateSchema, fieldsSchema } from "./shared.js";
-import { requireConfirm, confirmSchema, destructiveGuard, isDestructive, okOrInput, seg } from "./writeHelpers.js";
+import { confirmSchema, seg } from "./writeHelpers.js";
 import { registerTool, type Role } from "./roles.js";
+import { executeWrite } from "./registry.js";
 
 const id = (d: string) => z.string().regex(/^[\w-]+$/).describe(d);
 const out = (data: unknown, a: { fields?: string[]; truncate?: number }) => {
@@ -76,13 +77,7 @@ export function registerCoreGapTools(server: McpServer, client: GavrielClient, r
       },
       (async (a: Record<string, unknown>, ctx: ServerContext) => {
         const { method, path, body } = s.op(a);
-        const exec = { tool: s.name, method, path, params: body ?? {} };
-        const call = () =>
-          method === "POST" ? client.post(path, body)
-          : method === "PATCH" ? client.patch(path, body)
-          : method === "PUT" ? client.put(path, body)
-          : client.delete(path);
-        return requireConfirm(a.confirm as boolean, exec, client, call, isDestructive(s.name) ? destructiveGuard(s.name, exec, ctx) : undefined).then(okOrInput);
+        return executeWrite(client, s.name, method, path, body as Record<string, unknown> | undefined, a.confirm === true, ctx);
       }) as never,
     );
 

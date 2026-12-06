@@ -1,3 +1,4 @@
+// Corre con `node --test` (bun test no soporta el stub de process.stdin en modo raw): ver script test:node.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";

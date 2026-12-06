@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { powershellExe } from "../secrets.js";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { confirm } from "./io.js";
 import type { Client } from "./clients.js";
@@ -24,7 +25,6 @@ const log = (kind: "ok" | "info" | "warn" | "fail", msg: string): void => consol
 // ── PATH de usuario en Windows ─────────────────────────────────────────────
 // Se lee/escribe el valor CRUDO del registro (HKCU\Environment\Path) como REG_EXPAND_SZ: SetEnvironmentVariable
 // expandiría los %VARS% y los dejaría fijos. Después se avisa a las ventanas abiertas (WM_SETTINGCHANGE).
-const PS = process.env.SystemRoot ? join(process.env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe") : "powershell.exe";
 const PS_BASE = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command"];
 const PS_GET =
   "$k=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment',$false);" +
@@ -37,11 +37,11 @@ const PS_SET =
   "$r=[UIntPtr]::Zero;[GavrielWin.Native]::SendMessageTimeout([IntPtr]0xffff,0x1A,[UIntPtr]::Zero,'Environment',2,5000,[ref]$r)|Out-Null";
 
 export function readUserPath(): string | null {
-  const r = spawnSync(PS, [...PS_BASE, PS_GET], { encoding: "utf8", windowsHide: true, timeout: 15000 });
+  const r = spawnSync(powershellExe(), [...PS_BASE, PS_GET], { encoding: "utf8", windowsHide: true, timeout: 15000 });
   return r.status === 0 ? r.stdout : null;
 }
 export function writeUserPath(value: string): boolean {
-  const r = spawnSync(PS, [...PS_BASE, PS_SET], { input: value, encoding: "utf8", windowsHide: true, timeout: 15000 });
+  const r = spawnSync(powershellExe(), [...PS_BASE, PS_SET], { input: value, encoding: "utf8", windowsHide: true, timeout: 15000 });
   return r.status === 0;
 }
 
@@ -68,8 +68,17 @@ function updatePath(dir: string, mode: "add" | "remove", dryRun: boolean): boole
 }
 
 // ── Instalación ────────────────────────────────────────────────────────────
+// Mismo archivo aunque un path sea corto 8.3 (MGARIB~1) y el otro largo, o haya symlinks.
+function samePath(a: string, b: string): boolean {
+  const real = (x: string) => {
+    try { return realpathSync.native(x); } catch { return resolve(x); }
+  };
+  const ra = real(a), rb = real(b);
+  return process.platform === "win32" ? ra.toLowerCase() === rb.toLowerCase() : ra === rb;
+}
+
 function copyExecutable(src: string, dest: string): "copied" | "same" {
-  if (existsSync(dest) && resolve(dest).toLowerCase() === resolve(src).toLowerCase()) return "same";
+  if (existsSync(dest) && samePath(dest, src)) return "same";
   mkdirSync(dirname(dest), { recursive: true });
   const tmp = `${dest}.new-${process.pid}`;
   copyFileSync(src, tmp);

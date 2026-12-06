@@ -24,6 +24,11 @@ const LOGIN_TIMEOUT_MS = 30_000;
 // Tras un login fallido se re-lanza el mismo error en vez de re-postear (evita bloqueo de cuenta).
 const LOGIN_FAIL_MEMORY_MS = 30_000;
 const CACHE_MAX = 500;
+// Tope de memoria del cache (bytes de JSON aprox.): respuestas de ~1 MB (inventario
+// cloud) llenaban el heap con 500 entradas.
+const CACHE_MAX_BYTES = 32 * 1024 * 1024;
+// Debajo de este margen el refresh deja de ser en segundo plano y se espera.
+const HARD_REFRESH_SECONDS = 30;
 // Re-lecturas de verificación post-escritura no se frenan por el breaker durante este lapso.
 const WRITE_GRACE_MS = 15_000;
 
@@ -109,11 +114,15 @@ export class GavrielClient {
   private writeInFlight = 0;
   private writeWaiters: Array<() => void> = [];
   private serialQueues = new Map<string, Promise<void>>();
-  private cache = new Map<string, { exp: number; status: number; data: unknown }>();
+  private cache = new Map<string, { exp: number; status: number; data: unknown; bytes: number }>();
+  private cacheBytes = 0;
+  private accessVersion: string | null = null;
   private getInFlight = new Map<string, Promise<{ status: number; data: unknown }>>();
   private loginShared: Promise<void> | null = null;
-  private getFailures = 0;
-  private breakerOpenUntil = 0;
+  // Circuit breaker por recurso (primer segmento del path): un endpoint caído
+  // no bloquea las lecturas de los demás.
+  private getFailures = new Map<string, number>();
+  private breakerOpenUntil = new Map<string, number>();
 
   private getTwoFactorCode?: () => string | undefined | Promise<string | undefined>;
 
@@ -273,16 +282,23 @@ export class GavrielClient {
 
   private async ensureToken(): Promise<string> {
     if (this.jwt.token) {
-      if (
-        this.jwt.expiresAt &&
-        this.jwt.expiresAt - Date.now() < REFRESH_MARGIN_SECONDS * 1000
-      ) {
+      const left = this.jwt.expiresAt ? this.jwt.expiresAt - Date.now() : Infinity;
+      if (left < REFRESH_MARGIN_SECONDS * 1000 && left > HARD_REFRESH_SECONDS * 1000) {
+        // Refresh proactivo en segundo plano (single-flight vía login()): los
+        // requests siguen con el JWT vigente en vez de esperar el login.
+        if (!this.loginShared) {
+          console.error("[gavrielClient] JWT próximo a expirar, re-login en segundo plano");
+          this.login().catch((err) => console.error(`[gavrielClient] re-login en segundo plano falló: ${(err as Error).message}`));
+        }
+        return this.jwt.token as string;
+      }
+      if (left < REFRESH_MARGIN_SECONDS * 1000) {
         console.error("[gavrielClient] JWT próximo a expirar, re-login");
         try {
           await this.login();
         } catch (err) {
           // Si el JWT actual sigue vigente, usarlo: el refresh es proactivo.
-          if (this.jwt.expiresAt <= Date.now()) throw err;
+          if ((this.jwt.expiresAt ?? 0) <= Date.now()) throw err;
           console.error(`[gavrielClient] re-login falló, sigo con el JWT vigente: ${(err as Error).message}`);
         }
       }
@@ -294,15 +310,27 @@ export class GavrielClient {
 
   private handleNewToken(res: Response): void {
     const xNewToken = res.headers.get("x-new-token");
-    if (xNewToken) {
-      this.jwt.token = xNewToken;
-      this.jwt.expiresAt = decodeExp(xNewToken);
-      console.error("[gavrielClient] JWT renovado vía x-new-token");
-    }
     const xExpires = res.headers.get("x-token-expires-at");
-    if (xExpires) {
-      const t = Date.parse(xExpires);
-      if (!Number.isNaN(t)) this.jwt.expiresAt = t;
+    const parsed = xExpires ? Date.parse(xExpires) : Number.NaN;
+    if (xNewToken) {
+      const exp = Number.isNaN(parsed) ? decodeExp(xNewToken) : parsed;
+      // Monotónico: respuestas que llegan fuera de orden no reinstalan un token más viejo.
+      if (exp === null || this.jwt.expiresAt === null || exp >= this.jwt.expiresAt) {
+        this.jwt.token = xNewToken;
+        this.jwt.expiresAt = exp;
+      }
+    } else if (!Number.isNaN(parsed) && (this.jwt.expiresAt === null || parsed > this.jwt.expiresAt)) {
+      this.jwt.expiresAt = parsed;
+    }
+    // x-access-version: cambió el modelo de permisos del usuario (el frontend
+    // recarga /me/access). Se invalida el cache para no servir datos de otro scope.
+    const av = res.headers.get("x-access-version");
+    if (av) {
+      if (this.accessVersion !== null && av !== this.accessVersion) {
+        console.error("[gavrielClient] x-access-version cambió: invalido cache");
+        this.clearCache();
+      }
+      this.accessVersion = av;
     }
   }
 
@@ -344,6 +372,7 @@ export class GavrielClient {
       }
       throw Object.assign(new Error(`Error de red hacia ${method} ${path}: ${(err as Error).message}`), {
         breaker: !signal?.aborted,
+        transport: true,
       });
     }
 
@@ -384,6 +413,7 @@ export class GavrielClient {
     } catch (err) {
       throw Object.assign(new Error(`Error de red leyendo el body de ${method} ${path}: ${(err as Error).message}`), {
         breaker: !signal?.aborted,
+        transport: true,
       });
     }
     let data: unknown;
@@ -427,9 +457,10 @@ export class GavrielClient {
       const hit = this.cache.get(full);
       if (hit && hit.exp > Date.now()) return { status: hit.status, data: structuredClone(hit.data) as T };
     }
+    const bkey = breakerKey(path);
     const grace = opts.bypassBreaker || Date.now() - this.lastWriteDoneAt < WRITE_GRACE_MS;
-    if (!grace && Date.now() < this.breakerOpenUntil) {
-      throw new Error(`Circuit breaker abierto: el backend falló ${BREAKER_THRESHOLD} veces seguidas; reintentar en unos segundos.`);
+    if (!grace && Date.now() < (this.breakerOpenUntil.get(bkey) ?? 0)) {
+      throw new Error(`Circuit breaker abierto para ${bkey}: el backend falló ${BREAKER_THRESHOLD} veces seguidas; reintentar en unos segundos.`);
     }
 
     // Dedupe: GETs idénticos concurrentes comparten un solo request (salvo con signal propio).
@@ -446,14 +477,14 @@ export class GavrielClient {
       try {
         res = await this.request("GET", full, undefined, opts.signal);
       } catch (e) {
-        if ((e as { breaker?: boolean }).breaker) this.noteGetFailure();
+        if ((e as { breaker?: boolean }).breaker) this.noteGetFailure(bkey);
         throw e;
       }
-      if (res.status >= 500) this.noteGetFailure();
-      else this.getFailures = 0;
+      if (res.status >= 500) this.noteGetFailure(bkey);
+      else this.getFailures.delete(bkey);
       // Nunca se cachean bodies no-JSON/truncados (string): serían basura servida hasta el ttl.
       if (opts.ttl && res.status === 200 && typeof res.data !== "string" && gen === this.invalidGen) {
-        this.cacheSet(full, { exp: Date.now() + opts.ttl, status: res.status, data: structuredClone(res.data) });
+        this.cacheSet(full, { exp: Date.now() + opts.ttl, status: res.status, data: structuredClone(res.data), bytes: approxBytes(res.data) });
       }
       return res;
     })();
@@ -471,18 +502,62 @@ export class GavrielClient {
   }
 
   // Cache acotado: barre vencidas en cada set y, si sigue lleno, descarta las más viejas.
-  private cacheSet(k: string, v: { exp: number; status: number; data: unknown }): void {
+  // Cache acotado por entradas Y bytes: barre vencidas y, si sigue lleno, descarta las más viejas.
+  private cacheSet(k: string, v: { exp: number; status: number; data: unknown; bytes: number }): void {
+    if (v.bytes > CACHE_MAX_BYTES / 4) return; // una sola respuesta gigante no desaloja todo
     const now = Date.now();
-    for (const [kk, vv] of this.cache) if (vv.exp <= now) this.cache.delete(kk);
-    while (this.cache.size >= CACHE_MAX) this.cache.delete(this.cache.keys().next().value as string);
+    this.cacheDelete(k);
+    for (const [kk, vv] of this.cache) if (vv.exp <= now) this.cacheDelete(kk);
+    while (this.cache.size >= CACHE_MAX || this.cacheBytes + v.bytes > CACHE_MAX_BYTES) {
+      const oldest = this.cache.keys().next().value;
+      if (oldest === undefined) break;
+      this.cacheDelete(oldest);
+    }
     this.cache.set(k, v);
+    this.cacheBytes += v.bytes;
   }
 
-  private noteGetFailure(): void {
-    if (++this.getFailures >= BREAKER_THRESHOLD) {
-      this.breakerOpenUntil = Date.now() + BREAKER_OPEN_MS;
-      this.getFailures = 0;
-    }
+  private cacheDelete(k: string): void {
+    const e = this.cache.get(k);
+    if (!e) return;
+    this.cacheBytes -= e.bytes;
+    this.cache.delete(k);
+  }
+
+  /** Vacía cache y dedupe (cambio de permisos, reconexión del socket realtime). */
+  clearCache(): void {
+    this.invalidGen++;
+    this.cache.clear();
+    this.cacheBytes = 0;
+    this.getInFlight.clear();
+  }
+
+  /** Invalida entradas cuyo path comparte prefijo con alguno de los dados (eventos realtime). */
+  invalidatePrefixes(prefixes: string[]): void {
+    for (const p of prefixes) this.invalidate(p);
+  }
+
+  /** Estado interno para diagnóstico (doctor / tests). */
+  get stats(): { cacheEntries: number; cacheBytes: number; openBreakers: string[] } {
+    const now = Date.now();
+    return {
+      cacheEntries: this.cache.size,
+      cacheBytes: this.cacheBytes,
+      openBreakers: [...this.breakerOpenUntil].filter(([, t]) => t > now).map(([k]) => k),
+    };
+  }
+
+  /** Token vigente (para el socket realtime, que autentica con el mismo JWT). */
+  async currentToken(): Promise<string> {
+    return this.ensureToken();
+  }
+
+  private noteGetFailure(key: string): void {
+    const c = (this.getFailures.get(key) ?? 0) + 1;
+    if (c >= BREAKER_THRESHOLD) {
+      this.breakerOpenUntil.set(key, Date.now() + BREAKER_OPEN_MS);
+      this.getFailures.delete(key);
+    } else this.getFailures.set(key, c);
   }
 
   // Una escritura (exitosa o que pudo aplicarse: 5xx/timeout) invalida cache y GETs en vuelo
@@ -495,7 +570,7 @@ export class GavrielClient {
       const kp = k.split("?")[0];
       return kp.startsWith(w) || w.startsWith(kp);
     };
-    for (const k of [...this.cache.keys()]) if (hit(k)) this.cache.delete(k);
+    for (const k of [...this.cache.keys()]) if (hit(k)) this.cacheDelete(k);
     for (const k of [...this.getInFlight.keys()]) if (hit(k)) this.getInFlight.delete(k);
   }
 
@@ -574,6 +649,16 @@ export class GavrielClient {
     return this.write("POST", path, body, signal);
   }
 
+  /**
+   * POST que el backend usa como LECTURA (preview de campaña, resolver cámaras):
+   * no ocupa slot de escritura, no invalida cache ni cuenta como escritura.
+   * Solo para endpoints sin efectos laterales verificados contra el bundle.
+   */
+  async postRead<T = unknown>(path: string, body?: unknown, signal?: AbortSignal): Promise<{ status: number; data: T }> {
+    const res = await this.request("POST", path, body, signal);
+    return { status: res.status, data: res.data as T };
+  }
+
   patch<T = unknown>(path: string, body?: unknown, signal?: AbortSignal): Promise<{ status: number; data: T }> {
     return this.write("PATCH", path, body, signal);
   }
@@ -601,4 +686,18 @@ export function buildQueryString(params: Record<string, unknown>): string {
   }
   const s = search.toString();
   return s ? `?${s}` : "";
+}
+
+// Clave del breaker: primer segmento del path (/accounts/1/devices -> /accounts).
+function breakerKey(path: string): string {
+  return `/${path.split("?")[0].split("/").filter(Boolean)[0] ?? ""}`;
+}
+
+// Tamaño aproximado para el tope de cache.
+function approxBytes(data: unknown): number {
+  try {
+    return typeof data === "string" ? data.length : (JSON.stringify(data)?.length ?? 0);
+  } catch {
+    return 0;
+  }
 }

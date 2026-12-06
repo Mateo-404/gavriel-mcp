@@ -1,5 +1,5 @@
 import type { GavrielClient } from "../gavrielClient.js";
-import { ok, paginationSchema, okTruncated, truncateSchema, selectFields, wrapReadOnly, fieldsSchema, idSchema } from "./shared.js";
+import { ok, paginationSchema, okTruncated, truncateSchema, selectFields, wrapReadOnly, fieldsSchema, idSchema, ensureOk } from "./shared.js";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { requireConfirm, confirmSchema, seg, destructiveGuard, okOrInput } from "./writeHelpers.js";
@@ -20,7 +20,7 @@ export function registerConversationTools(server: McpServer, client: GavrielClie
     },
     wrapReadOnly(async (args) => {
       const res = await client.get("/me/conversations", { page: args.page, limit: args.limit });
-      return okTruncated(selectFields(res.data as Record<string, unknown>, args.fields as string[] | undefined), args.truncate);
+      return okTruncated(selectFields(ensureOk(res) as Record<string, unknown>, args.fields as string[] | undefined), args.truncate);
     }),
   );
 
@@ -42,7 +42,7 @@ export function registerConversationTools(server: McpServer, client: GavrielClie
         page: args.page,
         limit: args.limit,
       });
-      return okTruncated(selectFields(res.data as Record<string, unknown>, args.fields as string[] | undefined), args.truncate);
+      return okTruncated(selectFields(ensureOk(res) as Record<string, unknown>, args.fields as string[] | undefined), args.truncate);
     }),
   );
 
@@ -134,7 +134,7 @@ export function registerConversationTools(server: McpServer, client: GavrielClie
     },
     wrapReadOnly(async (args) => {
       const res = await client.get("/me/conversations/stats");
-      return okTruncated(res.data, args.truncate);
+      return okTruncated(ensureOk(res), args.truncate);
     }),
   );
 

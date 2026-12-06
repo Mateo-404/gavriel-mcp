@@ -29,7 +29,7 @@ export function registerEventTools(server: McpServer, client: GavrielClient, rol
     },
     wrapReadOnly(async (args, ctx) => {
       const res = await client.get(`/events/${seg(args.id)}`, undefined, { signal: ctx.mcpReq.signal });
-      const data = selectFields(res.data as Record<string, unknown>, args.fields);
+      const data = selectFields(ensureOk(res) as Record<string, unknown>, args.fields);
       return args.truncate ? okTruncated(data, args.truncate) : ok(data);
     }),
   );
@@ -75,7 +75,7 @@ export function registerEventTools(server: McpServer, client: GavrielClient, rol
       };
       const res = await client.get("/events", params, { signal: ctx.mcpReq.signal });
       ensureOk(res, "list_events");
-      const data = selectFields(res.data as Record<string, unknown>, args.fields);
+      const data = selectFields(ensureOk(res) as Record<string, unknown>, args.fields);
       return okStructured(data);
     }),
   );

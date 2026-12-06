@@ -127,5 +127,39 @@ export function strictInput(schema: unknown): unknown {
     });
     return `Argumentos desconocidos: ${parts.join(", ")}. Parámetros válidos: ${known.join(", ")}. Si recién reconstruiste el server, reiniciá la sesión del cliente MCP (schemas cacheados).`;
   };
-  return obj.clone({ ...obj._zod.def, catchall: z.never(), error } as never);
+  return withCompactJsonSchema(obj.clone({ ...obj._zod.def, catchall: z.never(), error } as never));
+}
+
+// ── JSON Schema compacto para tools/list ────────────────────────────
+// tools/list se manda al modelo en cada sesión (~190 KB / ~47k tokens con 217
+// tools). El JSON Schema que genera zod trae ruido que no aporta al modelo:
+//  - "$schema" repetido en cada tool;
+//  - cotas ±9007199254740991 en cada z.number().int();
+// Se poda SOLO la representación publicada: la validación sigue siendo zod.
+const SAFE_MAX = Number.MAX_SAFE_INTEGER;
+export function compactJsonSchema(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(compactJsonSchema);
+  if (!node || typeof node !== "object") return node;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(node)) {
+    if (k === "$schema") continue;
+    if (k === "minimum" && v === -SAFE_MAX) continue;
+    if (k === "maximum" && v === SAFE_MAX) continue;
+    out[k] = compactJsonSchema(v);
+  }
+  return out;
+}
+
+function withCompactJsonSchema<T extends object>(schema: T): T {
+  const std = (schema as { "~standard"?: { jsonSchema?: { input: (o: unknown) => unknown; output: (o: unknown) => unknown } } })["~standard"];
+  if (!std?.jsonSchema) return schema;
+  const js = std.jsonSchema;
+  Object.defineProperty(schema, "~standard", {
+    value: {
+      ...std,
+      jsonSchema: { input: (o: unknown) => compactJsonSchema(js.input(o)), output: (o: unknown) => compactJsonSchema(js.output(o)) },
+    },
+    configurable: true,
+  });
+  return schema;
 }

@@ -2,8 +2,9 @@ import type { GavrielClient } from "../gavrielClient.js";
 import { okTruncated, truncateSchema, selectFields, fieldsSchema, wrapReadOnly, ensureOk, buildBody, forwardParams, isoDateTime } from "./shared.js";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
-import { requireConfirm, confirmSchema, seg, destructiveGuard, isDestructive, okOrInput } from "./writeHelpers.js";
+import { confirmSchema, seg } from "./writeHelpers.js";
 import { registerTool, type Role } from "./roles.js";
+import { executeWrite } from "./registry.js";
 
 const CHANNELS = ["in_app", "push", "whatsapp", "sms", "email"] as const;
 const DELIVERY_STATUS = ["pending", "sent", "delivered", "read", "failed", "skipped", "cancelled", "expired"] as const;
@@ -111,7 +112,7 @@ export function registerNotificationTools(server: McpServer, client: GavrielClie
       annotations: { readOnlyHint: true },
     },
     wrapReadOnly(async (a: any) => {
-      const res = await client.post("/notifications/campaigns/preview", forwardParams(a, campaignKeys));
+      const res = await client.postRead("/notifications/campaigns/preview", forwardParams(a, campaignKeys));
       return okTruncated(ensureOk(res, "preview_notification_campaign"), a.truncate);
     }),
   );
@@ -131,12 +132,7 @@ export function registerNotificationTools(server: McpServer, client: GavrielClie
         annotations: { destructiveHint: !!opts.destructive, idempotentHint: !!opts.idempotent },
       },
       async (a: any, ctx: any) => {
-        const p = path(a);
-        const b = body(a);
-        const exec = { tool: name, method, path: p, params: b ?? {} };
-        const m = method.toLowerCase() as "post" | "put" | "patch" | "delete";
-        const guard = isDestructive(name) ? destructiveGuard(name, exec, ctx) : undefined;
-        return requireConfirm(a.confirm, exec, client, () => (client as any)[m](p, ...(b === undefined ? [] : [b])), guard).then(okOrInput);
+        return executeWrite(client, name, method, path(a), body(a), a.confirm === true, ctx);
       },
     );
 

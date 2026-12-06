@@ -1,5 +1,5 @@
 import type { GavrielClient } from "../gavrielClient.js";
-import { err, paginationSchema, okTruncated, wrapReadOnly, forwardParams, truncateSchema, requireFilters } from "./shared.js";
+import { err, paginationSchema, okTruncated, wrapReadOnly, forwardParams, truncateSchema, requireFilters, ensureOk } from "./shared.js";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { Role } from "./roles.js";
@@ -36,7 +36,7 @@ export function registerAuditTools(server: McpServer, client: GavrielClient, _ro
       const params: Record<string, unknown> = { page: args.page, limit: args.limit, ...forwardParams(args as Record<string, unknown>, ["entityType", "action", "userId", "accountId", "entityId", "search", "startDate", "endDate"]) };
       const res = await client.get("/audit/logs", params);
       if (res.status === 403) return err("403: sin permiso audit:read. Pedile al admin que active ese permiso en Gavriel.");
-      return okTruncated(res.data, args.truncate);
+      return okTruncated(ensureOk(res), args.truncate);
     }),
   );
 }

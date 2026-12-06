@@ -5,31 +5,32 @@ Thank you for wanting to contribute to **gavriel-mcp**.
 ## Getting Started
 
 ```bash
-pnpm install
-pnpm build
-pnpm selfcheck   # starts the server against the environment and validates the handshake
-pnpm dev         # runs from src using tsx (no prior build required)
+bun install --frozen-lockfile
+bun run build
+bun run selfcheck   # offline invariants (preview, write gate, retries, secrets)
+bun run test        # typecheck + bun test + node-only tests
+bun run dev         # runs from src with bun --watch (no prior build required)
 ```
 
-Node >= 24 is required. We use **pnpm**; do not mix it with npm/yarn in the lockfile.
+[Bun](https://bun.sh) is the package manager, test runner and binary compiler (version pinned in `package.json` → `packageManager`). Node is only needed for `bun run test:node` and is preinstalled on CI runners.
 
 ### Installers and binaries
 
-`pnpm run build:bin` builds the single-file executables into `bin/` (git-ignored). `pnpm run install:cli` /
+`bun run build:bin` builds the single-file executables into `bin/` (git-ignored). `bun run install:cli` /
 `install:mcp` build and install them on your machine; `uninstall:cli` reverts. `test/install.test.mjs` runs the real
 executable in a sandbox (temp dirs, `--no-path`, overridden client config paths; it never touches your PATH or your
 real Claude/Codex/OpenCode files) and is skipped when `bin/` is missing; the PowerShell installer test runs on Windows only.
 
 ### Quick Development (optional)
 
-`pnpm run test:fast` runs only the selfcheck (plain Node) for quick local iteration. It does not replace `pnpm test` or the canonical CI path — that is what must pass before opening a PR.
+`bun run test:fast` runs only the selfcheck for quick local iteration. It does not replace `bun run test` or the canonical CI path — that is what must pass before opening a PR.
 
 ## Conventions
 
 * **Commits**: [Conventional Commits](https://www.conventionalcommits.org/)
   (`feat:`, `fix:`, `docs:`, `refactor:`, `chore:`). These are used to generate automatic release notes.
 * **Keep PR scope small.** One tool / one change per PR whenever possible.
-* **No third-party runtime dependencies without review.** If a new feature introduces a `dependency`, justify it in the PR. Build-time dependencies (esbuild, postject, tsx, typescript) are already approved.
+* **No third-party runtime dependencies without review.** If a new feature introduces a `dependency`, justify it in the PR. Build-time dependencies (typescript, biome, mcpb) are already approved.
 
 ## After rebuilding
 
@@ -49,7 +50,7 @@ real Claude/Codex/OpenCode files) and is skipped when `bin/` is missing; the Pow
 * Versioning is manual SemVer in `package.json`.
 * To publish: push a `vX.Y.Z` tag (a pushed tag triggers
   `.github/workflows/release.yml`). This workflow builds the single-executable
-  binaries (Node.js SEA) for each platform and attaches them to the GitHub
+  binaries (`bun build --compile`, cross-compiled from one runner and smoke-tested on each OS) for each platform and attaches them to the GitHub
   Release with `sha256` checksums.
 * Do not publish to npm: the package is `private: true`. Distribution is via
   binaries in GitHub Releases.
@@ -57,7 +58,7 @@ real Claude/Codex/OpenCode files) and is skipped when `bin/` is missing; the Pow
 ## Structure
 
 * `src/` — MCP server, client, tools.
-* `scripts/` — `selfcheck.mjs`, `regression.mjs`, `build-bin.mjs` (SEA).
+* `scripts/` — `selfcheck.mjs`, `regression.mjs`, `build-bin.mjs` (bun --compile), `smoke-bin.mjs`, `bench.mjs`, `realtime-probe.mjs`.
 * `TIER3_PENDIENTE.md` — endpoints pending implementation.
 
 Also consult `AGENTS.md` (agent rules) and `CHANGELOG.md`.

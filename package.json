@@ -25,24 +25,25 @@
     "install:mcp": "bun scripts/install.mjs --mcp",
     "uninstall:cli": "bun scripts/install.mjs --uninstall",
     "test:fast": "bun scripts/selfcheck.mjs",
-    "test": "bunx tsc -p tsconfig.json && bun test",
+    "test": "bunx tsc -p tsconfig.json && bun test --timeout 120000 && bun run test:node",
     "test:snapshot": "bunx tsc -p tsconfig.json && UPDATE_SNAPSHOT=1 bun test test/contract.test.mjs",
     "lint": "bunx biome lint src test scripts",
     "format": "bunx biome format src test",
-    "mcpb:pack": "bunx mcpb pack"
+    "mcpb:pack": "bunx mcpb pack",
+    "test:node": "node --test test/login-retry.node.mjs",
+    "smoke:bin": "bun scripts/smoke-bin.mjs",
+    "bench": "bun scripts/bench.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "^2.4.0",
     "@modelcontextprotocol/server": "^2.4.0",
+    "socket.io-client": "^4.8.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@anthropic-ai/mcpb": "^2.1.2",
     "@biomejs/biome": "^2.6.10",
     "@types/node": "^26.6.11",
-    "esbuild": "^0.28.2",
-    "postject": "1.0.0-alpha.6",
-    "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   },
   "overrides": {

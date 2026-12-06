@@ -59,7 +59,7 @@ export function selectFields<T extends Record<string, unknown>>(
 
 // Id seguro para paths: la API usa uuid/numéricos/slugs. Reusar en toda tool de escritura.
 // Fecha-hora ISO sin el pattern gigante que zod 4.6 inyecta en el JSON Schema (ahorra tokens en tools/list).
-export const isoDateTime = z.string().refine((v) => /^d{4}-dd-ddT/.test(v) && !Number.isNaN(Date.parse(v)), "Fecha-hora ISO inválida (ej 2026-08-01T00:00:00.000Z)");
+export const isoDateTime = z.string().refine((v) => /^\d{4}-\d\d-\d\dT/.test(v) && !Number.isNaN(Date.parse(v)), "Fecha-hora ISO inválida (ej 2026-08-01T00:00:00.000Z)");
 
 export const idSchema = z.string().regex(/^[\w-]+$/, "ID inválido (solo letras, números, _ y -)");
 
@@ -170,10 +170,28 @@ function toStructured(value: unknown): Record<string, unknown> | undefined {
 
 // Compact JSON: saves ~30-40% vs pretty-print. El texto queda completo para
 // clientes que ignoran structuredContent.
+// Tope global de respuesta (chars de JSON): protege el contexto del modelo cuando una
+// tool se llama sin truncate (p.ej. limit=200 de objetos completos). Configurable;
+// las respuestas que lo superan se cortan por ítems con aviso (okTruncated).
+const MAX_RESPONSE_CHARS = (() => {
+  const n = Number(process.env.GAVRIEL_MCP_MAX_RESPONSE_CHARS);
+  return Number.isFinite(n) && n >= 2000 ? n : 150_000;
+})();
+
 export function ok(value: unknown): CallToolResult {
   const text = JSON.stringify(value) ?? "null";
+  if (text.length > MAX_RESPONSE_CHARS) return okTruncated(value, MAX_RESPONSE_CHARS);
+  return okRaw(value, text);
+}
+
+// Sin tope: lo usa okTruncated para su resultado final (evita recursión ok<->okTruncated).
+function okRaw(value: unknown, text = JSON.stringify(value) ?? "null"): CallToolResult {
   const structuredContent = toStructured(value);
-  return { content: [{ type: "text", text }], ...(structuredContent ? { structuredContent } : {}) };
+  // Escrituras fallidas o de resultado incierto (ver requireConfirm) se marcan
+  // isError para que el modelo no las tome como éxito.
+  const ws = (value as { writeStatus?: unknown } | null)?.writeStatus;
+  const isError = ws === "http_error" || ws === "outcome_unknown";
+  return { content: [{ type: "text", text }], ...(structuredContent ? { structuredContent } : {}), ...(isError ? { isError: true } : {}) };
 }
 
 // Truncated: corta en límites de ítem de array (JSON siempre válido) y avisa.
@@ -197,10 +215,10 @@ export function okTruncated(value: unknown, maxChars?: number): CallToolResult {
       const mid = Math.ceil((lo + hi) / 2);
       if (JSON.stringify(wrap(mid)).length <= maxChars) lo = mid; else hi = mid - 1;
     }
-    return ok(wrap(Math.max(1, lo)));
+    return okRaw(wrap(Math.max(1, lo)));
   }
   // Fallback no-array: preview como string dentro de un JSON válido.
-  return ok({ _truncadoPreview: text.slice(0, maxChars), _truncado: note() });
+  return okRaw({ _truncadoPreview: text.slice(0, maxChars), _truncado: note() });
 }
 
 // Structured: igual que ok(); el texto lleva el payload completo (no un stub).

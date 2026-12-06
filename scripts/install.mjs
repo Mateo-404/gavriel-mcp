@@ -1,4 +1,4 @@
-// Instalador desde el código fuente: compila, genera el ejecutable único (SEA) y lo instala con `gavriel install`
+// Instalador desde el código fuente: compila, genera el ejecutable único (bun --compile) y lo instala con `gavriel install`
 // (carpeta de usuario + PATH, sin admin).
 //
 // Uso:   bun run install:cli            # solo el comando `gavriel`
@@ -56,7 +56,7 @@ if (!values["skip-build"] && !values.uninstall) {
   } else console.log("› Ejecutable al día, no se regenera.");
 }
 if (!existsSync(exe)) {
-  console.error(`✘ No existe ${exe}. Ejecutá sin --skip-build (o: pnpm install && pnpm run build:bin).`);
+  console.error(`✘ No existe ${exe}. Ejecutá sin --skip-build (o: bun install && bun run build:bin).`);
   process.exit(1);
 }
 

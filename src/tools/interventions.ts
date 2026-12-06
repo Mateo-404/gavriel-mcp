@@ -1,5 +1,5 @@
 import type { GavrielClient } from "../gavrielClient.js";
-import { ok, wrapReadOnly, okTruncated, truncateSchema, selectFields, fieldsSchema, idSchema } from "./shared.js";
+import { ok, wrapReadOnly, okTruncated, truncateSchema, selectFields, fieldsSchema, idSchema, ensureOk } from "./shared.js";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { requireConfirm, confirmSchema, seg, destructiveGuard, okOrInput } from "./writeHelpers.js";
@@ -31,8 +31,8 @@ export function registerInterventionTools(server: McpServer, client: GavrielClie
       const path = args.openOnly
         ? `/interventions/account/${seg(args.id)}/open`
         : `/interventions/account/${seg(args.id)}`;
-      const res = await client.get(path);
-      return okTruncated(selectFields(Array.isArray(res.data) ? res.data : [], args.fields as string[] | undefined), args.truncate);
+      const data = ensureOk(await client.get(path), path);
+      return okTruncated(selectFields(Array.isArray(data) ? data : data ? [data] : [], args.fields as string[] | undefined), args.truncate);
     }),
   );
 

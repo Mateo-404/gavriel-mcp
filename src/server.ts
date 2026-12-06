@@ -1,4 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
 import type { GavrielClient } from "./gavrielClient.js";
 import { registerTicketTools } from "./tools/tickets.js";
 import { registerEventTools } from "./tools/events.js";
@@ -24,6 +25,7 @@ import { registerInfrastructureTools } from "./tools/infrastructure.js";
 import { registerCoreGapTools } from "./tools/coreGaps.js";
 import { registerDeviceBatchTools } from "./tools/devicesBatch.js";
 import { registerCompositeTools } from "./tools/composites.js";
+import { registerDiscoveredTools } from "./tools/discovered.js";
 import { registerCatalogResources } from "./resources/catalogs.js";
 import { registerEntityResources } from "./resources/entities.js";
 import { registerPrompts } from "./prompts/index.js";
@@ -64,14 +66,19 @@ const TOOLSETS: Record<string, Reg[]> = {
   video: [registerVideoTools],
   telephony: [registerTelephonyAndOpsTools],
   infrastructure: [registerInfrastructureTools],
-  coreGaps: [registerCoreGapTools, registerDeviceBatchTools],
+  coreGaps: [registerCoreGapTools, registerDeviceBatchTools, registerDiscoveredTools],
   composites: [registerCompositeTools],
 };
+
+// "lazy": arranca solo con core + enable_toolset; el resto se carga bajo demanda
+// (notifications/tools/list_changed). Baja tools/list de ~44k a ~20k tokens por sesión.
+const LAZY_BASE = ["core"];
 
 function selectedToolsets(): string[] {
   const raw = (process.env.GAVRIEL_MCP_TOOLSETS ?? "all").trim();
   const valid = Object.keys(TOOLSETS);
   if (!raw || raw === "all") return valid;
+  if (raw === "lazy") return LAZY_BASE;
   const names = raw.split(",").map((n) => n.trim()).filter(Boolean);
   const bad = names.filter((n) => !valid.includes(n));
   if (bad.length) {
@@ -90,8 +97,45 @@ export function buildServer(client: GavrielClient, role: Role = "full"): McpServ
     if (config?.inputSchema) config = { ...config, inputSchema: strictInput(config.inputSchema) };
     return origRegister(name, config, ...rest);
   };
-  for (const name of selectedToolsets()) for (const reg of TOOLSETS[name]) reg(server, client, role);
+  const loaded = new Set<string>();
+  const load = (name: string) => {
+    if (loaded.has(name)) return;
+    loaded.add(name);
+    for (const reg of TOOLSETS[name]) reg(server, client, role);
+  };
+  for (const name of selectedToolsets()) load(name);
+  if ((process.env.GAVRIEL_MCP_TOOLSETS ?? "").trim() === "lazy") registerEnableToolset(server, load, loaded);
   for (const reg of ALWAYS) reg(server, client, role);
   if (tools === 0) console.error(`[gavriel-mcp] ADVERTENCIA: 0 tools registradas (toolsets=${process.env.GAVRIEL_MCP_TOOLSETS ?? "all"}, role=${role}).`);
   return server;
+}
+
+const TOOLSET_HINTS: Record<string, string> = {
+  notifications: "avisos/campañas, grupos e inbox de notificaciones",
+  video: "cámaras, video walls, playback, verificación cloud",
+  telephony: "SIP/llamadas, contactos útiles, reportes ciudadanos",
+  infrastructure: "bridges, conexiones, particiones, zonas",
+  coreGaps: "catálogos, usuarios, empresas, servicios, días no laborales, accesos",
+  composites: "triage, handover de turno, account_360, SLA, despacho",
+};
+
+function registerEnableToolset(server: McpServer, load: (n: string) => void, loaded: Set<string>): void {
+  const optional = Object.keys(TOOLSETS).filter((n) => !LAZY_BASE.includes(n)) as [string, ...string[]];
+  server.registerTool(
+    "enable_toolset",
+    {
+      title: "Habilitar grupo de tools",
+      description:
+        "Carga un grupo de tools que no está activo (el cliente recibe tools/list_changed). Usar cuando la tarea necesita algo fuera del núcleo: " +
+        optional.map((n) => `${n} = ${TOOLSET_HINTS[n] ?? n}`).join("; ") + ".",
+      inputSchema: { toolsets: z.array(z.enum(optional)).min(1).describe("Grupos a habilitar") },
+      annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async (a) => {
+      const before = new Set(loaded);
+      for (const n of a.toolsets) load(n);
+      const added = a.toolsets.filter((n) => !before.has(n));
+      return { content: [{ type: "text", text: JSON.stringify({ enabled: added, alreadyActive: a.toolsets.filter((n) => before.has(n)), active: [...loaded] }) }] };
+    },
+  );
 }

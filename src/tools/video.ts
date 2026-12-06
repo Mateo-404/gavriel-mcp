@@ -176,7 +176,7 @@ export function registerVideoTools(server: McpServer, client: GavrielClient, rol
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     wrapReadOnly(async (args) => {
-      const res = await client.post("/video/cameras/resolve", forwardParams(args, ["accountIds", "deviceIds"]));
+      const res = await client.postRead("/video/cameras/resolve", forwardParams(args, ["accountIds", "deviceIds"]));
       return okTruncated(ensureOk(res), args.truncate);
     }),
   );

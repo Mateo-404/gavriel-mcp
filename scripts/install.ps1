@@ -7,7 +7,7 @@
   %LOCALAPPDATA%\Programs\Gavriel, lo agrega al PATH del usuario y, opcionalmente, registra el MCP
   en Claude Desktop / Codex / OpenCode.
 
-  Una línea:  irm https://raw.githubusercontent.com/mateo-404/gavriel-mcp/main/scripts/install.ps1 | iex
+  Una línea:  irm https://github.com/mateo-404/gavriel-mcp/releases/latest/download/install.ps1 | iex
   Variables:  GAVRIEL_REGISTER (ej: all | desktop,codex,opencode), GAVRIEL_INSTALL_DIR, GAVRIEL_BASE_URL
 
 .PARAMETER Register   Clientes MCP donde registrar (desktop, codex, opencode, code, all). Requiere haber hecho `gavriel login`.

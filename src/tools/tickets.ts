@@ -170,7 +170,7 @@ export function registerTicketTools(server: McpServer, client: GavrielClient, ro
       };
       const res = await client.get("/tickets", params, { signal: ctx.mcpReq.signal });
       ensureOk(res, "list_tickets");
-      const data = args.fields ? selectFields(res.data as Record<string, unknown>, args.fields) : res.data;
+      const data = args.fields ? selectFields(ensureOk(res) as Record<string, unknown>, args.fields) : ensureOk(res);
       return args.truncate ? okTruncated(data, args.truncate) : ok(data);
     }),
   );
@@ -189,11 +189,15 @@ export function registerTicketTools(server: McpServer, client: GavrielClient, ro
       annotations: { readOnlyHint: true },
     },
     wrapReadOnly(async (args, ctx) => {
-      const ticket = await client.get(`/tickets/${seg(args.id)}`, undefined, { signal: ctx.mcpReq.signal });
       const shouldFetchActivities = !args.include || args.include.includes("activities");
-      if (shouldFetchActivities) {
-        const activities = await client.get(`/activities/ticket/${seg(args.id)}`, undefined, { signal: ctx.mcpReq.signal });
-        const result = { ticket: ticket.data, activities: activities.data };
+      // En paralelo: ticket y actividades son independientes.
+      const [ticketRes, activitiesRes] = await Promise.all([
+        client.get(`/tickets/${seg(args.id)}`, undefined, { signal: ctx.mcpReq.signal }),
+        shouldFetchActivities ? client.get(`/activities/ticket/${seg(args.id)}`, undefined, { signal: ctx.mcpReq.signal }) : undefined,
+      ]);
+      const ticket = { data: ensureOk(ticketRes, "ticket") };
+      if (activitiesRes) {
+        const result = { ticket: ticket.data, activities: ensureOk(activitiesRes, "activities") };
         const filtered = args.fields ? selectFields(result as Record<string, unknown>, args.fields) : result;
         return args.truncate ? okTruncated(filtered, args.truncate) : ok(filtered);
       }
@@ -212,7 +216,7 @@ export function registerTicketTools(server: McpServer, client: GavrielClient, ro
     },
     wrapReadOnly(async (_a, ctx) => {
       const res = await client.get("/tickets/stats", undefined, { signal: ctx.mcpReq.signal });
-      return ok(res.data);
+      return ok(ensureOk(res));
     }),
   );
 
@@ -229,7 +233,7 @@ export function registerTicketTools(server: McpServer, client: GavrielClient, ro
       const params: Record<string, unknown> = {};
       if (args.accountId) params.accountId = args.accountId;
       const res = await client.get("/tickets/open-technical-count", params, { signal: ctx.mcpReq.signal });
-      return ok(res.data);
+      return ok(ensureOk(res));
     }),
   );
 }
