@@ -272,10 +272,16 @@ function logoLines(level: Level, compact: boolean, shine = -1): string[] {
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
+/** Limpia la terminal (solo TTY interactiva). */
+export function clearScreen(stream: Stream = process.stderr): void {
+  if (!stream.isTTY || plainMode() || env("TERM") === "dumb") return;
+  stream.write(`${ESC}2J${ESC}H`);
+}
+
 let appVersion = "";
 export const setVersion = (v: string): void => { appVersion = v; };
 
-export interface BannerOpts { stream?: Stream; version?: string; tagline?: string; animate?: boolean }
+export interface BannerOpts { stream?: Stream; version?: string; tagline?: string; animate?: boolean; clear?: boolean }
 
 /** Muestra el logo (animado si la terminal lo permite). Con terminales angostas usa solo la hoja. */
 export async function banner(o: BannerOpts = {}): Promise<void> {
@@ -284,6 +290,7 @@ export async function banner(o: BannerOpts = {}): Promise<void> {
   o = { ...o, version: o.version ?? (appVersion || undefined) };
   const cols = stream.columns ?? 80;
   const compact = logoMode() !== "text" && cols < LOGO_COLS + 2;
+  if (o.clear) clearScreen(stream);
   if (plainMode() || !unicodeOn() || logoMode() === "none" || (!stream.isTTY && !env("FORCE_COLOR"))) { // pipes/CI: una línea, sin arte
     stream.write(`gavriel${o.version ? ` ${o.version}` : ""}${o.tagline ? ` — ${o.tagline}` : ""}\n`);
     return;
