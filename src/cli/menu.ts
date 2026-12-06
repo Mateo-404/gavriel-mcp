@@ -132,8 +132,14 @@ function header(): void {
   console.error(`${line}   ${p.paint("faint", `${profileNames().length} cuenta(s)`)}\n`);
 }
 
+async function screen(): Promise<void> {
+  await ui.banner({ stream: process.stderr, clear: true });
+  header();
+}
+
 async function accountsMenu(): Promise<void> {
   for (;;) {
+    await screen();
     const choice = await select("Cuentas", [
       { label: "Ver cuentas", hint: "lista de perfiles guardados", value: "list" },
       { label: "Cambiar cuenta activa", value: "use" },
@@ -143,9 +149,10 @@ async function accountsMenu(): Promise<void> {
       { label: "Volver", value: "back" },
     ] as const);
     if (!choice || choice === "back") return;
-    if (choice === "list") { await run(() => cmd.profile(ctxOf({}, ["list"]))); continue; }
+    if (choice === "list") { await screen(); await run(() => cmd.profile(ctxOf({}, ["list"]))); continue; }
     const name = await pickProfile();
     if (!name) { await pause(); continue; }
+    await screen();
     if (choice === "use") await run(() => cmd.profile(ctxOf({}, ["use", name])));
     else if (choice === "logout") await run(() => cmd.logout(ctxOf({ profile: name })));
     else if (choice === "rename") {
@@ -160,9 +167,11 @@ async function accountsMenu(): Promise<void> {
 }
 
 async function totpMenu(): Promise<void> {
+  await screen();
   const name = await pickProfile("¿Para qué cuenta?");
-  if (!name) return pause();
+  if (!name) { await pause(); return; }
   for (;;) {
+    await screen();
     const choice = await select(`Código TOTP · ${name}`, [
       { label: "Ver código en vivo", hint: "cuenta regresiva de 30 s", value: "code" },
       { label: "Guardar semilla", hint: "renovación automática del dispositivo", value: "set" },
@@ -170,12 +179,14 @@ async function totpMenu(): Promise<void> {
       { label: "Volver", value: "back" },
     ] as const);
     if (!choice || choice === "back") return;
+    await screen();
     await run(() => cmd.totpCmd(ctxOf({ profile: name }, [choice])));
   }
 }
 
 async function queriesMenu(): Promise<void> {
   for (;;) {
+    await screen();
     const choice = await select("Consultas", [
       { label: "Tickets", hint: "con filtro de estado", value: "tickets" },
       { label: "Eventos pendientes", hint: "cuentas con eventos sin atender", value: "events" },
@@ -190,14 +201,16 @@ async function queriesMenu(): Promise<void> {
         { label: "Pendiente cliente", value: "pending_customer" }, { label: "Cerrados", value: "closed" },
       ] as const);
       if (status === undefined) continue;
+      await screen();
       await run(() => cmd.tickets(ctxOf({ ...(status && { status }), limit: "20" })));
-    } else if (choice === "events") await run(() => cmd.events(ctxOf({}, ["pending"])));
-    else await run(async () => cmd.accounts(ctxOf({ limit: "20" }, ["search", await ask(ui.prompt("Buscar"))])));
+    } else if (choice === "events") { await screen(); await run(() => cmd.events(ctxOf({}, ["pending"]))); }
+    else { await screen(); await run(async () => cmd.accounts(ctxOf({ limit: "20" }, ["search", await ask(ui.prompt("Buscar"))]))); }
   }
 }
 
 async function installMenu(): Promise<void> {
   if (!profileNames().length) { console.log(ui.line("info", "Primero iniciá sesión.", process.stdout)); return pause(); }
+  await screen();
   const client = await select("¿Dónde instalar el MCP?", [
     { label: "Claude Desktop", hint: "edita claude_desktop_config.json (con backup)", value: "desktop" },
     { label: "Codex", hint: "edita ~/.codex/config.toml (con backup)", value: "codex" },
@@ -214,16 +227,16 @@ async function installMenu(): Promise<void> {
       ] as const)
     : "install";
   if (!mode) return;
+  await screen();
   await run(() => cmd.mcp(ctxOf({ client, ...(mode === "dry" && { "dry-run": true }), ...(mode === "force" && { force: true }) }, ["install"])));
 }
 
 /** Menú interactivo (TUI inline). Requiere stdin y stderr en una terminal. */
 export async function runMenu(help: () => string): Promise<void> {
   if (!process.stdin.isTTY || !process.stderr.isTTY) throw new Error("El menú requiere una terminal interactiva (usá los subcomandos o --help).");
-  await ui.banner({ stream: process.stderr });
   let last = 0;
   for (;;) {
-    header();
+    await screen();
     const choice = await select("¿Qué querés hacer?", [
       { label: "Iniciar sesión / agregar cuenta", hint: "email + password, 2FA si hace falta", value: "login" },
       { label: "Renovar dispositivo confiable", hint: "vuelve a confiar este equipo (código o semilla)", value: "renew" },
@@ -238,6 +251,7 @@ export async function runMenu(help: () => string): Promise<void> {
     ] as const, { initial: last, footer: "↑↓ mover · Enter elegir · 1-9 atajo · Esc/q salir" });
     if (!choice || choice === "exit") break;
     last = ["login", "renew", "accounts", "totp", "doctor", "queries", "install", "selfinstall", "help", "exit"].indexOf(choice);
+    await screen();
     switch (choice) {
       case "login": await run(() => cmd.login(ctxOf())); break;
       case "renew": {
@@ -258,7 +272,7 @@ export async function runMenu(help: () => string): Promise<void> {
       case "selfinstall": await run(() => cmd.installCmd(ctxOf())); break;
       case "help": console.log(help()); console.log(""); await pause(); break;
     }
-    console.error("");
   }
+  ui.clearScreen(process.stderr);
   console.error(ui.line("ok", "Hasta luego.", process.stderr));
 }

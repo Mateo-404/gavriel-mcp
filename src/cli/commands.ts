@@ -119,7 +119,7 @@ function profileOf(name: string): Profile {
 // Código 2FA: --code, semilla TOTP guardada, o prompt si hay terminal.
 let activeSpin: ui.Spin | undefined;
 const json = (ctx: Ctx): boolean => Boolean(ctx.values.json);
-const showBanner = (ctx: Ctx): Promise<void> => (json(ctx) ? Promise.resolve() : ui.banner({ stream: process.stderr }));
+const showBanner = (ctx: Ctx): Promise<void> => (json(ctx) ? Promise.resolve() : ui.banner({ stream: process.stderr, clear: true }));
 
 function twoFactor(ctx: Ctx, email: string): () => Promise<string | undefined> {
   return async () => {
