@@ -22,6 +22,12 @@ export const SCOPE_TITLES: Readonly<Record<ShortcutScope, { title: string; where
 
 export const SHORTCUTS: readonly Shortcut[] = [
   {
+    scope: 'cuenta',
+    keys: ['.'],
+    chord: false,
+    description: 'Rueda de cierre con plantillas: 1 a 7 cierra la intervención al instante con su categoría y resolución («NOMBRE → texto») y vuelve al panel. Esc o «.» la cierra sin hacer nada.',
+  },
+  {
     scope: 'panel',
     keys: ['↑', '↓', '←', '→'],
     chord: false,

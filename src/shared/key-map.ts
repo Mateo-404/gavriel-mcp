@@ -30,7 +30,8 @@ export type KeyCommand =
   | { kind: 'altDigit'; position: number }
   | { kind: 'enter' }
   | { kind: 'escape' }
-  | { kind: 'ctrlEnter' };
+  | { kind: 'ctrlEnter' }
+  | { kind: 'closeWheel' };
 
 /** Convierte un KeyboardEvent en lo único que la tabla mira. */
 export const keyOf = (e: KeyboardEvent): KeyLike => ({
@@ -70,5 +71,7 @@ export function classifyKey(k: KeyLike): KeyCommand | null {
   if (!alt && !ctrl && key === 'Enter') return { kind: 'enter' };
   if (!alt && !ctrl && key === 'Escape') return { kind: 'escape' };
   if (ctrl && !alt && key === 'Enter') return { kind: 'ctrlEnter' };
+  // «.» solo (también el del teclado numérico): la rueda de cierre con plantillas
+  if (!alt && !ctrl && (key === '.' || code === 'Period' || (code === 'NumpadDecimal' && key === ','))) return { kind: 'closeWheel' };
   return null;
 }

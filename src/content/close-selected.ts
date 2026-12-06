@@ -110,7 +110,7 @@ export function readSelection(byNumber: (number: string) => { id: string; number
 }
 
 const ok = (reply: ActionReply): reply is NonNullable<ActionReply> => !!reply && reply.status >= 200 && reply.status < 300;
-const errorText = (reply: ActionReply): string => {
+export const errorText = (reply: ActionReply): string => {
   if (!reply) return 'no hubo respuesta de la página';
   const body = reply.body as { message?: unknown } | undefined;
   const message = typeof body?.message === 'string' ? ` — ${body.message.slice(0, 120)}` : '';

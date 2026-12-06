@@ -89,7 +89,7 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
-export function createLastContact({ visible, toast, known }: LastContactDeps): () => Promise<void> {
+export function createLastContact({ visible, toast, known }: LastContactDeps): (() => Promise<void>) & { resolve: () => Promise<string | null> } {
   let running = false;
 
   const firstLine = (el: HTMLElement): string => el.innerText.split('\n').find((line) => line.trim() !== '') ?? '';
@@ -166,7 +166,15 @@ export function createLastContact({ visible, toast, known }: LastContactDeps): (
     }
   };
 
-  return async () => {
+  /** Solo el nombre (sin copiar nada): del historial que la página ya recibió o, si falta, de la pantalla. */
+  const resolve = async (): Promise<string | null> => {
+    const quick = known?.();
+    if (quick) return quick;
+    await showHistory();
+    return findLastName();
+  };
+
+  const copy = async (): Promise<void> => {
     if (running) return;
     running = true;
     try {
@@ -189,4 +197,5 @@ export function createLastContact({ visible, toast, known }: LastContactDeps): (
       running = false;
     }
   };
+  return Object.assign(copy, { resolve });
 }
