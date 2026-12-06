@@ -64,7 +64,7 @@ export function startRealtime(client: GavrielClient, apiBase: string): RealtimeH
     reconnectionDelay: 1_000,
     reconnectionDelayMax: 30_000,
     // El callback se reevalúa en cada (re)conexión: siempre el JWT vigente.
-    auth: (cb) => {
+    auth: (cb: (data: { token?: string }) => void) => {
       client.currentToken().then((token) => cb({ token }), (err) => {
         console.error(`[realtime] sin token: ${(err as Error).message}`);
         cb({});
@@ -83,8 +83,8 @@ export function startRealtime(client: GavrielClient, apiBase: string): RealtimeH
     everConnected = true;
     console.error("[realtime] conectado a Gavriel (join-monitoring)");
   });
-  socket.on("connect_error", (err) => console.error(`[realtime] connect_error: ${err.message}`));
-  socket.on("disconnect", (reason) => console.error(`[realtime] desconectado: ${reason}`));
+  socket.on("connect_error", (err: Error) => console.error(`[realtime] connect_error: ${err.message}`));
+  socket.on("disconnect", (reason: string) => console.error(`[realtime] desconectado: ${reason}`));
 
   for (const ev of MONITORING_EVENTS) {
     socket.on(ev, (payload: unknown) => {
