@@ -112,27 +112,33 @@ async function main(): Promise<void> {
       if (!(err instanceof cmd.SilentError)) console.error(ui.line("fail", `Error: ${(err as Error).message}`));
       process.exitCode = err instanceof InputError ? err.exitCode : 1;
     } finally {
-      closeInput();
+      closeInput(true);
     }
     return;
   }
   if (values.help || !name) {
     await ui.banner({ stream: process.stdout });
-    return console.log(helpText(process.stdout));
+    console.log(helpText(process.stdout));
+    closeInput(true);
+    process.exit(process.exitCode ?? 0);
   }
   const run = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
   if (!run) {
     console.error(`${ui.line("fail", `Comando desconocido: ${name}`)}\n\n${helpText(process.stderr)}`);
-    process.exitCode = 2;
-    return;
+    closeInput(true);
+    process.exit(2);
   }
+  const longRunning = name === "mcp" && args[0] === "serve";
   try {
     await run({ values, args });
+    if (!longRunning) {
+      closeInput(true);
+      process.exit(process.exitCode ?? 0);
+    }
   } catch (err) {
     if (!(err instanceof cmd.SilentError)) console.error(ui.line("fail", `Error: ${(err as Error).message}`));
-    process.exitCode = err instanceof InputError ? err.exitCode : 1;
-  } finally {
-    closeInput();
+    closeInput(true);
+    process.exit(err instanceof InputError ? err.exitCode : 1);
   }
 }
 
