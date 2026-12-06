@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { buildServer } from "../dist/server.js";
-import { isDestructive } from "../dist/tools/writeHelpers.js";
+import { isDestructive, setDestructiveApproval } from "../dist/tools/writeHelpers.js";
 
 function fakeGavriel() {
   const writes = [];
@@ -50,6 +50,8 @@ function sample(s, key = "") {
 }
 
 test("toda tool destructiva falla cerrado sin elicitation (0 escrituras)", async () => {
+  // Default explícito: no depender del orden de archivos (otro test puede haberlo apagado).
+  setDestructiveApproval("elicitation");
   const fake = fakeGavriel();
   const server = buildServer(fake.client, "full");
   const [ct, st] = InMemoryTransport.createLinkedPair();

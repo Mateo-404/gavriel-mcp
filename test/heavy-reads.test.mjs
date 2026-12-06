@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod";
 import { registerAccountTools } from "../dist/tools/accounts.js";
@@ -6,7 +6,10 @@ import { registerSearchTools } from "../dist/tools/search.js";
 import { registerDeviceBatchTools, planDevices } from "../dist/tools/devicesBatch.js";
 import { setDestructiveApproval } from "../dist/tools/writeHelpers.js";
 
-setDestructiveApproval("off");
+// Estado global del módulo: bun test comparte módulos entre archivos. Restaurar el default
+// para no apagar el guard de otros tests (destructive-guard falló en macOS por el orden).
+before(() => setDestructiveApproval("off"));
+after(() => setDestructiveApproval("elicitation"));
 
 function setup(gets = {}) {
   const tools = {};
