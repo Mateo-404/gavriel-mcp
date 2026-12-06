@@ -23,7 +23,7 @@ const voice = (over: Partial<VoiceReading> = {}): VoiceReading => ({
 const hhmmss = (d: Date): string => d.toTimeString().slice(0, 8);
 
 /** Piloto con un softphone de mentira: `set` dice qué devuelve la próxima consulta. */
-function setup(mode: AutoMode = 'live') {
+function setup(mode: AutoMode = 'live', settleMs = 0) {
   const armedAt = Date.now();
   const dial = `[${hhmmss(new Date(armedAt))}] Llamando`;
   const log: string[] = [];
@@ -48,7 +48,7 @@ function setup(mode: AutoMode = 'live') {
     accountId: () => account,
     now: () => clock,
     intervalMs: 5,
-    settleMs: 0,
+    settleMs,
   });
   pilot.setEnabled(true);
   return {
@@ -87,6 +87,21 @@ describe('piloto del avance automático', () => {
     expect(t.log).toEqual(['voiceStop', 'say:Ocupado → siguiente', 'run:hangup', 'next:Ocupado']);
     expect(t.pilot.armed()).toBe(false);
     expect(JSON.parse(document.documentElement.getAttribute('data-gv-autoround')!)).toMatchObject({ action: 'hangup', reason: 'Ocupado', mode: 'live' });
+  });
+
+  test('si mientras corta pasás a Manual o arranca otra llamada, no llama al siguiente', async () => {
+    for (const change of ['manual', 'arm'] as const) {
+      const t = setup('live', 200);
+      t.pilot.arm();
+      t.set({ voice: voice({ verdict: 'busy' }) });
+      await t.wait(60); // ya cortó y está en la pausa
+      expect(t.log).toContain('run:hangup');
+      if (change === 'manual') t.pilot.setEnabled(false);
+      else t.pilot.arm();
+      await t.wait(300);
+      expect(t.log.some((l) => l.startsWith('next:'))).toBe(false);
+      t.pilot.disarm();
+    }
   });
 
   test('llamada fallida sin haber cortado: sigue sin cortar nada', async () => {

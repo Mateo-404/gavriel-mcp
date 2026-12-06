@@ -127,6 +127,8 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
   let timer: ReturnType<typeof setInterval> | undefined;
   let busy = false;
   let state: PilotState = IDLE;
+  /** Sube con cada arm/setEnabled: una acción que estaba esperando (corte, pausa) no sigue si mientras tanto cambió algo. */
+  let gen = 0;
 
   const stopTimer = (): void => {
     clearInterval(timer);
@@ -193,6 +195,7 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
     if (d.action === 'stay') return deps.say(describe(d, 'live'));
     record(w, d.action === 'hangup' ? 'cut' : 'open', d.action === 'hangup' ? 'ronda automática' : '', '');
     idle();
+    const g = gen;
     deps.say(describe(d, 'live'));
     if (d.action === 'hangup') {
       // Justo antes de cortar se vuelve a mirar: si entró otra llamada o el registro ya es de otra, no se corta nada
@@ -206,6 +209,8 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
       }
       await new Promise((resolve) => setTimeout(resolve, deps.settleMs ?? 600));
     }
+    // Mientras cortaba pasaste a Manual, llamaste a mano o arrancó otra llamada de la ronda: no se llama a nadie más
+    if (g !== gen || !enabled || deps.mode() !== 'live' || state.kind === 'watching') return;
     // El siguiente solo se llama en la cuenta de la ronda: si estás en otra pantalla, la ronda queda en espera
     if (deps.accountId && deps.accountId() !== w.account) return deps.say(`${d.reason}: ronda en espera. Alt+Enter para seguir`);
     deps.next(d.reason);
@@ -305,10 +310,12 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
     armed: () => state.kind === 'watching',
     disarm: idle,
     setEnabled(on) {
+      gen++;
       enabled = on;
       if (!on) stop('disabled');
     },
     arm(account?: string) {
+      gen++;
       if (!enabled || deps.mode() === 'off') return;
       // Una llamada de la ronda que arranca reemplaza a la que se estaba mirando
       if (state.kind === 'watching') stop('replaced');
