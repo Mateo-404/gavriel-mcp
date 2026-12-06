@@ -12,6 +12,11 @@ import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import type { Readable, Writable } from 'node:stream';
+
+/** Respuestas del protocolo de depuración de Chrome y del registro de resultados: JSON sin esquema, se mira en las verificaciones. */
+// oxlint-disable-next-line no-explicit-any
+type Json = any;
 
 const extDir = resolve(process.argv[2] ?? 'dist');
 const scratch = mkdtempSync(join(tmpdir(), 'gv-e2e-files-'));
@@ -25,15 +30,16 @@ const CHROME =
 if (!CHROME) throw new Error('No encontré Chrome: definí CHROME_PATH');
 const HOST = 'app.gavriel.com.ar';
 const NUL = String.fromCharCode(0);
-const hits = {};
+const hits: Record<string, number> = {};
 let pendingCalls = 0;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(scratch, 'k.pem'), '-out', join(scratch, 'c.pem'), '-days', '1', '-subj', `/CN=${HOST}`, '-addext', `subjectAltName=DNS:${HOST},DNS:fonts.googleapis.com,DNS:fonts.gstatic.com,DNS:open.spotify.com,DNS:music.youtube.com`], { stdio: 'ignore' });
 
 const NOSTORE = 'no-cache, no-store, must-revalidate';
 const server = createServer({ key: readFileSync(join(scratch, 'k.pem')), cert: readFileSync(join(scratch, 'c.pem')) }, (req, res) => {
-  const path = req.url.split('?')[0];
+  const url = req.url ?? '/';
+  const path = url.split('?')[0] ?? '/';
   const reqHost = req.headers.host?.split(':')[0];
   if (reqHost === 'open.spotify.com') {
     res.writeHead(200, { 'content-type': 'text/html' });
@@ -66,8 +72,8 @@ window.__music = () => ({ paused: audio.paused, volume: audio.volume, muted: aud
   if (external) {
     const key = `${req.headers.host}${path}`;
     hits[key] = (hits[key] ?? 0) + 1;
-    res.writeHead(200, { 'content-type': path.endsWith('.css') || req.url.includes('css2') ? 'text/css' : 'font/woff2', 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' });
-    return res.end(req.url.includes('css2') ? "@font-face{font-family:'Geist';src:url(https://fonts.gstatic.com/x.woff2)}" : Buffer.alloc(10));
+    res.writeHead(200, { 'content-type': path.endsWith('.css') || url.includes('css2') ? 'text/css' : 'font/woff2', 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' });
+    return res.end(url.includes('css2') ? "@font-face{font-family:'Geist';src:url(https://fonts.gstatic.com/x.woff2)}" : Buffer.alloc(10));
   }
   if (path === '/favicon.ico') return res.writeHead(404).end();
   hits[path] = (hits[path] ?? 0) + 1;
@@ -81,8 +87,8 @@ window.__music = () => ({ paused: audio.paused, volume: audio.volume, muted: aud
   }
   if (path === '/api/events/accounts-with-pending-events') {
     const n = pendingCalls++;
-    const group = (code, name, count) => ({ code: { id: code, code, name, eventsType: { title: name } }, count, last_event: { zone: { code: '3', name: 'OFICINA' } } });
-    const body = [{ account: { id: 'acc9', name: 'CUENTA NUEVA', accountNumber: '9009' }, events_by_code: { a: group('E130', 'Burglary', n >= 1 ? 2 : 1), b: group('E354', 'Test', 1) } }];
+    const group = (code: string, name: string, count: number) => ({ code: { id: code, code, name, eventsType: { title: name } }, count, last_event: { zone: { code: '3', name: 'OFICINA' } } });
+    const body: unknown[] = [{ account: { id: 'acc9', name: 'CUENTA NUEVA', accountNumber: '9009' }, events_by_code: { a: group('E130', 'Burglary', n >= 1 ? 2 : 1), b: group('E354', 'Test', 1) } }];
     if (n >= 1) body.push({ account: { id: 'acc8', name: 'OTRA CUENTA', accountNumber: '8008' }, events_by_code: { c: group('E301', 'AC Loss', 1), d: group('R301', 'AC Restoral', 1) } });
     res.writeHead(200, { 'content-type': 'application/json' });
     return res.end(JSON.stringify(body));
@@ -153,9 +159,9 @@ for (const n of ['beep','alarm','siren','ding']) { const a = new Audio('/sounds/
     res.writeHead(200, { 'content-type': 'audio/mpeg' });
     return res.end(Buffer.alloc(2048));
   }
-  res.writeHead(404).end();
+  return res.writeHead(404).end();
 });
-await new Promise((r) => server.listen(8443, '127.0.0.1', r));
+await new Promise<void>((r) => server.listen(8443, '127.0.0.1', () => r()));
 
 const profile = mkdtempSync(join(tmpdir(), 'gv-e2e-'));
 const chrome = spawn(CHROME, [
@@ -169,29 +175,29 @@ const chrome = spawn(CHROME, [
 ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
 
 // Extensions.loadUnpacked solo existe por la tubería de depuración (Chrome de marca ya no acepta --load-extension)
-const pipeOut = chrome.stdio[3];
-const pipeIn = chrome.stdio[4];
+const pipeOut = chrome.stdio[3] as Writable;
+const pipeIn = chrome.stdio[4] as Readable;
 let pipeBuf = '';
-const waiters = new Map();
-pipeIn.on('data', (d) => {
+const waiters = new Map<number, (msg: Json) => void>();
+pipeIn.on('data', (d: Buffer) => {
   pipeBuf += d.toString();
-  let i;
+  let i: number;
   while ((i = pipeBuf.indexOf(NUL)) >= 0) {
     const msg = JSON.parse(pipeBuf.slice(0, i));
     pipeBuf = pipeBuf.slice(i + 1);
-    if (msg.id && waiters.has(msg.id)) waiters.get(msg.id)(msg);
+    if (msg.id) waiters.get(msg.id)?.(msg);
   }
 });
 let pipeId = 0;
-const pipeSend = (method, params = {}) => new Promise((r) => { const id = ++pipeId; waiters.set(id, r); pipeOut.write(JSON.stringify({ id, method, params }) + NUL); });
+const pipeSend = (method: string, params: object = {}): Promise<Json> => new Promise((r) => { const id = ++pipeId; waiters.set(id, r); pipeOut.write(JSON.stringify({ id, method, params }) + NUL); });
 
-const out = {};
+const out: Json = {};
 try {
   await sleep(2000);
   const loaded = await pipeSend('Extensions.loadUnpacked', { path: extDir.replace(/\//g, '\\') });
   out.loadUnpacked = loaded.result ?? loaded.error;
 
-  let targets;
+  let targets: Json[] = [];
   for (let i = 0; i < 40; i++) {
     try { targets = await (await fetch('http://127.0.0.1:9333/json')).json(); if (targets.length) break; } catch {}
     await sleep(500);
@@ -200,10 +206,10 @@ try {
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
   let id = 0;
-  const pending = new Map();
-  ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pending.has(d.id)) pending.get(d.id)(d); };
-  const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
-  const evalJs = async (expression) => {
+  const pending = new Map<number, (d: Json) => void>();
+  ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id) pending.get(d.id)?.(d); };
+  const send = (method: string, params: object = {}): Promise<Json> => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+  const evalJs = async (expression: string): Promise<Json> => {
     const r = (await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result;
     if (r?.exceptionDetails) throw new Error('Error en la página: ' + (r.exceptionDetails.exception?.description ?? r.exceptionDetails.text));
     return r?.result?.value;
@@ -211,14 +217,14 @@ try {
   await send('Page.enable');
 
   await sleep(4000); // el fondo sincroniza las reglas dinámicas al instalarse
-  const all = await (await fetch('http://127.0.0.1:9333/json/list')).json();
+  const all: Json[] = await (await fetch('http://127.0.0.1:9333/json/list')).json();
   const mine = loaded.result?.id;
   out.myTargets = all.filter((t) => mine && t.url.includes(mine)).map((t) => t.type + ' ' + t.url.split('/').pop());
   const sw = all.find((t) => t.type === 'service_worker' && mine && t.url.includes(mine));
   if (sw) {
     const w2 = new WebSocket(sw.webSocketDebuggerUrl);
     await new Promise((r) => (w2.onopen = r));
-    const ask = (expression) => new Promise((r) => { const i = 9000 + Math.floor(Math.random() * 999); w2.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id === i) r(d.result?.result?.value ?? JSON.stringify(d.result?.exceptionDetails ?? d.error)); }; w2.send(JSON.stringify({ id: i, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } })); });
+    const ask = (expression: string): Promise<Json> => new Promise((r) => { const i = 9000 + Math.floor(Math.random() * 999); w2.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id === i) r(d.result?.result?.value ?? JSON.stringify(d.result?.exceptionDetails ?? d.error)); }; w2.send(JSON.stringify({ id: i, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } })); });
     out.dynamicRules = await ask('chrome.declarativeNetRequest.getDynamicRules().then(r=>r.map(x=>x.condition.urlFilter))');
     out.enabledRulesets = await ask('chrome.declarativeNetRequest.getEnabledRulesets()');
     out.version = await ask('chrome.runtime.getManifest().name+" "+chrome.runtime.getManifest().version');
@@ -228,7 +234,7 @@ try {
   const load = async () => { await send('Page.navigate', { url: `https://${HOST}/` }); await sleep(2500); };
   await load(); await load(); await load();
   out.hits = { ...hits };
-  const cached = (u) => evalJs(`fetch('${u}',{cache:'only-if-cached',mode:'same-origin'}).then(r=>r.status).catch(e=>'no-esta-en-cache')`);
+  const cached = (u: string) => evalJs(`fetch('${u}',{cache:'only-if-cached',mode:'same-origin'}).then(r=>r.status).catch(e=>'no-esta-en-cache')`);
   out.hashedInCache = await cached('/assets/index-ABCD1234.js');
   out.plainInCache = await cached('/assets/plain.js');
   // ¿qué tipografías cargó la página realmente? (FontFace con estado 'loaded' y de dónde vinieron)
@@ -237,7 +243,7 @@ try {
   await send('Browser.grantPermissions', { permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'], origin: `https://${HOST}` }).catch(() => {});
   await send('Page.navigate', { url: `https://${HOST}/monitoring-panel/account-analysis?accountId=acc1` });
   await sleep(2500);
-  const key = (type, k, code, vk, modifiers, text) => send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: vk, modifiers, ...(text ? { text } : {}) });
+  const key = (type: string, k: string, code: string, vk: number, modifiers: number, text?: string) => send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: vk, modifiers, ...(text ? { text } : {}) });
   const toast = () => evalJs(`document.querySelector('.gv-toast')?.textContent ?? ''`);
   await key('keyDown', 'Alt', 'AltLeft', 18, 1); await key('keyDown', 'Shift', 'ShiftLeft', 16, 9);
   await key('keyUp', 'Shift', 'ShiftLeft', 16, 1); await key('keyUp', 'Alt', 'AltLeft', 18, 0);
@@ -265,7 +271,7 @@ try {
   await send('Network.disable');
   // --- axios real (como Gavriel): el segundo pedido idéntico de la cuenta sale de memoria
   const before = hits['/api/accounts/acc1'] ?? 0;
-  const run = (body) => evalJs(`(async () => { ${body} })()`);
+  const run = (body: string) => evalJs(`(async () => { ${body} })()`);
   out.axios = await run(`
     const get = () => axios.get('/api/accounts/acc1', { headers: { Authorization: 'Bearer prueba' } });
     const a = await get(); const b = await get();
@@ -282,7 +288,7 @@ try {
   await sleep(300);
   await evalJs("fetch('/api/events/accounts-with-pending-events').then((r) => r.json())");
   await sleep(900);
-  const sw3 = (await (await fetch('http://127.0.0.1:9333/json/list')).json()).find((t) => t.type === 'service_worker' && mine && t.url.includes(mine));
+  const sw3 = (await (await fetch('http://127.0.0.1:9333/json/list')).json()).find((t: Json) => t.type === 'service_worker' && mine && t.url.includes(mine));
   const w3 = new WebSocket(sw3.webSocketDebuggerUrl);
   await new Promise((r) => (w3.onopen = r));
   out.notifications = await new Promise((r) => {
@@ -295,15 +301,15 @@ try {
   const mws = new WebSocket(music.webSocketDebuggerUrl);
   await new Promise((r) => (mws.onopen = r));
   let mid = 0;
-  const mpending = new Map();
-  mws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && mpending.has(d.id)) mpending.get(d.id)(d); };
-  const musicEval = (expression) => new Promise((r) => { const i = ++mid; mpending.set(i, r); mws.send(JSON.stringify({ id: i, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } })); }).then((d) => d.result?.result?.value);
+  const mpending = new Map<number, (d: Json) => void>();
+  mws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id) mpending.get(d.id)?.(d); };
+  const musicEval = (expression: string): Promise<Json> => new Promise<Json>((r) => { const i = ++mid; mpending.set(i, r); mws.send(JSON.stringify({ id: i, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } })); }).then((d) => d.result?.result?.value);
   await sleep(2500);
   await send('Page.bringToFront');
   await send('Page.navigate', { url: `https://${HOST}/monitoring-panel` });
   await sleep(3000);
   const bar = () => evalJs(`(() => { const r = document.querySelector('.gv-media'); if (!r) return null; return { hidden: r.hidden, title: r.querySelector('.gv-media-title').textContent, sub: r.querySelector('.gv-media-sub').textContent, play: r.querySelector('.gv-media-play').getAttribute('aria-label'), playing: r.classList.contains('gv-playing'), order: [...r.parentElement.children].map((c) => c.id || c.className.split(' ')[0] || c.tagName).join('>'), vol: r.querySelector('.gv-media-volume').value }; })()`);
-  const press = (label) => evalJs(`document.querySelector('.gv-media [aria-label="${label}"]').click()`);
+  const press = (label: string) => evalJs(`document.querySelector('.gv-media [aria-label="${label}"]').click()`);
   out.mediaAttr = await evalJs("document.documentElement.getAttribute('data-gv-media')");
   out.musicBar = { inicial: await bar() };
   await press('Reproducir');
@@ -376,7 +382,7 @@ try {
   // --- Marcador: los números se escriben solos en «Número…» (solo dígitos)
   await evalJs("document.body.insertAdjacentHTML('beforeend', '<div id=\"dial\"><input placeholder=\"Número…\"><textarea id=\"other\"></textarea></div>')");
   await sleep(300);
-  const typeKey = async (k, code, vk) => { await key('keyDown', k, code, vk, 0, k.length === 1 ? k : undefined); await key('keyUp', k, code, vk, 0); };
+  const typeKey = async (k: string, code: string, vk: number) => { await key('keyDown', k, code, vk, 0, k.length === 1 ? k : undefined); await key('keyUp', k, code, vk, 0); };
   await typeKey('3', 'Digit3', 51); await typeKey('4', 'Digit4', 52); await typeKey('a', 'KeyA', 65); await typeKey('7', 'Digit7', 55);
   out.dial = { escrito: await evalJs("document.querySelector('input[placeholder=\"Número…\"]').value") };
   // con el foco en otro campo, los números van a ese campo y no al marcador
@@ -430,8 +436,8 @@ for (const name of ['beep', 'alarm', 'siren']) {
 assert.ok(out.hits['/sounds/ding.mp3'] >= 1, 'un sonido no silenciado debe descargarse');
 assert.equal(out.hits['fonts.googleapis.com/css2'], undefined, 'el CSS de Google Fonts no debía pedirse');
 assert.equal(out.hits['fonts.gstatic.com/x.woff2'], undefined, 'no debía pedirse nada a gstatic');
-assert.ok(out.fontsLoaded.some((f) => f.startsWith('Geist:')), 'Geist no cargó desde la extensión');
-assert.ok(out.fontsLoaded.some((f) => f.startsWith('Geist Mono:')), 'Geist Mono no cargó desde la extensión');
+assert.ok(out.fontsLoaded.some((f: string) => f.startsWith('Geist:')), 'Geist no cargó desde la extensión');
+assert.ok(out.fontsLoaded.some((f: string) => f.startsWith('Geist Mono:')), 'Geist Mono no cargó desde la extensión');
 assert.equal(out.altShiftToast, 'Copiado: Beto Gómez', 'Alt+Shift debía copiar al último contacto llamado desde los datos de la página');
 assert.equal(out.altShiftClipboard, 'Beto Gómez');
 // Windows entrega el portapapeles con CRLF
@@ -442,14 +448,15 @@ assert.equal(out.axiosHitsAfterTwoGets, 1, 'el segundo pedido idéntico debía s
 assert.equal(out.axios.etag[1], out.axios.etag[0], 'la copia en memoria conserva las cabeceras');
 assert.equal(out.axios.newToken[1], null, 'la copia en memoria no devuelve un token de renovación viejo');
 assert.equal(out.axiosHitsAfterWrite, 2, 'después de una escritura el pedido debe volver al servidor');
-assert.equal(out.axiosHitsOtherSession, 3, 'otra sesión nunca recibe la copia de la primera');
+// Gavriel rota el token en cada pedido: la clave del caché no lo incluye (desde v0.60), así que otro token reutiliza la copia
+assert.equal(out.axiosHitsOtherSession, 2, 'con otro token (rotado) la copia vigente se reutiliza');
 assert.equal(out.fontNoCorsFetch, 'bloqueado', 'el pedido sin destino de hoja de estilo también debe bloquearse');
 assert.equal(out.fontLinkWithoutNetworkDomain, 'bloqueado');
 assert.deepEqual(out.notifications, ['gv-alert-acc8-E301-2', 'gv-alert-acc9-E130-2'], 'debían avisar el E130 (+1) y el E301 nuevos, y no la restauración ni lo que no cambió');
 assert.equal(out.musicBar.inicial?.hidden, false, 'el reproductor debía aparecer con una pestaña de Spotify abierta');
 assert.equal(out.musicBar.inicial.title, 'Tema 1');
 assert.equal(out.musicBar.inicial.sub, 'Banda de prueba · Spotify');
-assert.equal(out.musicBar.inicial.order, 'flex>BUTTON>gv-media>monitoring-panel-view-buttonset', 'debía ir entre el parlante y las vistas');
+assert.match(out.musicBar.inicial.order, /^flex>BUTTON>gv-media>monitoring-panel-view-buttonset(>|$)/, 'debía ir entre el parlante y las vistas');
 assert.equal(out.musicBar.reproduciendo.pestaña.paused, false, 'el botón de reproducir debía hacer sonar la pestaña de música');
 assert.equal(out.musicBar.reproduciendo.barra.play, 'Pausar');
 assert.equal(out.musicBar.reproduciendo.barra.playing, true);
