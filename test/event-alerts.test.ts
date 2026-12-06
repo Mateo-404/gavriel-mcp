@@ -124,3 +124,10 @@ test('cada tipo tiene su propio color', () => {
   expect(new Set(colors).size).toBe(ALERT_TYPES.length);
   for (const c of colors) expect(c).toMatch(/^#[0-9a-f]{6}$/);
 });
+
+import { hexRgb } from '../src/shared/event-alerts';
+test('hexRgb lee los colores de los avisos (el ícono teñido de la notificación)', () => {
+  expect(hexRgb('#e5383b')).toEqual([229, 56, 59]);
+  expect(hexRgb('rojo')).toBeNull();
+  for (const t of ALERT_TYPES) expect(hexRgb(ALERT_COLORS[t])).not.toBeNull();
+});

@@ -6,7 +6,9 @@
  *  - `gv-test-alert`: el botón «Probar aviso» de Ajustes.
  *  - Al tocar un aviso se abre la cuenta (en la pestaña de Gavriel que ya existe, o en una nueva).
  */
-import { ALERT_COLORS, type Alert, type AlertType, isAlertType, limitBurst } from './shared/event-alerts';
+import { ALERT_COLORS, type Alert, type AlertType, hexRgb, isAlertType, limitBurst } from './shared/event-alerts';
+import { bytesToBase64 } from './shared/font-bytes';
+import { asRecord } from './shared/schema';
 import { TEST_ALERT, accountUrl, buildNotification, buildSummary } from './shared/notification';
 
 let sentAt: number[] = [];
@@ -14,8 +16,8 @@ const accountOf = new Map<string, string>(); // id de aviso -> cuenta, para abri
 const NOTIF_KEY = 'notifAccounts';
 
 const isAlert = (value: unknown): value is Alert => {
-  const a = value as Partial<Alert> | null;
-  return !!a && isAlertType(a.type) && typeof a.accountId === 'string' && typeof a.code === 'string' && typeof a.added === 'number';
+  const a = asRecord(value);
+  return a !== null && isAlertType(a.type) && typeof a.accountId === 'string' && typeof a.code === 'string' && typeof a.added === 'number';
 };
 
 const NOTIFICATION_MS = 7000;
@@ -33,7 +35,9 @@ async function tintedIcon(type: AlertType | undefined): Promise<string> {
     const g = canvas.getContext('2d')!;
     g.drawImage(bitmap, 0, 0, 128, 128);
     // Solo el fondo oscuro toma el color del tipo; el escudo (claro) queda como está
-    const [cr, cg, cb] = ALERT_COLORS[type].match(/ww/g)!.map((h) => parseInt(h, 16)) as [number, number, number];
+    const rgb = hexRgb(ALERT_COLORS[type]);
+    if (!rgb) return plain;
+    const [cr, cg, cb] = rgb;
     const img = g.getImageData(0, 0, 128, 128);
     const px = img.data;
     for (let i = 0; i < px.length; i += 4) {
@@ -44,12 +48,7 @@ async function tintedIcon(type: AlertType | undefined): Promise<string> {
     }
     g.putImageData(img, 0, 0);
     const blob = await canvas.convertToBlob({ type: 'image/png' });
-    const url = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result as string);
-      reader.onerror = () => reject(reader.error);
-      reader.readAsDataURL(blob);
-    });
+    const url = `data:image/png;base64,${bytesToBase64(new Uint8Array(await blob.arrayBuffer()))}`;
     iconCache.set(type, url);
     return url;
   } catch {
@@ -95,7 +94,7 @@ export function fromGavriel(sender: { url?: string | undefined; tab?: { url?: st
 
 export function installNotifications(): void {
   chrome.runtime.onMessage.addListener((message: unknown, sender?: chrome.runtime.MessageSender) => {
-    const m = message as { type?: string; alerts?: unknown } | null;
+    const m = asRecord(message);
     if (m?.type === 'gv-alerts' && Array.isArray(m.alerts)) {
       if (!fromGavriel(sender)) return false;
       notifyAlerts(m.alerts.filter(isAlert).slice(0, 200));
@@ -109,8 +108,7 @@ export function installNotifications(): void {
     let accountId = accountOf.get(id);
     if (!accountId) {
       try {
-        const saved = (await chrome.storage.session.get(NOTIF_KEY))[NOTIF_KEY] as Record<string, unknown> | undefined;
-        const value = saved?.[id];
+        const value = asRecord((await chrome.storage.session.get(NOTIF_KEY))[NOTIF_KEY])?.[id];
         if (typeof value === 'string') accountId = value;
       } catch {
         /* sin respaldo: abre el panel */
