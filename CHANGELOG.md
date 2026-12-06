@@ -8,6 +8,16 @@ tag `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-06
+
+### Security
+- `ws` forzado a ^8.23.1 (GHSA-37g9-w4hg-h9qr, transitivo de socket.io-client).
+
+### Fixed (release)
+- El instalador no falla si el ejecutable anterior sigue en uso (MCP abierto en Claude Code).
+- Tests: el modo de aprobación destructiva ya no se filtra entre archivos (fallaba en macOS).
+- Regresión: diff legible y checks al día (25/25 contra el backend real).
+
 ### Fixed
 - `isoDateTime` rejected every real date (regex without backslashes): `dateFrom`/`dateTo`/`validFrom`/`validUntil`/`readAt` in 17 parameters.
 - Pending-events poller never detected anything: `accounts-with-pending-events` returns `{data:[{account,…}]}` and it read a bare array / `item.id`. Same bug made `get_pending_events_dashboard` query every pending event for each row and `triage_events` query `accountId=undefined`.
