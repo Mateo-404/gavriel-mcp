@@ -43,6 +43,8 @@ tag `vX.Y.Z`.
 
 ### Fixed (CLI / packaging / docs)
 - CLI input: single shared readline (piped stdin no longer loses lines); EOF exits 1 ("Entrada cerrada"), Ctrl-C exits 130; hidden prompt reads the same reader without TTY.
+- `gavriel login`: `console.error` replaced by `process.stderr.write` for the retry warning, so the Bun runner (CI `bun test` stubs `process.stderr.write`) captures it on Windows; the warning path is now runner-agnostic.
+- CLI interactive menu: redraws a clean screen (clear + logo + status) before each step and between actions; logo animation runs once per session (first screen) instead of on every redraw.
 - `gavriel login` authenticates with the candidate password before persisting anything; failed logins and 2FA failures keep the previous password/profile; a profile name taken by a different email is refused unless `--profile` is given; derived names are sanitized.
 - `gavriel doctor`: live login is opt-in (`--online`); every step reports `FALLA` instead of crashing; exit 1 on any failure.
 - CLI flag validation (`--limit` 1..200, `--role`, `--toolsets`, `--api-base`), duplicate/missing `-p` rejected with short errors, prototype-safe profile lookups.
