@@ -1,34 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { installRtcFix, sanitizeSdp } from '../src/content/rtc-fix';
+import { installRtcFix } from '../src/content/rtc-fix';
 
-const offer = [
-  'v=0',
-  'o=- 1 1 IN IP6 fe80::1234:abcd',
-  'c=IN IP6 fe80::1234:abcd',
-  'm=audio 4000 RTP/SAVPF 0 2 8 101',
-  'a=rtpmap:0 PCMU/8000',
-  'a=rtpmap:2 G726-32/8000',
-  'a=fmtp:2 something',
-  'a=rtpmap:8 PCMA/8000',
-  'm=video 4002 RTP/AVP 99',
-  '',
-].join('\r\n');
-
-describe('sanitizeSdp', () => {
-  test('saca IPv6 link-local, apaga el video y quita el payload 2', () => {
-    const out = sanitizeSdp(offer);
-    expect(out).not.toContain('fe80');
-    expect(out).toContain('IN IP4 0.0.0.0');
-    expect(out).toContain('m=video 0');
-    expect(out).toContain('m=audio 4000 RTP/SAVPF 0 8 101');
-    expect(out).not.toContain('G726-32');
-    expect(out).not.toContain('a=fmtp:2');
-  });
-  test('una oferta sana queda idéntica', () => {
-    const fine = 'v=0\r\nm=audio 4000 RTP/SAVPF 0 8\r\na=rtpmap:0 PCMU/8000\r\n';
-    expect(sanitizeSdp(fine)).toBe(fine);
-  });
-});
+const offer = 'v=0\r\no=- 1 1 IN IP6 fe80::1234:abcd\r\nm=audio 4000 RTP/SAVPF 0 2 8\r\nm=video 4002 RTP/AVP 99\r\n';
 
 describe('installRtcFix', () => {
   const make = () => {
@@ -41,13 +14,12 @@ describe('installRtcFix', () => {
     return { proto, seen, listeners };
   };
 
-  test('limpia las ofertas y deja pasar las respuestas tal cual', async () => {
+  test('el SDP pasa intacto: Gavriel ya lo limpia por su cuenta', async () => {
     const { proto, seen } = make();
     installRtcFix({ proto: proto as never });
-    await proto.setRemoteDescription({ type: 'offer', sdp: offer });
-    await proto.setRemoteDescription({ type: 'answer', sdp: offer });
-    expect(seen[0]!.sdp).not.toContain('fe80');
-    expect(seen[1]!.sdp).toBe(offer);
+    const d = { type: 'offer' as const, sdp: offer };
+    await proto.setRemoteDescription(d);
+    expect(seen[0]).toBe(d);
   });
 
   test('al llegar la pista remota reanuda el audio pausado', async () => {
