@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
 import { installNetTap } from '../../src/content/net-tap';
 import { until } from '../until';
 
@@ -246,7 +246,7 @@ describe('ráfagas: pedidos idénticos', () => {
     expect(hits(url)).toBe(1);
   });
 
-  test('pending-events: se reutiliza 2 s sin avisos; con un aviso del socket se pide de nuevo', async () => {
+  test('pending-events: se reutiliza (hasta 15 s) sin avisos; con un aviso del socket se pide de nuevo', async () => {
     ws.push('3');
     await pageGet(pending);
     await pageGet(pending);
@@ -281,4 +281,42 @@ describe('ráfagas: pedidos idénticos', () => {
     await pageGet(url);
     expect(hits(url)).toBe(2);
   });
+});
+
+describe('reconexión y tiempo real caído', () => {
+  const pending = '/api/events/accounts-with-pending-events';
+  const plain = reply;
+  beforeAll(() => {
+    reply = (url) => (url.includes('pending') ? `sin-json-${network.length}` : plain(url));
+  });
+  afterAll(() => {
+    reply = plain;
+    setSystemTime();
+  });
+
+  test('un socket nuevo (reconexión) descarta lo guardado: el pedido siguiente sale a la red', async () => {
+    const first = new FakeWs();
+    first.send('2');
+    first.push('3');
+    const before = hits(pending);
+    await pageGet(pending);
+    await pageGet(pending);
+    expect(hits(pending)).toBe(before + 1); // socket vivo y callado: se reutiliza
+    const again = new FakeWs();
+    again.send('2'); // Gavriel abrió otro socket: se reconectó
+    again.push('3');
+    await pageGet(pending);
+    expect(hits(pending)).toBe(before + 2);
+  });
+
+  test('si el socket deja de responder se marca <html data-gv-socket-down> y se quita al volver', async () => {
+    const ws = new FakeWs();
+    ws.send('2');
+    ws.push('3');
+    setSystemTime(new Date(Date.now() + 40_000)); // 40 s sin ningún mensaje
+    expect(await until(() => document.documentElement.hasAttribute('data-gv-socket-down'), 6000)).toBe(true);
+    setSystemTime();
+    ws.push('3');
+    expect(await until(() => !document.documentElement.hasAttribute('data-gv-socket-down'), 6000)).toBe(true);
+  }, 15_000);
 });

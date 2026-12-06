@@ -70,6 +70,7 @@ export const KEYWORDS: Readonly<Record<string, string>> = {
   'opt-notify': 'notificaciones avisos navegador windows eventos',
   'opt-noanim': 'animaciones movimiento transiciones rendimiento',
   'opt-lite': 'modo ahorro rendimiento liviano cpu',
+  'opt-alarmnew': 'alarma sonido repetir nuevo evento sonar solo',
   'opt-media': 'musica spotify youtube reproductor barra',
   'opt-index': 'indice cuentas busqueda llamada entrante contactos',
   'index-clear': 'borrar eliminar indice datos clientes privacidad telefonos limpiar',

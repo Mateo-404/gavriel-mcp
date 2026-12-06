@@ -41,6 +41,7 @@ const SWITCH_IDS: Record<Exclude<SwitchKey, 'muteEnabled'>, string> = {
   accountHighlight: 'opt-keys',
   closeSelected: 'opt-closesel',
   observationTip: 'opt-obstip',
+  alarmOnlyNew: 'opt-alarmnew',
 };
 const SWITCHES = (Object.entries(SWITCH_IDS) as [keyof typeof SWITCH_IDS, string][]).map(([key, id]) => ({ key, id }));
 

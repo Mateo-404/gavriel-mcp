@@ -6,6 +6,7 @@
 import { FRIENDLY_SOUND_NAMES, type Settings } from '../shared/constants';
 import { readSetting, readSettings, touches, writeSettings } from '../shared/storage';
 import { SOUND_FILES_INDEX, sanitizeIndex, type SoundFileIndex } from '../shared/sound-files';
+import { GAVRIEL_MONITORING_KEY, gavrielAudioOff } from '../shared/gavriel-audio';
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -142,3 +143,19 @@ chrome.storage.onChanged.addListener((changes, area) => {
 $('replace-sounds').addEventListener('click', () => {
   void chrome.tabs.create({ url: chrome.runtime.getURL('options/options.html#sonidos') }).finally(() => window.close());
 });
+
+// ---- Audio propio de Gavriel (el parlante del panel): si está apagado no suena nada, haga lo que haga el silenciador ----
+void chrome.tabs
+  .query({ active: true, currentWindow: true })
+  .then(async ([tab]) => {
+    if (!tab?.id || !tab.url?.startsWith('https://app.gavriel.com.ar/')) return;
+    const [result] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: (key: string) => localStorage.getItem(key), // solo lee esa clave
+      args: [GAVRIEL_MONITORING_KEY],
+    });
+    $('gavriel-audio-off').hidden = !gavrielAudioOff(result?.result as string | null | undefined);
+  })
+  .catch(() => {
+    /* sin pestaña de Gavriel o sin permiso: no se avisa nada */
+  });

@@ -1,6 +1,23 @@
 /* Gavriel Tools - atajos. Los indicadores viven dentro de cada componente
    (junto al botón de llamar, dentro de Colgar/Atender/Llamar) y no capturan clics. */
 
+/* Tiempo real caído (net-tap.ts): el socket de Gavriel funcionó y dejó de responder. Discreto, arriba al centro, sin tapar clics */
+html[data-gv-socket-down] body::after {
+  content: 'Tiempo real sin conexión: los avisos pueden demorar';
+  position: fixed;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483000;
+  padding: 3px 10px;
+  border-radius: 6px;
+  font: 600 12px/1.4 Geist, system-ui, sans-serif;
+  color: var(--destructive-foreground, #fff);
+  background: var(--destructive, #dc2626);
+  pointer-events: none;
+}
+
+
 /* Gavriel le da al recuadro de la página min-height: calc(100vh - 6.5rem) con
    box-sizing content-box: el relleno y el borde se suman encima y la página
    tiene ~160 px de scroll aunque esté vacía. Con border-box mide justo la
@@ -767,3 +784,4 @@ html[data-gv-comfort][data-gv-comfort-size="xl"] .monitoring-panel-event-card,
 html[data-gv-comfort][data-gv-comfort-size="xl"] .account-analysis-event-item { zoom: 1.14; }
 html[data-gv-comfort][data-gv-comfort-size="m"] .monitoring-panel-event-card,
 html[data-gv-comfort][data-gv-comfort-size="m"] .account-analysis-event-item { zoom: 1; }
+

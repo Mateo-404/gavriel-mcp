@@ -394,6 +394,14 @@
       <section id="sonidos" class="block" aria-labelledby="h-sonidos">
         <h2 id="h-sonidos">Sonidos</h2>
         <p class="lead">Qué sonidos se silencian se elige desde el ícono de Gavriel Tools en la barra del navegador. Acá podés además <strong>reemplazar</strong> cualquier sonido por un archivo tuyo (mp3, wav, ogg o m4a, hasta 1,5 MB): Gavriel lo reproduce en su lugar, con las mismas repeticiones, aunque el original esté silenciado. El archivo queda guardado solo en este navegador.</p>
+        <label class="row" for="opt-alarmnew">
+          <span class="row-text">
+            <strong>Alarma solo con eventos nuevos</strong>
+            <small>Gavriel vuelve a tocar las alarmas del panel con cada refresco (cada 5 a 20 s) aunque no haya nada nuevo. Con esto suenan solo durante 40 s después de que llega un evento nuevo. Viene apagado: si tenés dudas, dejalo así (ante cualquier falla, suena igual).</small>
+          </span>
+          <input type="checkbox" id="opt-alarmnew" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
         <p class="summary" id="sounds-summary"></p>
         <div class="sound-files" id="sound-files"></div>
         <p class="note" id="sound-files-msg" role="status" aria-live="polite"></p>
