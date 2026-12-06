@@ -37,11 +37,23 @@ function reader(): Interface {
   return r;
 }
 
-// Cierra el lector (idempotente); se llama al terminar el CLI para que stdin no retenga el proceso.
-export function closeInput(): void {
-  rl?.removeAllListeners("close");
-  rl?.close();
-  rl = undefined;
+// Cierra el lector (idempotente). release=true al salir del CLI para no retener el proceso.
+export function closeInput(release = false): void {
+  if (rl) {
+    rl.removeAllListeners();
+    rl.close();
+    rl = undefined;
+  }
+  ended = false;
+  buffered.length = 0;
+  for (const w of waiters.splice(0)) w.reject(new InputError("Entrada cerrada", 1));
+  try { if (process.stdin.isTTY) process.stdin.setRawMode(false); } catch { /* ignore */ }
+  try { process.stdin.pause(); } catch { /* ignore */ }
+  if (release) {
+    // En TTY el handle de stdin puede mantener vivo el event loop; soltarlo al salir.
+    try { (process.stdin as NodeJS.ReadStream & { unref?: () => void }).unref?.(); } catch { /* ignore */ }
+    try { process.stdin.destroy(); } catch { /* ignore */ }
+  }
 }
 
 export function ask(question: string): Promise<string> {
