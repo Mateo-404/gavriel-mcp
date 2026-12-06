@@ -215,7 +215,7 @@ export async function login(ctx: Ctx): Promise<void> {
       const badCode = /Código 2FA rechazado|2FA falló/.test(msg);
       askPassword = !badCode; // código malo: se reutiliza el password y se pide solo el código
       codeFlag = undefined; // un --code ya usado no sirve de nuevo
-      console.error(ui.line("warn", `${badCode ? "Código 2FA incorrecto" : "Email o password incorrectos"} (intento ${attempt}/${MAX_LOGIN_TRIES}). Probá de nuevo o Ctrl-C para salir.`));
+      process.stderr.write(`${ui.line("warn", `${badCode ? "Código 2FA incorrecto" : "Email o password incorrectos"} (intento ${attempt}/${MAX_LOGIN_TRIES}). Probá de nuevo o Ctrl-C para salir.`)}${process.platform === "win32" ? "\r\n" : "\n"}`);
     }
   }
   if (!storePassword(email, password)) {
