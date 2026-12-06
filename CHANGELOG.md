@@ -8,6 +8,11 @@ tag `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-06
+
+### Fixed
+- Release: el smoke test darwin-x64 corre en `macos-15-intel` (`macos-13` fue retirado y dejaba el release en cola; v1.3.0 no llegó a publicarse).
+
 ## [1.3.0] - 2026-12-06
 
 ### Security
