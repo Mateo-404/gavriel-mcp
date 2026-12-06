@@ -40,6 +40,7 @@ const SWITCH_IDS: Record<Exclude<SwitchKey, 'muteEnabled'>, string> = {
   comfortUi: 'opt-comfort',
   accountHighlight: 'opt-keys',
   closeSelected: 'opt-closesel',
+  closeWheel: 'opt-closewheel',
   observationTip: 'opt-obstip',
   alarmOnlyNew: 'opt-alarmnew',
 };

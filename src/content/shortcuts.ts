@@ -39,6 +39,8 @@ import { createMascot } from './mascot';
 import { createDialogConfirm, runAfterEnd, watchInterventionEnd } from './dialog-confirm';
 import { createIndexFeature } from './index-feature';
 import { createActionCaller, createCloseSelected } from './close-selected';
+import { createCloseWheel } from './close-wheel';
+import { spaNavigate } from './round-return';
 import { type PrimaryAction, planPrimary } from './ctrl-enter';
 import { installKeyHighlight } from './key-highlight';
 import { createRoundNext } from './round-next';
@@ -182,6 +184,23 @@ function main(): void {
     byNumber: indexFeature.byNumber,
     toast,
     clearSelection: () => [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => !b.disabled && visible(b) && ownText(b) === 'Limpiar')?.click(),
+  });
+  // Rueda de cierre con plantillas («.» en la cuenta): ver close-wheel.ts
+  const closeWheel = createCloseWheel({
+    call: createActionCaller(),
+    accountId: currentAccountId,
+    accountName: (id) => dataStore.account(id)?.name,
+    knownName: () => {
+      const id = currentAccountId();
+      return id ? dataStore.lastCalledName(id) : null;
+    },
+    findName: () => copyLastContact.resolve(),
+    toast,
+    onClosed: (id) => {
+      mascot.cheer();
+      round.forget(false, id);
+    },
+    navigate: spaNavigate,
   });
   // Cartelito con el motivo de observación al pasar el mouse por una tarjeta de «En observación»: ver observation-tip.ts
   const observationTip = createObservationTip({ call: createActionCaller(), byNumber: indexFeature.byNumber });
@@ -496,6 +515,7 @@ function main(): void {
     if (!keysOn() || event.isComposing || event.repeat || event.metaKey) return;
     // Con la ventana del cierre rápido abierta, Ctrl+Enter y Esc son de ella y de nadie más
     if (closeSelected.onKey(event)) return;
+    if (closeWheel.onKey(event)) return;
     const command = classifyKey(keyOf(event));
     if (command) runCommand(command, event);
   });
@@ -588,6 +608,13 @@ function main(): void {
           backButton()?.click();
         }
         return;
+      // «.» solo, dentro de una cuenta y sin escribir en un campo ni tener un diálogo abierto: la rueda de cierre con plantillas
+      case 'closeWheel':
+        if (currentAccountId() && !isEditable(event.target) && !dialogOpen()) {
+          consume(event);
+          closeWheel.open();
+        }
+        return;
       case 'ctrlEnter': {
         const action = plan();
         if (action) {
@@ -644,6 +671,7 @@ function main(): void {
     accountIndex: (value) => indexFeature.setEnabled(value),
     mascot: (value) => mascot.setEnabled(value),
     closeSelected: (value) => closeSelected.setEnabled(value),
+    closeWheel: (value) => closeWheel.setEnabled(value),
     observationTip: (value) => observationTip.setEnabled(value),
   });
 

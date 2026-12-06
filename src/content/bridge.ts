@@ -23,7 +23,7 @@ const root = document.documentElement;
 
 /** Interruptores visuales: el CSS (shortcuts.css) actúa según estos atributos de <html>. */
 function applyLook(
-  settings: Pick<Settings, 'hideSoundBanner' | 'hideToasts' | 'comfortUi' | 'comfortSize' | 'comfortFont' | 'plainEvents' | 'hideGridView' | 'liteMode' | 'localFonts' | 'dedupeAccount' | 'disableAnimations' | 'blockPush' | 'accountHighlight' | 'closeSelected' | 'observationTip' | 'alarmOnlyNew'>,
+  settings: Pick<Settings, 'hideSoundBanner' | 'hideToasts' | 'comfortUi' | 'comfortSize' | 'comfortFont' | 'plainEvents' | 'hideGridView' | 'liteMode' | 'localFonts' | 'dedupeAccount' | 'disableAnimations' | 'blockPush' | 'accountHighlight' | 'closeSelected' | 'closeWheel' | 'observationTip' | 'alarmOnlyNew'>,
 ): void {
   setLocalFonts(settings.localFonts);
   // Interruptor → atributo de <html> (el CSS y el mundo de la página leen estos atributos; ver shared/html-attrs.ts)
@@ -35,7 +35,7 @@ function applyLook(
     [ATTR.noToast, settings.hideToasts],
     [ATTR.keys, settings.accountHighlight],
     // El puente de lectura/escritura de la página solo trabaja con este atributo: lo prende el cierre rápido o el cartelito de observación
-    [ATTR.closeSel, settings.closeSelected || settings.observationTip],
+    [ATTR.closeSel, settings.closeSelected || settings.closeWheel || settings.observationTip],
     [ATTR.alarmNew, settings.alarmOnlyNew],
     [ATTR.comfort, settings.comfortUi],
     [ATTR.plain, settings.plainEvents],
@@ -79,7 +79,7 @@ void load();
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && 'netStatus' in changes) void showNetStatus();
-  if (touches(changes, area, 'muteEnabled', 'mutedSounds', 'soundVolumes', 'hideSoundBanner', 'hideToasts', 'comfortUi', 'comfortSize', 'comfortFont', 'plainEvents', 'hideGridView', 'liteMode', 'localFonts', 'dedupeAccount', 'disableAnimations', 'blockPush', 'accountHighlight', 'closeSelected', 'observationTip', 'alarmOnlyNew')) void load();
+  if (touches(changes, area, 'muteEnabled', 'mutedSounds', 'soundVolumes', 'hideSoundBanner', 'hideToasts', 'comfortUi', 'comfortSize', 'comfortFont', 'plainEvents', 'hideGridView', 'liteMode', 'localFonts', 'dedupeAccount', 'disableAnimations', 'blockPush', 'accountHighlight', 'closeSelected', 'closeWheel', 'observationTip', 'alarmOnlyNew')) void load();
 });
 
 // Sonidos de reemplazo: se leen del almacenamiento y se le pasan a mute.ts como JSON {nombre: dataURL}

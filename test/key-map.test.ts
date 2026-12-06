@@ -32,6 +32,8 @@ describe('tabla de atajos', () => {
     [k('Enter', 'Enter'), 'enter'],
     [k('Escape', 'Escape'), 'escape'],
     [k('Enter', 'Enter', { ctrlKey: true }), 'ctrlEnter'],
+    [k('.', 'Period'), 'closeWheel'],
+    [k(',', 'NumpadDecimal'), 'closeWheel'],
   ] as const)('%#: %o → %s', (key, expected) => expect(kind(key)).toBe(expected));
 
   test('AltGr (Ctrl+Alt), Meta, composición y Shift suelto no son atajos', () => {

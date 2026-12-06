@@ -31,6 +31,8 @@ if (!CHROME) throw new Error('No encontré Chrome: definí CHROME_PATH');
 const HOST = 'app.gavriel.com.ar';
 const NUL = String.fromCharCode(0);
 const hits: Record<string, number> = {};
+/** Lo que recibió el PATCH de cierre de intervenciones (rueda de plantillas). */
+const patches: { path: string; body: unknown }[] = [];
 let pendingCalls = 0;
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
@@ -117,6 +119,23 @@ self.addEventListener('message', (e) => e.source.postMessage({ seen }));`);
   if (path === '/__axios.js') {
     res.writeHead(200, { 'content-type': 'application/javascript' });
     return res.end(readFileSync(join(process.cwd(), 'node_modules/axios/dist/axios.min.js')));
+  }
+  if (path === '/api/intervention-categories/active') {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    return res.end(JSON.stringify({ data: [{ id: 'c21', name: '21.No confirmada (SIN AVISO A 911)', color: '#5297ff' }, { id: 'c22', name: '22.Falsa Alerta - Cancelada-Desactivada (SIN AVISO A 911)', color: '#5297ff' }, { id: 'c90', name: '90.No confirmada Falla Tecnica-usar con cautela-No Abusar', color: '#ffdd00' }] }));
+  }
+  if (path === '/api/interventions/account/acc1/open') {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    return res.end(JSON.stringify({ openIntervention: { id: 'int-acc1', closedAt: null, currentStatus: 'in_progress' }, pendingEventsCount: 1 }));
+  }
+  if (path === '/api/interventions/int-acc1' && req.method === 'PATCH') {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    return req.on('end', () => {
+      patches.push({ path, body: JSON.parse(raw) });
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{}');
+    });
   }
   if (path === '/api/interventions/start' && req.method === 'POST') {
     res.writeHead(200, { 'content-type': 'application/json' });
@@ -445,6 +464,19 @@ try {
   out.mic.trasColgar = await micView();
   out.sipClicks = await evalJs('window.__sipClicks');
   out.sipToast = await toast();
+  // --- Rueda de cierre con plantillas: «.» y un número cierran la intervención contra la API y vuelven al panel sin recargar
+  await evalJs("document.activeElement?.blur?.()");
+  await evalJs("axios.get('/api/accounts/acc1', { headers: { Authorization: 'Bearer prueba' } }).then(() => 1)"); // la página manda su sesión (el puente la usa en memoria)
+  await evalJs("window.__sinRecarga = 'misma-pagina'");
+  await key('keyDown', '.', 'Period', 190, 0, '.'); await key('keyUp', '.', 'Period', 190, 0);
+  await sleep(300);
+  out.wheel = { abierta: await evalJs("document.querySelectorAll('.gv-wheel-slice').length") };
+  await key('keyDown', '7', 'Digit7', 55, 0, '7'); await key('keyUp', '7', 'Digit7', 55, 0);
+  await sleep(1500);
+  out.wheel.patches = patches;
+  out.wheel.ruta = await evalJs('location.pathname');
+  out.wheel.misma = await evalJs('window.__sinRecarga');
+  out.wheel.cerrada = await evalJs("document.querySelectorAll('.gv-wheel').length");
   out.netStatus = await evalJs(`document.documentElement.getAttribute('data-gv-net')`);
   ws.close();
 } catch (e) {
@@ -530,6 +562,11 @@ assert.equal(out.dial.marcadorTrasOtro, '347');
 assert.equal(out.sipClicks.hangup, 1, 'Ctrl+Enter debía llamar una vez a hangup() del softphone');
 assert.equal(out.sipClicks.panel, 0, 'no debía abrir el panel del softphone');
 assert.equal(out.sipToast, 'Llamada cortada');
+assert.equal(out.wheel.abierta, 7, '«.» dentro de una cuenta debía abrir la rueda con siete plantillas');
+assert.deepEqual(out.wheel.patches, [{ path: '/api/interventions/int-acc1', body: { currentStatus: 'closed', categoryId: 'c90', resolution: 'Dispositivo Restaura la Comunicación Correctamente.' } }], 'el 7 debía cerrar con la categoría 90 y su resolución');
+assert.equal(out.wheel.ruta, '/monitoring-panel', 'tras cerrar debía volver al panel');
+assert.equal(out.wheel.misma, 'misma-pagina', 'volver al panel no debe recargar la página');
+assert.equal(out.wheel.cerrada, 0, 'la rueda debía cerrarse');
 const net = JSON.parse(out.netStatus ?? '{}');
 assert.deepEqual([...(net.rulesets ?? [])].sort(), ['cache', 'fonts', 'push'], 'el fondo debe publicar las reglas activas');
 assert.equal(net.dynamic, 3, 'el fondo debe publicar los sonidos bloqueados');

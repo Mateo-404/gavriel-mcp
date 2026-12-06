@@ -11,7 +11,7 @@ import { gzipSync } from 'node:zlib';
 const KB = 1024;
 /** Tope de gzip por archivo, en bytes (ruta relativa a `dist/`). */
 export const FILE_BUDGET: Record<string, number> = {
-  'content/main.js': 51 * KB, // medido 45,4 KB
+  'content/main.js': 53 * KB, // medido 45,4 KB; 51,8 KB en v0.75.0 (rueda de cierre con plantillas)
   'content/mute.js': 18 * KB, // 11,9 KB en v0.58; 14,4 KB en v0.68 (ronda: voz por llamada) + llamada de la ronda desde cualquier pantalla
   'content/bridge.js': 9 * KB, // 6,9 KB; 8,0 KB en v0.70.7 (tipografías por FontFace: el service worker de Gavriel ya no ve URL chrome-extension://)
   'content/music.js': 4 * KB, // 3,1 KB
@@ -20,7 +20,7 @@ export const FILE_BUDGET: Record<string, number> = {
   'content/shortcuts.css': 8 * KB, // 6,9 KB
 };
 /** Tope del total de JS (todo `dist/`), en bytes. Medido ≈ 97 KB. */
-export const TOTAL_JS_BUDGET = 110 * KB;
+export const TOTAL_JS_BUDGET = 112 * KB;
 
 const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {
