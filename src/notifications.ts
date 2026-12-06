@@ -6,8 +6,7 @@
  *  - `gv-test-alert`: el botón «Probar aviso» de Ajustes.
  *  - Al tocar un aviso se abre la cuenta (en la pestaña de Gavriel que ya existe, o en una nueva).
  */
-import { ALERT_COLORS, type Alert, type AlertType, hexRgb, isAlertType, limitBurst } from './shared/event-alerts';
-import { bytesToBase64 } from './shared/font-bytes';
+import { type Alert, isAlertType, limitBurst } from './shared/event-alerts';
 import { asRecord } from './shared/schema';
 import { TEST_ALERT, accountUrl, buildNotification, buildSummary } from './shared/notification';
 
@@ -20,69 +19,31 @@ const isAlert = (value: unknown): value is Alert => {
   return a !== null && isAlertType(a.type) && typeof a.accountId === 'string' && typeof a.code === 'string' && typeof a.added === 'number';
 };
 
-const NOTIFICATION_MS = 7000;
-const iconCache = new Map<string, string>();
+/** Ruta relativa al paquete: Chrome la resuelve sin pedir nada (ni fetch ni canvas). */
+const ICON = 'icons/icon128.png';
 
-/** Ícono de la extensión con el fondo oscuro del color del tipo (Chrome no permite colorear la notificación en sí). */
-async function tintedIcon(type: AlertType | undefined): Promise<string> {
-  const plain = chrome.runtime.getURL('icons/icon128.png');
-  if (!type) return plain;
-  const cached = iconCache.get(type);
-  if (cached) return cached;
-  try {
-    const bitmap = await createImageBitmap(await (await fetch(plain)).blob());
-    const canvas = new OffscreenCanvas(128, 128);
-    const g = canvas.getContext('2d')!;
-    g.drawImage(bitmap, 0, 0, 128, 128);
-    // Solo el fondo oscuro toma el color del tipo; el escudo (claro) queda como está
-    const rgb = hexRgb(ALERT_COLORS[type]);
-    if (!rgb) return plain;
-    const [cr, cg, cb] = rgb;
-    const img = g.getImageData(0, 0, 128, 128);
-    const px = img.data;
-    for (let i = 0; i < px.length; i += 4) {
-      const t = 1 - Math.min(1, Math.max(px[i]!, px[i + 1]!, px[i + 2]!) / 110); // 1 = negro, 0 = claro
-      px[i] = px[i]! * (1 - t) + cr * t;
-      px[i + 1] = px[i + 1]! * (1 - t) + cg * t;
-      px[i + 2] = px[i + 2]! * (1 - t) + cb * t;
-    }
-    g.putImageData(img, 0, 0);
-    const blob = await canvas.convertToBlob({ type: 'image/png' });
-    const url = `data:image/png;base64,${bytesToBase64(new Uint8Array(await blob.arrayBuffer()))}`;
-    iconCache.set(type, url);
-    return url;
-  } catch {
-    return plain;
-  }
-}
-
-function show(spec: { id: string; title: string; message: string; contextMessage: string; requireInteraction: boolean }, accountId?: string, type?: AlertType): void {
+/**
+ * Se manda solo `title`, `message` e ícono, que Windows y Linux (Mint/Cinnamon, vía libnotify) muestran siempre:
+ * `contextMessage` en Linux puede no verse, así que el detalle va como segunda línea del mensaje. El tiempo en
+ * pantalla lo decide el sistema (Windows unos 5 s, Cinnamon su ajuste) y el aviso queda en su centro de
+ * notificaciones, desde donde también abre la cuenta. Sin temporizadores que mantengan despierto el fondo.
+ */
+function show(spec: { id: string; title: string; message: string; contextMessage: string }, accountId?: string): void {
   if (accountId) {
     accountOf.set(spec.id, accountId);
     if (accountOf.size > 50) accountOf.delete(accountOf.keys().next().value as string);
     // El fondo (service worker) puede apagarse entre el aviso y el clic: se guarda también en la sesión del navegador
     void chrome.storage.session?.set({ [NOTIF_KEY]: Object.fromEntries(accountOf) }).catch(() => {});
   }
-  void tintedIcon(type).then((iconUrl) => {
-    chrome.notifications.create(spec.id, {
-      type: 'basic',
-      iconUrl,
-      title: spec.title,
-      message: spec.message,
-      contextMessage: spec.contextMessage,
-      priority: 2,
-      requireInteraction: false,
-    });
-    // Como mucho 7 s en pantalla (el aviso queda en el centro de notificaciones del sistema)
-    setTimeout(() => chrome.notifications.clear(spec.id), NOTIFICATION_MS);
-  });
+  const message = spec.contextMessage ? `${spec.message}\n${spec.contextMessage}` : spec.message;
+  chrome.notifications.create(spec.id, { type: 'basic', iconUrl: ICON, title: spec.title, message, priority: 2 });
 }
 
 export function notifyAlerts(alerts: readonly Alert[], now = Date.now()): void {
   const { show: shown, summarized, sent } = limitBurst(alerts, sentAt, now);
   sentAt = sent;
   const total = alerts.length;
-  for (const alert of shown) show(buildNotification(alert, total), alert.accountId, alert.type);
+  for (const alert of shown) show(buildNotification(alert, total), alert.accountId);
   if (summarized > 0) show(buildSummary(summarized));
 }
 
@@ -99,7 +60,7 @@ export function installNotifications(): void {
       if (!fromGavriel(sender)) return false;
       notifyAlerts(m.alerts.filter(isAlert).slice(0, 200));
     } else if (m?.type === 'gv-test-alert' && (fromGavriel(sender) || (sender?.url ?? '').startsWith(chrome.runtime.getURL('')))) {
-      show(buildNotification(TEST_ALERT, 0), undefined, TEST_ALERT.type);
+      show(buildNotification(TEST_ALERT, 0));
     }
     return false;
   });
