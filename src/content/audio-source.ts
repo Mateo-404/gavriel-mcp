@@ -48,3 +48,16 @@ export function installAudioSource(deps: AudioSourceDeps): AudioSource {
   });
   return { silent };
 }
+
+/**
+ * `play()` de un sonido silenciado sin pasar por el reproductor de Chrome: se resuelve y avisa `play` y `ended` en la
+ * vuelta siguiente, como un sonido que sonó y terminó. (Con el reproductor de verdad, en una pestaña de fondo Chrome lo
+ * pausaba «para ahorrar energía» y Gavriel dejaba un AbortError en la consola.)
+ */
+export function finishSilently(el: HTMLMediaElement): Promise<void> {
+  setTimeout(() => {
+    el.dispatchEvent(new Event('play'));
+    el.dispatchEvent(new Event('ended'));
+  }, 0);
+  return Promise.resolve();
+}

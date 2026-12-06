@@ -28,3 +28,17 @@ describe('sonidos silenciados sin pedido ni error', () => {
     }
   });
 });
+
+test('play() silenciado: se resuelve sin el reproductor y avisa play y ended', async () => {
+  const { finishSilently } = await import('../../src/content/audio-source');
+  const el = document.createElement('audio');
+  let nativeCalls = 0;
+  el.play = () => (nativeCalls++, Promise.resolve());
+  const seen: string[] = [];
+  el.addEventListener('play', () => seen.push('play'));
+  el.addEventListener('ended', () => seen.push('ended'));
+  await finishSilently(el);
+  await new Promise((r) => setTimeout(r, 10));
+  expect(seen).toEqual(['play', 'ended']);
+  expect(nativeCalls).toBe(0);
+});

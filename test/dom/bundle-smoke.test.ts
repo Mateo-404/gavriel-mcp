@@ -17,10 +17,8 @@ describe('humo: los content scripts minificados arrancan sin errores', () => {
     expect(document.documentElement.getAttribute('data-gavriel-mute')).toBe('1');
     expect(document.documentElement.hasAttribute('data-gv-nobanner')).toBe(true);
     expect(document.documentElement.hasAttribute('data-gv-plain')).toBe(true);
-    // las tipografías locales se inyectan al instante, con URLs de la extensión y sin pedir nada afuera
-    const fonts = document.getElementById('gv-fonts')?.textContent ?? '';
-    expect(fonts).toContain('url("chrome-extension://test-extension/fonts/geist-latin.woff2")');
-    expect(fonts).not.toContain('https://');
+    // las tipografías locales se cargan con FontFace desde los archivos de la extensión (sin URL que pida la página)
+    expect(await until(() => [...(document.fonts as unknown as Set<FontFace>)].some((f) => f.family === 'Geist'))).toBe(true);
     expect(JSON.parse(document.documentElement.getAttribute('data-gavriel-muted-sounds') ?? '[]')).toContain('alarm');
     // El observador de enlaces de Google del bundle se apaga al terminar el análisis del documento: así no
     // interfiere con otros archivos de prueba que comparten este mismo documento

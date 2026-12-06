@@ -8,6 +8,8 @@ export const FIREFOX_MIN_VERSION = '128.0';
 const SITE = 'https://app.gavriel.com.ar/*';
 /** Pestañas de música que el reproductor de la barra puede controlar. */
 const MUSIC_SITES = ['https://open.spotify.com/*', 'https://music.youtube.com/*'];
+/** El CSS de Geist de Google Fonts se redirige a uno vacío de la extensión (rules/fonts.json): redirigir exige permiso de host. */
+const FONTS_CSS = 'https://fonts.googleapis.com/*';
 
 /** Versión mínima de Chrome: el código sale en JS moderno (sin transpilar a versiones viejas). */
 export const CHROME_MIN_VERSION = '120';
@@ -21,7 +23,7 @@ export function forChrome(base: Manifest, version: string): Manifest {
     // Deja el botón en gris fuera de Gavriel y las pestañas de música
     permissions: [...((base.permissions as string[] | undefined) ?? []), 'declarativeContent'],
     // Cambiar cabeceras de respuesta (caché) exige permiso sobre el sitio
-    host_permissions: [SITE, ...MUSIC_SITES],
+    host_permissions: [SITE, ...MUSIC_SITES, FONTS_CSS],
   };
 }
 
@@ -40,6 +42,6 @@ export function forFirefox(base: Manifest, version: string): Manifest {
       },
     },
     // En Firefox los permisos de sitio de un MV3 se piden aparte de los content scripts
-    host_permissions: [SITE, ...MUSIC_SITES],
+    host_permissions: [SITE, ...MUSIC_SITES, FONTS_CSS],
   };
 }

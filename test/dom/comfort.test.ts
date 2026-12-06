@@ -1,32 +1,35 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { setComfortFont } from '../../src/content/fonts';
 import { sanitizeSettings } from '../../src/shared/storage';
+import { until } from '../until';
 
 const css = readFileSync('static/content/shortcuts.css', 'utf8');
 const block = css.slice(css.indexOf('Estilo «Comodidad»'));
 
-afterEach(() => document.getElementById('gv-comfort-font')?.remove());
+beforeEach(() => (document.fonts as unknown as Set<FontFace>).clear()); // el test de humo deja caras de otra copia del bundle
+afterEach(() => setComfortFont(false));
+const families = (): string[] => [...(document.fonts as unknown as Set<FontFace>)].map((f) => f.family);
 
 describe('estilo Comodidad', () => {
-  test('la tipografía se inyecta desde la extensión (Atkinson por defecto), se cambia sin duplicarse y se retira al apagar', () => {
+  test('la tipografía se carga desde la extensión (Atkinson por defecto), se cambia sin duplicarse y se retira al apagar', async () => {
+    const count = (name: string): number => families().filter((f) => f === name).length;
     setComfortFont(true);
-    const atkinson = document.getElementById('gv-comfort-font')!;
-    expect(atkinson.textContent).toContain("font-family: 'Atkinson Hyperlegible Next'");
-    expect(atkinson.textContent).toMatch(/url\("chrome-extension:\/\/[^/]+\/fonts\/atkinson-latin\.woff2"\)/);
-    expect(atkinson.textContent).not.toContain('googleapis'); // nada de Google
+    expect(await until(() => count('Atkinson Hyperlegible Next') > 0)).toBe(true);
+    const atkinson = count('Atkinson Hyperlegible Next');
     setComfortFont(true, 'atkinson');
-    expect(document.querySelectorAll('#gv-comfort-font')).toHaveLength(1); // no se duplica
+    await new Promise((r) => setTimeout(r, 20));
+    expect(count('Atkinson Hyperlegible Next')).toBe(atkinson); // no se duplica
     setComfortFont(true, 'inter');
-    expect(document.getElementById('gv-comfort-font')!.textContent).toContain("font-family: 'Inter'");
-    setComfortFont(true, 'plex'); // cambiar de tipografía reemplaza la hoja
-    expect(document.querySelectorAll('#gv-comfort-font')).toHaveLength(1);
-    expect(document.getElementById('gv-comfort-font')!.textContent).toContain("font-family: 'IBM Plex Sans'");
-    expect(document.getElementById('gv-comfort-font')!.textContent).not.toContain("font-family: 'Inter'");
-    setComfortFont(true, 'segoe'); // la de Windows no lleva archivos: se retira la hoja anterior y no se agrega otra
-    expect(document.getElementById('gv-comfort-font')).toBeNull();
+    expect(await until(() => count('Inter') > 0)).toBe(true);
+    expect(count('Atkinson Hyperlegible Next')).toBe(0);
+    setComfortFont(true, 'plex'); // cambiar de tipografía reemplaza las caras
+    expect(await until(() => count('IBM Plex Sans') > 0)).toBe(true);
+    expect(count('Inter')).toBe(0);
+    setComfortFont(true, 'segoe'); // la de Windows no lleva archivos: se retiran las anteriores y no se agrega nada
+    expect(count('IBM Plex Sans')).toBe(0);
     setComfortFont(false);
-    expect(document.getElementById('gv-comfort-font')).toBeNull();
+    expect(families().some((f) => /Atkinson|Inter|Plex/.test(f))).toBe(false);
   });
 
   test('los archivos de las tres tipografías y sus licencias están en el paquete', () => {

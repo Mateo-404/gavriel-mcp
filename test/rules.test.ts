@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { localFontCss } from '../src/content/fonts';
+import { parseFaces } from '../src/content/fonts';
 import { MAX_RULES, RULE_ID_BASE, buildRules, syncSoundRules, type BlockRule } from '../src/shared/sound-rules';
 
 interface Rule {
-  action: { type: string; responseHeaders?: { header: string; operation: string; value?: string }[] };
+  action: { type: string; redirect?: { extensionPath: string }; responseHeaders?: { header: string; operation: string; value?: string }[] };
   condition: { urlFilter?: string; regexFilter?: string; initiatorDomains: string[]; resourceTypes?: string[] };
 }
 const load = (name: string): Promise<Rule[]> => Bun.file(`static/rules/${name}.json`).json() as Promise<Rule[]>;
@@ -32,17 +32,20 @@ describe('caché de archivos con hash', () => {
 describe('tipografías y push', () => {
   test('el CSS de Geist de Google se bloquea solo desde Gavriel (incluidos los tipos de precarga)', async () => {
     const [rule] = await load('fonts');
-    expect(rule!.action.type).toBe('block');
+    expect(rule!.action).toEqual({ type: 'redirect', redirect: { extensionPath: '/fonts/empty.css' } });
+    expect(await Bun.file('static/fonts/empty.css').exists()).toBe(true);
     expect(rule!.condition.urlFilter).toContain('fonts.googleapis.com/css2?family=Geist');
     expect(rule!.condition.initiatorDomains).toEqual(['app.gavriel.com.ar']);
     expect(rule!.condition.resourceTypes).toEqual(['stylesheet', 'xmlhttprequest', 'other', 'font']);
   });
 
-  test('localFontCss reescribe cada archivo a la URL de la extensión', async () => {
+  test('parseFaces lee cada @font-face (familia, archivo y descriptores)', async () => {
     const css = await Bun.file('static/fonts/gavriel-fonts.css').text();
-    const out = localFontCss(css, (path) => `chrome-extension://abc/${path}`);
-    expect(out).toContain('url("chrome-extension://abc/fonts/geist-latin.woff2")');
-    expect(out.match(/@font-face/g)!.length).toBe(css.match(/@font-face/g)!.length);
+    const faces = parseFaces(css);
+    expect(faces).toHaveLength(css.match(/@font-face/g)!.length);
+    expect(faces[1]).toMatchObject({ family: 'Geist', file: 'geist-latin.woff2', descriptors: { weight: '400', style: 'normal', display: 'swap' } });
+    expect(faces[1]!.descriptors.unicodeRange).toStartWith('U+0000-00FF');
+    expect(new Set(faces.map((f) => f.family))).toEqual(new Set(['Geist', 'Geist Mono']));
   });
 
   test('push: bloquea Firebase solo cuando lo pide Gavriel', async () => {

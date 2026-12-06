@@ -30,7 +30,7 @@ import { installRtcFix } from './rtc-fix';
 import { installVoiceMeter } from './voice-meter';
 import { installSipBridge } from './sip-bridge';
 import { soundNameFromUrl } from '../shared/sounds';
-import { installAudioSource } from './audio-source';
+import { finishSilently, installAudioSource } from './audio-source';
 import { SOUND_REPLACE_EVENT, SOUND_REPLACE_REQUEST, dataUrlToBlob, parseReplacements } from '../shared/sound-files';
 
 declare global {
@@ -233,6 +233,10 @@ function main(): void {
       else if (!swap && silenced(name) && this.src !== silent()) this.src = silent(); // <audio> o fuente puesta después
       track(this);
       apply(this);
+      // Silenciado: ni siquiera pasa por el reproductor de Chrome (en una pestaña de fondo lo pausaba «para ahorrar
+      // energía» y Gavriel dejaba «Error reproduciendo sonido: AbortError» en la consola). Se contesta como un sonido
+      // que sonó y terminó: la promesa se resuelve y llegan `play` y `ended`, que es lo que Gavriel espera.
+      if (!swap && silenced(name)) return finishSilently(this);
     }
     return originalPlay.call(this);
   };
