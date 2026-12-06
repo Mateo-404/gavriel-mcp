@@ -76,6 +76,27 @@ window.__music = () => ({ paused: audio.paused, volume: audio.volume, muted: aud
     return res.end(url.includes('css2') ? "@font-face{font-family:'Geist';src:url(https://fonts.gstatic.com/x.woff2)}" : Buffer.alloc(10));
   }
   if (path === '/favicon.ico') return res.writeHead(404).end();
+  if (path === '/service-worker.js') {
+    // Como el de Gavriel: ve todo lo que pide la página. Solo se mete con las URL chrome-extension:// (las anota e intenta
+    // guardarlas, que es lo que en Gavriel deja el error de Cache.put); el resto sigue de largo para no tocar las demás pruebas
+    res.writeHead(200, { 'content-type': 'application/javascript', 'cache-control': NOSTORE });
+    return res.end(`const seen = [];
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', (e) => {
+  const url = e.request.url;
+  const ext = url.startsWith('chrome-extension:');
+  if (!ext && !url.includes('fonts.googleapis.com')) return;
+  if (ext) seen.push(url.split('/').pop());
+  // Como Gavriel: primero su caché; si no está, red y se guarda (con chrome-extension:// falla el put)
+  e.respondWith(caches.match(e.request).then((hit) => hit ?? fetch(e.request).then((r) => {
+    const copy = r.clone();
+    caches.open('t').then((c) => c.put(e.request, copy)).catch(() => seen.push('error-put'));
+    return r;
+  })));
+});
+self.addEventListener('message', (e) => e.source.postMessage({ seen }));`);
+  }
   hits[path] = (hits[path] ?? 0) + 1;
   if (path === '/api/accounts/acc1') {
     res.writeHead(200, { 'content-type': 'application/json', 'x-new-token': 'token-nuevo', etag: 'W/"acc"' });
@@ -145,6 +166,7 @@ window.__mountSip = () => {
   ReactDOM.createRoot(root).render(h(SipProvider, null, h(Fab)));
 };
 </script>
+<script>if (location.search.includes('sw=1')) navigator.serviceWorker.register('/service-worker.js');</script>
 <script src="/assets/index-ABCD1234.js"></script>
 <script src="/assets/plain.js"></script>
 <script>
@@ -238,6 +260,16 @@ try {
   out.hashedInCache = await cached('/assets/index-ABCD1234.js');
   out.plainInCache = await cached('/assets/plain.js');
   // ¿qué tipografías cargó la página realmente? (FontFace con estado 'loaded' y de dónde vinieron)
+  // ¿Pasó algún pedido de la extensión por el service worker de la página? (en Gavriel cada uno era un error de Cache.put)
+  // Fase propia, después de las pruebas de caché: se registra, la segunda y tercera carga quedan controladas por él
+  for (let i = 0; i < 3; i++) { await send('Page.navigate', { url: `https://${HOST}/?sw=1` }); await sleep(2500); }
+  out.swSawExtension = await evalJs(`(async () => {
+    const reg = await navigator.serviceWorker.ready;
+    const sw = navigator.serviceWorker.controller ?? reg.active;
+    if (!sw) return 'sin-sw';
+    return await new Promise((res) => { navigator.serviceWorker.addEventListener('message', (e) => res(e.data.seen), { once: true }); sw.postMessage('q'); setTimeout(() => res('sin-respuesta'), 3000); });
+  })()`);
+  out.swControlled = await evalJs('!!navigator.serviceWorker.controller');
   out.fontsLoaded = await evalJs(`document.fonts.ready.then(()=>[...document.fonts].filter(f=>f.status==='loaded').map(f=>f.family+':'+f.unicodeRange.slice(0,8)))`);
   // --- Alt+Shift y Alt+C con teclas reales sobre «una cuenta»: deben salir de los datos que la página recibió
   await send('Browser.grantPermissions', { permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'], origin: `https://${HOST}` }).catch(() => {});
@@ -436,6 +468,8 @@ for (const name of ['beep', 'alarm', 'siren']) {
 assert.ok(out.hits['/sounds/ding.mp3'] >= 1, 'un sonido no silenciado debe descargarse');
 assert.equal(out.hits['fonts.googleapis.com/css2'], undefined, 'el CSS de Google Fonts no debía pedirse');
 assert.equal(out.hits['fonts.gstatic.com/x.woff2'], undefined, 'no debía pedirse nada a gstatic');
+assert.equal(out.swControlled, true, 'la página debía quedar controlada por el service worker (como Gavriel)');
+assert.deepEqual(out.swSawExtension, [], 'ningún pedido chrome-extension:// debe pasar por el service worker de la página');
 assert.ok(out.fontsLoaded.some((f: string) => f.startsWith('Geist:')), 'Geist no cargó desde la extensión');
 assert.ok(out.fontsLoaded.some((f: string) => f.startsWith('Geist Mono:')), 'Geist Mono no cargó desde la extensión');
 assert.equal(out.altShiftToast, 'Copiado: Beto Gómez', 'Alt+Shift debía copiar al último contacto llamado desde los datos de la página');
