@@ -119,7 +119,8 @@ function profileOf(name: string): Profile {
 // Código 2FA: --code, semilla TOTP guardada, o prompt si hay terminal.
 let activeSpin: ui.Spin | undefined;
 const json = (ctx: Ctx): boolean => Boolean(ctx.values.json);
-const showBanner = (ctx: Ctx): Promise<void> => (json(ctx) ? Promise.resolve() : ui.banner({ stream: process.stderr, clear: true }));
+const showBanner = (ctx: Ctx, opts: { animate?: boolean } = {}): Promise<void> =>
+  json(ctx) ? Promise.resolve() : ui.banner({ stream: process.stderr, clear: true, animate: opts.animate ?? false });
 
 function twoFactor(ctx: Ctx, email: string): () => Promise<string | undefined> {
   return async () => {
@@ -177,7 +178,7 @@ export async function login(ctx: Ctx): Promise<void> {
   const apiBase = optApiBase(ctx);
   const role = optRole(ctx);
   const toolsets = optToolsets(ctx);
-  await showBanner(ctx);
+  await showBanner(ctx, { animate: true });
   const email = str(ctx.values.email) ?? (await ask(ui.prompt("Email")));
   if (!/^[^\s@]+@[^\s@]+$/.test(email)) throw new Error("Email inválido");
   const explicit = str(ctx.values.profile);
