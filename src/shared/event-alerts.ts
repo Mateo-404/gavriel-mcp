@@ -24,12 +24,6 @@ export const ALERT_LABELS: Readonly<Record<AlertType, string>> = {
 export const ALERT_EMOJI: Readonly<Record<AlertType, string>> = { BUR: '🚨', PAN: '🆘', MED: '🩺', INC: '🔥', POW: '⚡' };
 
 /** Color de cada tipo en el aviso (el ícono de la notificación se tiñe con él). */
-/** «#e5383b» → [229, 56, 59]; null si no es un color de 6 cifras. */
-export function hexRgb(hex: string): [number, number, number] | null {
-  const m = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(hex);
-  return m ? [parseInt(m[1]!, 16), parseInt(m[2]!, 16), parseInt(m[3]!, 16)] : null;
-}
-
 export const ALERT_COLORS: Readonly<Record<AlertType, string>> = {
   BUR: '#e5383b', // rojo
   PAN: '#c026d3', // magenta
