@@ -1,9 +1,10 @@
 import type { GavrielClient } from "../gavrielClient.js";
-import { ok, paginationSchema, okTruncated, truncateSchema, selectFields, wrapReadOnly, forwardParams, fieldsSchema, idSchema, ensureOk } from "./shared.js";
+import { paginationSchema, okTruncated, truncateSchema, selectFields, wrapReadOnly, forwardParams, fieldsSchema, idSchema, ensureOk } from "./shared.js";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
-import { requireConfirm, confirmSchema, seg } from "./writeHelpers.js";
-import { registerTool, type Role } from "./roles.js";
+import { seg } from "./writeHelpers.js";
+import { defineRead, defineWrite } from "./registry.js";
+import type { Role } from "./roles.js";
 
 const CACHE_TTL = 5 * 60_000;
 
@@ -30,43 +31,25 @@ export function registerOrgTools(server: McpServer, client: GavrielClient, role:
     }),
   );
 
-  server.registerTool(
-    "list_company_technicians",
-    {
-      title: "Listar técnicos de empresa",
-      description: "Usar cuando necesitás los técnicos de una empresa por su ID (ver list_companies).",
-      inputSchema: z.object({
-              id: z.string(),
-              truncate: truncateSchema,
-              fields: fieldsSchema,
-            }),
-      annotations: { readOnlyHint: true },
-    },
-    wrapReadOnly(async (args) => {
-      const res = await client.get(`/companies/${seg(args.id)}/technicians`);
-      return okTruncated(selectFields(ensureOk(res) as Record<string, unknown>, args.fields), args.truncate);
-    }),
-  );
+  defineRead(server, client, {
+    name: "list_company_technicians",
+    title: "Listar técnicos de empresa",
+    description: "Usar cuando necesitás los técnicos de una empresa por su ID (ver list_companies).",
+    shape: { id: z.string() },
+    path: (a) => `/companies/${seg(a.id)}/technicians`,
+  });
 
-  server.registerTool(
-    "list_users",
-    {
-      title: "Listar usuarios",
-      description: "Usar cuando necesitás el listado paginado de usuarios del sistema. No usar para ubicar uno por nombre/email con campos reducidos (ver search_users).",
-      inputSchema: z.object({
-              ...paginationSchema,
-              search: z.string().optional().describe("Búsqueda libre (nombre/email)"),
-              truncate: truncateSchema,
-              fields: fieldsSchema,
-            }),
-      annotations: { readOnlyHint: true },
+  defineRead(server, client, {
+    name: "list_users",
+    title: "Listar usuarios",
+    description: "Usar cuando necesitás el listado paginado de usuarios del sistema. No usar para ubicar uno por nombre/email con campos reducidos (ver search_users).",
+    shape: {
+      ...paginationSchema,
+      search: z.string().optional().describe("Búsqueda libre (nombre/email)"),
     },
-    wrapReadOnly(async (args) => {
-      const params: Record<string, unknown> = { page: args.page, limit: args.limit, ...forwardParams(args as Record<string, unknown>, ["search"]) };
-      const res = await client.get("/users", params);
-      return okTruncated(selectFields(ensureOk(res) as Record<string, unknown>, args.fields), args.truncate);
-    }),
-  );
+    path: () => "/users",
+    params: (a) => ({ page: a.page, limit: a.limit, ...forwardParams(a, ["search"]) }),
+  });
 
   server.registerTool(
     "list_roles",
@@ -84,70 +67,43 @@ export function registerOrgTools(server: McpServer, client: GavrielClient, role:
     }),
   );
 
-  server.registerTool(
-    "get_my_profile",
-    {
-      title: "Obtener perfil propio",
-      description: "Usar cuando necesitás saber quién es el usuario de la sesión (id, rol, permisos) antes de asignar o filtrar por él.",
-      inputSchema: z.object({}),
-      annotations: { readOnlyHint: true },
-    },
-    wrapReadOnly(async (_args) => {
-      const res = await client.get("/auth/profile");
-      return ok(ensureOk(res));
-    }),
-  );
+  defineRead(server, client, {
+    name: "get_my_profile",
+    title: "Obtener perfil propio",
+    description: "Usar cuando necesitás saber quién es el usuario de la sesión (id, rol, permisos) antes de asignar o filtrar por él.",
+    shape: {},
+    raw: true,
+    path: () => "/auth/profile",
+  });
 
-  registerTool(
-    server, role, "full", "add_technician_non_working_days",
-    {
-      title: "Agregar días no laborales a técnico",
-      description:
-        "POST /users/{id}/non-working-days/range. Marca días no laborales del técnico. Requiere confirm: true.",
-      inputSchema: {
-        userId: idSchema,
-        from: z.iso.date().describe("Fecha de inicio (YYYY-MM-DD)"),
-        to: z.iso.date().describe("Fecha de fin (YYYY-MM-DD)"),
-        label: z.string().optional().describe("Etiqueta/razón opcional"),
-        confirm: confirmSchema,
-      },
+  defineWrite(server, client, role, {
+    name: "add_technician_non_working_days",
+    title: "Agregar días no laborales a técnico",
+    description:
+      "POST /users/{id}/non-working-days/range. Marca días no laborales del técnico. Requiere confirm: true.",
+    shape: {
+      userId: idSchema,
+      from: z.iso.date().describe("Fecha de inicio (YYYY-MM-DD)"),
+      to: z.iso.date().describe("Fecha de fin (YYYY-MM-DD)"),
+      label: z.string().optional().describe("Etiqueta/razón opcional"),
     },
-    async (args) => {
-      const body: Record<string, unknown> = { from: args.from, to: args.to };
-      if (args.label !== undefined) body.label = args.label;
-      const path = `/users/${seg(args.userId)}/non-working-days/range`;
-      return requireConfirm(
-        args.confirm,
-        { tool: "add_technician_non_working_days", method: "POST", path, params: body },
-        client,
-        () => client.post(path, body),
-      ).then(ok);
-    },
-  );
+    method: "POST",
+    path: (a) => `/users/${seg(a.userId)}/non-working-days/range`,
+    body: { required: ["from", "to"], optional: ["label"] },
+  });
 
-  registerTool(
-    server, role, "full", "add_company_non_working_day",
-    {
-      title: "Agregar día no laboral a empresa",
-      description:
-        "POST /companies/{id}/non-working-days. Marca un día no laboral de la empresa. Requiere confirm: true.",
-      inputSchema: {
-        companyId: idSchema,
-        date: z.iso.date().describe("Fecha (YYYY-MM-DD)"),
-        label: z.string().optional().describe("Etiqueta/razón opcional"),
-        confirm: confirmSchema,
-      },
+  defineWrite(server, client, role, {
+    name: "add_company_non_working_day",
+    title: "Agregar día no laboral a empresa",
+    description:
+      "POST /companies/{id}/non-working-days. Marca un día no laboral de la empresa. Requiere confirm: true.",
+    shape: {
+      companyId: idSchema,
+      date: z.iso.date().describe("Fecha (YYYY-MM-DD)"),
+      label: z.string().optional().describe("Etiqueta/razón opcional"),
     },
-    async (args) => {
-      const body: Record<string, unknown> = { date: args.date };
-      if (args.label !== undefined) body.label = args.label;
-      const path = `/companies/${seg(args.companyId)}/non-working-days`;
-      return requireConfirm(
-        args.confirm,
-        { tool: "add_company_non_working_day", method: "POST", path, params: body },
-        client,
-        () => client.post(path, body),
-      ).then(ok);
-    },
-  );
+    method: "POST",
+    path: (a) => `/companies/${seg(a.companyId)}/non-working-days`,
+    body: { required: ["date"], optional: ["label"] },
+  });
 }

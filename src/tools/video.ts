@@ -2,8 +2,9 @@ import type { GavrielClient } from "../gavrielClient.js";
 import { ok, okTruncated, wrapReadOnly, truncateSchema, selectFields, fieldsSchema, forwardParams, ensureOk } from "./shared.js";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
-import { requireConfirm, confirmSchema, destructiveGuard, okOrInput, seg } from "./writeHelpers.js";
-import { registerTool, type Role } from "./roles.js";
+import { seg } from "./writeHelpers.js";
+import { defineRead, defineWrite } from "./registry.js";
+import type { Role } from "./roles.js";
 
 const ID = /^[\w-]+$/;
 const id = (d: string) => z.string().regex(ID).describe(d);
@@ -123,24 +124,14 @@ export function registerVideoTools(server: McpServer, client: GavrielClient, rol
     }),
   );
 
-  server.registerTool(
-    "list_video_walls",
-    {
-      title: "Mosaicos de video",
-      description:
-        "Usar cuando se listan los mosaicos (video walls) guardados (GET /video/walls) o se pide el detalle de uno con id (GET /video/walls/{id}).",
-      inputSchema: z.object({
-        id: id("Id del mosaico (omitir para listar)").optional(),
-        truncate: truncateSchema,
-        fields: fieldsSchema,
-      }),
-      annotations: RO,
-    },
-    wrapReadOnly(async (args) => {
-      const res = await client.get(args.id ? `/video/walls/${seg(args.id)}` : "/video/walls");
-      return okTruncated(selectFields(ensureOk(res) as Record<string, unknown>, args.fields), args.truncate);
-    }),
-  );
+  defineRead(server, client, {
+    name: "list_video_walls",
+    title: "Mosaicos de video",
+    description:
+      "Usar cuando se listan los mosaicos (video walls) guardados (GET /video/walls) o se pide el detalle de uno con id (GET /video/walls/{id}).",
+    shape: { id: id("Id del mosaico (omitir para listar)").optional() },
+    path: (a) => (a.id ? `/video/walls/${seg(a.id)}` : "/video/walls"),
+  });
 
   server.registerTool(
     "get_cloud_devices_inventory",
@@ -181,92 +172,57 @@ export function registerVideoTools(server: McpServer, client: GavrielClient, rol
     }),
   );
 
-  registerTool(
-    server, role, "full", "sync_video_camera",
-    {
-      title: "Sincronizar cámara de video",
-      description:
-        "POST /video/cameras/sync. Usar cuando una cámara (por serial) debe re-sincronizarse con el proveedor, opcionalmente vinculándola a una cuenta. Requiere confirm: true.",
-      inputSchema: {
-        serial: z.string().min(1).describe("Número de serie de la cámara/equipo"),
-        accountId: id("Id de cuenta a vincular (opcional)").optional(),
-        confirm: confirmSchema,
-      },
-      annotations: { idempotentHint: true, openWorldHint: true },
+  defineWrite(server, client, role, {
+    name: "sync_video_camera",
+    title: "Sincronizar cámara de video",
+    description:
+      "POST /video/cameras/sync. Usar cuando una cámara (por serial) debe re-sincronizarse con el proveedor, opcionalmente vinculándola a una cuenta. Requiere confirm: true.",
+    shape: {
+      serial: z.string().min(1).describe("Número de serie de la cámara/equipo"),
+      accountId: id("Id de cuenta a vincular (opcional)").optional(),
     },
-    async (args) => {
-      const body = { serial: args.serial, ...(args.accountId ? { accountId: args.accountId } : {}) };
-      return requireConfirm(
-        args.confirm,
-        { tool: "sync_video_camera", method: "POST", path: "/video/cameras/sync", params: body },
-        client,
-        () => client.post("/video/cameras/sync", body),
-      ).then(ok);
-    },
-  );
+    annotations: { idempotentHint: true, openWorldHint: true },
+    method: "POST",
+    path: () => "/video/cameras/sync",
+    body: (a) => ({ serial: a.serial, ...(a.accountId ? { accountId: a.accountId } : {}) }),
+  });
 
-  registerTool(
-    server, role, "full", "create_video_wall",
-    {
-      title: "Guardar mosaico de video",
-      description:
-        "POST /video/walls. Usar cuando se guarda un mosaico con nombre y distribución de cámaras. Si existe uno propio con el mismo nombre el frontend pide reemplazo. `layout` se pasa tal cual (celdas/cámaras del mosaico; copiar la forma de list_video_walls). Requiere confirm: true.",
-      inputSchema: {
-        nombre: z.string().min(1).describe("Nombre del mosaico"),
-        compartido: z.boolean().default(false).describe("true = visible para otros usuarios"),
-        layout: z.record(z.string(), z.unknown()).describe("Campos de distribución del mosaico, mismos que devuelve list_video_walls"),
-        confirm: confirmSchema,
-      },
+  defineWrite(server, client, role, {
+    name: "create_video_wall",
+    title: "Guardar mosaico de video",
+    description:
+      "POST /video/walls. Usar cuando se guarda un mosaico con nombre y distribución de cámaras. Si existe uno propio con el mismo nombre el frontend pide reemplazo. `layout` se pasa tal cual (celdas/cámaras del mosaico; copiar la forma de list_video_walls). Requiere confirm: true.",
+    shape: {
+      nombre: z.string().min(1).describe("Nombre del mosaico"),
+      compartido: z.boolean().default(false).describe("true = visible para otros usuarios"),
+      layout: z.record(z.string(), z.unknown()).describe("Campos de distribución del mosaico, mismos que devuelve list_video_walls"),
     },
-    async (args) => {
-      const body = { ...args.layout, nombre: args.nombre, compartido: args.compartido };
-      return requireConfirm(
-        args.confirm,
-        { tool: "create_video_wall", method: "POST", path: "/video/walls", params: body },
-        client,
-        () => client.post("/video/walls", body),
-      ).then(ok);
-    },
-  );
+    method: "POST",
+    path: () => "/video/walls",
+    body: (a) => ({ ...a.layout, nombre: a.nombre, compartido: a.compartido }),
+  });
 
-  registerTool(
-    server, role, "full", "delete_video_wall",
-    {
-      title: "Borrar mosaico de video",
-      description: "DELETE /video/walls/{id}. Usar cuando se elimina un mosaico guardado. Irreversible. Requiere confirm: true y aprobación humana.",
-      inputSchema: { id: id("Id del mosaico"), confirm: confirmSchema },
-      annotations: { destructiveHint: true },
-    },
-    async (args, ctx) => {
-      const path = `/video/walls/${seg(args.id)}`;
-      const exec = { tool: "delete_video_wall", method: "DELETE", path, params: {} };
-      return requireConfirm(args.confirm, exec, client, () => client.delete(path),
-        destructiveGuard("delete_video_wall", exec, ctx)).then(okOrInput);
-    },
-  );
+  defineWrite(server, client, role, {
+    name: "delete_video_wall",
+    title: "Borrar mosaico de video",
+    description: "DELETE /video/walls/{id}. Usar cuando se elimina un mosaico guardado. Irreversible. Requiere confirm: true y aprobación humana.",
+    shape: { id: id("Id del mosaico") },
+    method: "DELETE",
+    path: (a) => `/video/walls/${seg(a.id)}`,
+  });
 
-  registerTool(
-    server, role, "full", "verify_cloud_live_view",
-    {
-      title: "Verificar live-view en la nube de un dispositivo",
-      description:
-        "POST /accounts/{accountId}/devices/{deviceId}/cloud-live-view-verification-for-{ezviz|team}-preview. Usar cuando se verifica si un dispositivo soporta live-view por nube Ezviz o Hik-Connect for Teams. No usar para credenciales de acceso. Requiere confirm: true.",
-      inputSchema: {
-        accountId: id("Id de la cuenta"),
-        deviceId: id("Id del dispositivo"),
-        provider: z.enum(["ezviz", "team"]).describe("Proveedor a verificar"),
-        confirm: confirmSchema,
-      },
-      annotations: { openWorldHint: true },
+  defineWrite(server, client, role, {
+    name: "verify_cloud_live_view",
+    title: "Verificar live-view en la nube de un dispositivo",
+    description:
+      "POST /accounts/{accountId}/devices/{deviceId}/cloud-live-view-verification-for-{ezviz|team}-preview. Usar cuando se verifica si un dispositivo soporta live-view por nube Ezviz o Hik-Connect for Teams. No usar para credenciales de acceso. Requiere confirm: true.",
+    shape: {
+      accountId: id("Id de la cuenta"),
+      deviceId: id("Id del dispositivo"),
+      provider: z.enum(["ezviz", "team"]).describe("Proveedor a verificar"),
     },
-    async (args) => {
-      const path = `/accounts/${seg(args.accountId)}/devices/${seg(args.deviceId)}/cloud-live-view-verification-for-${args.provider}-preview`;
-      return requireConfirm(
-        args.confirm,
-        { tool: "verify_cloud_live_view", method: "POST", path, params: {} },
-        client,
-        () => client.post(path, {}),
-      ).then(ok);
-    },
-  );
+    annotations: { openWorldHint: true },
+    method: "POST",
+    path: (a) => `/accounts/${seg(a.accountId)}/devices/${seg(a.deviceId)}/cloud-live-view-verification-for-${a.provider}-preview`,
+  });
 }
