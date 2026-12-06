@@ -187,10 +187,13 @@ export function createAutoRound(deps: AutoRoundDeps): AutoRound {
   const act = async (w: Watch, d: Decision): Promise<void> => {
     w.made = { d, atMs: w.view?.elapsedMs ?? 0 };
     w.trace.push(`act:${d.action}`);
-    record(w, 'open', '', '');
+    // «Dejar en paz»: no hace nada más, pero se sigue mirando SIN actuar (w.made ya está) hasta que la llamada termine,
+    // para anotar cómo terminó de verdad. Antes se anotaba al decidir y el registro siempre decía «seguía abierta»:
+    // el veredicto ✔/?/✘ no tenía con qué juzgar.
+    if (d.action === 'stay') return deps.say(describe(d, 'live'));
+    record(w, d.action === 'hangup' ? 'cut' : 'open', d.action === 'hangup' ? 'ronda automática' : '', '');
     idle();
     deps.say(describe(d, 'live'));
-    if (d.action === 'stay') return;
     if (d.action === 'hangup') {
       // Justo antes de cortar se vuelve a mirar: si entró otra llamada o el registro ya es de otra, no se corta nada
       const changed = (p: Awaited<ReturnType<typeof deps.sip.poll>>): boolean =>

@@ -157,7 +157,12 @@ describe('piloto del avance automático', () => {
     expect(t.log).toEqual([]); // una voz larga del otro lado NO decide nada
     t.set({ voice: voice({ verdict: 'human', operatorSpoke: true }) });
     await t.wait();
-    expect(t.log).toEqual(['voiceStop', 'say:Hablaste vos: la ronda espera']);
+    expect(t.log).toEqual(['say:Hablaste vos: la ronda espera']);
+    // Sigue mirando sin actuar y anota cómo terminó de verdad (antes quedaba «seguía abierta»)
+    t.set({ calling: false, voice: voice({ verdict: 'human', operatorSpoke: true }), lines: [t.dial, `[${hhmmss(new Date())}] Llamada cortada por usuario`] });
+    await t.wait();
+    expect(t.log).toEqual(['say:Hablaste vos: la ronda espera', 'voiceStop']);
+    expect(t.entries.at(-1)).toMatchObject({ action: 'stay', endedBy: 'cut', operatorSpoke: true });
   });
 
   test('si cortaste vos a mano sin haber hablado: sigue con el próximo contacto (sin cortar nada más)', async () => {
@@ -173,7 +178,8 @@ describe('piloto del avance automático', () => {
     t.pilot.arm();
     t.set({ calling: false, voice: voice({ operatorSpoke: true }), lines: [t.dial, `[${hhmmss(new Date())}] Llamada cortada por usuario`] });
     await t.wait();
-    expect(t.log).toEqual(['voiceStop', 'say:Hablaste vos: la ronda espera']);
+    expect(t.log).toEqual(['say:Hablaste vos: la ronda espera', 'voiceStop']);
+    expect(t.entries.at(-1)).toMatchObject({ action: 'stay', endedBy: 'cut' });
   });
 
   test('en modo Manual no se arma nunca', async () => {
