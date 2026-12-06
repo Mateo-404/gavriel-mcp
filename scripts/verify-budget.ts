@@ -13,7 +13,7 @@ const KB = 1024;
 export const FILE_BUDGET: Record<string, number> = {
   'content/main.js': 51 * KB, // medido 45,4 KB
   'content/mute.js': 18 * KB, // 11,9 KB en v0.58; 14,4 KB en v0.68 (ronda: voz por llamada) + llamada de la ronda desde cualquier pantalla
-  'content/bridge.js': 8 * KB, // 6,9 KB
+  'content/bridge.js': 9 * KB, // 6,9 KB; 8,0 KB en v0.70.7 (tipografías por FontFace: el service worker de Gavriel ya no ve URL chrome-extension://)
   'content/music.js': 4 * KB, // 3,1 KB
   'background.js': 10 * KB, // 8,7 KB
   'options/options.js': 14 * KB, // 12,0 KB

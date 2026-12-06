@@ -450,8 +450,10 @@ assert.equal(out.axios.newToken[1], null, 'la copia en memoria no devuelve un to
 assert.equal(out.axiosHitsAfterWrite, 2, 'después de una escritura el pedido debe volver al servidor');
 // Gavriel rota el token en cada pedido: la clave del caché no lo incluye (desde v0.60), así que otro token reutiliza la copia
 assert.equal(out.axiosHitsOtherSession, 2, 'con otro token (rotado) la copia vigente se reutiliza');
-assert.equal(out.fontNoCorsFetch, 'bloqueado', 'el pedido sin destino de hoja de estilo también debe bloquearse');
-assert.equal(out.fontLinkWithoutNetworkDomain, 'bloqueado');
+// El CSS de Geist se redirige a uno vacío de la extensión: responde bien (sin error en el service worker de Gavriel) y Google nunca lo recibe
+assert.equal(out.fontNoCorsFetch, 'cargó', 'el pedido sin destino de hoja de estilo también debe redirigirse');
+assert.equal(out.fontLinkWithoutNetworkDomain, 'cargó');
+assert.equal(hits['fonts.googleapis.com/css2'], undefined, 'ningún pedido de prueba llegó a Google');
 assert.deepEqual(out.notifications, ['gv-alert-acc8-E301-2', 'gv-alert-acc9-E130-2'], 'debían avisar el E130 (+1) y el E301 nuevos, y no la restauración ni lo que no cambió');
 assert.equal(out.musicBar.inicial?.hidden, false, 'el reproductor debía aparecer con una pestaña de Spotify abierta');
 assert.equal(out.musicBar.inicial.title, 'Tema 1');

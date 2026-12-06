@@ -2,11 +2,11 @@
  * Tipografías de Gavriel (Geist y Geist Mono) servidas desde la extensión.
  *
  * Gavriel las pide a Google Fonts con un <link> que bloquea el primer dibujado. La regla de red
- * `rules/fonts.json` bloquea ese CSS (falla al instante, sin esperar a Google) y acá se inyecta el
- * mismo @font-face apuntando a los archivos de la extensión. Corre en `document_start`, antes de que
- * la página dibuje, y se apaga desde Ajustes junto con la regla.
+ * `rules/fonts.json` redirige ese CSS a uno vacío de la extensión (responde al instante, sin Google) y acá se cargan las
+ * mismas caras con la API FontFace: los bytes los lee el mundo aislado y la página nunca pide una URL `chrome-extension://`.
+ * Antes eran @font-face con esas URL y el service worker de Gavriel las interceptaba e intentaba guardarlas en su caché
+ * (`Cache.put` no admite ese esquema: un error en la consola por archivo y por carga). Se apaga desde Ajustes junto con la regla.
  */
-import { ATTR } from '../shared/html-attrs';
 import fontFaces from '../../static/fonts/gavriel-fonts.css' with { type: 'text' };
 import atkinsonFaces from '../../static/fonts/atkinson-fonts.css' with { type: 'text' };
 import interFaces from '../../static/fonts/inter-fonts.css' with { type: 'text' };
@@ -18,15 +18,73 @@ export type ComfortFont = 'atkinson' | 'inter' | 'plex' | 'segoe';
 /** Segoe UI es la de Windows: no lleva archivos (ni hoja @font-face), solo se elige en el CSS. */
 const COMFORT_FACES: Partial<Record<ComfortFont, string>> = { atkinson: atkinsonFaces, inter: interFaces, plex: plexFaces };
 
-/** `url(archivo.woff2)` -> `url("<URL de la extensión>/fonts/archivo.woff2")` (sirve en Chrome y Firefox). */
-export function localFontCss(css: string, resolve: (path: string) => string): string {
-  return css.replace(/url\(([\w.-]+\.woff2)\)/g, (_, file: string) => `url("${resolve(`fonts/${file}`)}")`);
-}
-
 /** El <link> del CSS de Geist que Gavriel pone en su <head> (bloquea el primer dibujado). */
 export const GOOGLE_FONTS_CSS = /^https:\/\/fonts\.googleapis\.com\/css2\?family=Geist/;
 
 let observer: MutationObserver | undefined;
+
+export interface FaceSpec {
+  family: string;
+  file: string;
+  descriptors: FontFaceDescriptors;
+}
+
+/** Las caras de una hoja @font-face (familia, archivo y descriptores), para crearlas con FontFace. */
+export function parseFaces(css: string): FaceSpec[] {
+  const faces: FaceSpec[] = [];
+  for (const block of css.matchAll(/@font-face\s*\{([^}]*)\}/g)) {
+    const body = block[1]!;
+    const prop = (name: string): string | undefined => new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`).exec(body)?.[1]?.trim();
+    const family = prop('font-family')?.replace(/^['"]|['"]$/g, '');
+    const file = /url\(\s*['"]?([\w.-]+\.woff2)/.exec(body)?.[1];
+    if (!family || !file) continue;
+    const descriptors: FontFaceDescriptors = {};
+    const weight = prop('font-weight');
+    const style = prop('font-style');
+    const range = prop('unicode-range');
+    const display = prop('font-display');
+    if (weight) descriptors.weight = weight;
+    if (style) descriptors.style = style;
+    if (range) descriptors.unicodeRange = range;
+    if (display) descriptors.display = display as FontDisplay;
+    faces.push({ family, file, descriptors });
+  }
+  return faces;
+}
+
+/** Bytes de cada archivo, leídos una sola vez desde el mundo aislado (la página no los pide). */
+const bytes = new Map<string, Promise<ArrayBuffer | null>>();
+const readFont = (file: string): Promise<ArrayBuffer | null> => {
+  let p = bytes.get(file);
+  if (!p) {
+    p = fetch(chrome.runtime.getURL(`fonts/${file}`))
+      .then((r) => (r.ok ? r.arrayBuffer() : null))
+      .catch(() => null);
+    bytes.set(file, p);
+  }
+  return p;
+};
+
+/** Grupos de caras cargadas en document.fonts, por hoja (se quitan al apagar el ajuste). */
+const loaded = new Map<string, FontFace[]>();
+
+async function addFaces(id: string, css: string): Promise<void> {
+  if (loaded.has(id)) return;
+  const list: FontFace[] = [];
+  loaded.set(id, list);
+  for (const spec of parseFaces(css)) {
+    const data = await readFont(spec.file);
+    if (!data || loaded.get(id) !== list) return; // sin archivo, o el ajuste se apagó mientras tanto
+    const face = new FontFace(spec.family, data, spec.descriptors);
+    list.push(face);
+    document.fonts.add(face);
+  }
+}
+
+function removeFaces(id: string): void {
+  for (const face of loaded.get(id) ?? []) document.fonts.delete(face);
+  loaded.delete(id);
+}
 
 function dropGoogleLinks(root: ParentNode): void {
   for (const link of root.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')) {
@@ -69,14 +127,8 @@ function watchGoogleLinks(on: boolean): void {
 
 export function setLocalFonts(enabled: boolean): void {
   watchGoogleLinks(enabled);
-  const existing = document.getElementById(STYLE_ID);
-  if (!enabled) return existing?.remove();
-  if (existing) return;
-  const style = document.createElement('style');
-  style.id = STYLE_ID;
-  style.setAttribute(ATTR.hint, ''); // lo dibuja la extensión: los observadores lo ignoran
-  style.textContent = localFontCss(fontFaces, (path) => chrome.runtime.getURL(path));
-  document.documentElement.append(style);
+  if (!enabled) return removeFaces(STYLE_ID);
+  void addFaces(STYLE_ID, fontFaces);
 }
 
 /**
@@ -84,17 +136,13 @@ export function setLocalFonts(enabled: boolean): void {
  * está elegida y solo con el ajuste prendido, desde los archivos de la extensión (nada de Google). Las letras se piden recién
  * cuando la página las usa.
  */
+let comfortLoaded: ComfortFont | null = null;
 export function setComfortFont(enabled: boolean, font: ComfortFont = 'atkinson'): void {
-  const existing = document.getElementById(COMFORT_FONT_ID);
-  if (!enabled) return existing?.remove();
-  if (existing?.getAttribute('data-font') === font) return;
-  existing?.remove();
-  const faces = COMFORT_FACES[font];
-  if (!faces) return; // Segoe UI: la trae el sistema
-  const style = document.createElement('style');
-  style.id = COMFORT_FONT_ID;
-  style.setAttribute('data-font', font);
-  style.setAttribute(ATTR.hint, '');
-  style.textContent = localFontCss(faces, (path) => chrome.runtime.getURL(path));
-  document.documentElement.append(style);
+  if (enabled && comfortLoaded === font) return;
+  removeFaces(COMFORT_FONT_ID);
+  comfortLoaded = null;
+  const faces = enabled ? COMFORT_FACES[font] : undefined;
+  if (!faces) return; // apagado, o Segoe UI (la trae el sistema)
+  comfortLoaded = font;
+  void addFaces(COMFORT_FONT_ID, faces);
 }

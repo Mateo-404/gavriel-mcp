@@ -36,3 +36,32 @@ Object.assign(globalThis, {
   },
   __chromeStub: chromeStub,
 });
+
+// happy-dom no trae FontFace ni document.fonts: versión mínima (las caras quedan en un Set para mirarlas en los tests)
+class FakeFontFace {
+  readonly status = 'loaded';
+  readonly family: string;
+  readonly source: ArrayBuffer | string;
+  readonly descriptors: FontFaceDescriptors;
+  constructor(family: string, source: ArrayBuffer | string, descriptors: FontFaceDescriptors = {}) {
+    this.family = family;
+    this.source = source;
+    this.descriptors = descriptors;
+  }
+}
+if (typeof (globalThis as { FontFace?: unknown }).FontFace === 'undefined') {
+  Object.assign(globalThis, { FontFace: FakeFontFace });
+  Object.defineProperty(document, 'fonts', { value: new Set<FakeFontFace>(), configurable: true });
+}
+
+// Los archivos de la extensión (chrome-extension://test-extension/<ruta>) salen de static/
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  const prefix = 'chrome-extension://test-extension/';
+  if (url.startsWith(prefix)) {
+    const file = Bun.file(`static/${url.slice(prefix.length)}`);
+    return (await file.exists()) ? new Response(file) : new Response(null, { status: 404 });
+  }
+  return realFetch(input, init);
+}) as typeof fetch;

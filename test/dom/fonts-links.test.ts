@@ -1,5 +1,8 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { setLocalFonts } from '../../src/content/fonts';
+import { until } from '../until';
+
+const families = (): string[] => [...(document.fonts as unknown as Set<FontFace>)].map((f) => f.family);
 
 const GOOGLE = 'https://fonts.googleapis.com/css2?family=Geist:wght@400;500&display=swap';
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -11,6 +14,7 @@ const addLink = (href: string): HTMLLinkElement => {
   return link;
 };
 
+beforeEach(() => (document.fonts as unknown as Set<FontFace>).clear()); // el test de humo deja caras de otra copia del bundle
 afterEach(() => {
   setLocalFonts(false);
   document.head.innerHTML = '';
@@ -24,7 +28,11 @@ describe('fonts: respaldo que quita el <link> de Google Fonts', () => {
     const later = addLink(GOOGLE);
     await sleep(10);
     expect(later.isConnected).toBe(false);
-    expect(document.getElementById('gv-fonts')?.textContent).toContain('chrome-extension://test-extension/fonts/geist-latin.woff2');
+    // las letras van por FontFace con los bytes leídos por la extensión: la página no pide ninguna URL chrome-extension://
+    expect(await until(() => families().includes('Geist Mono'))).toBe(true);
+    expect(document.querySelector('style#gv-fonts')).toBeNull();
+    const face = [...(document.fonts as unknown as Set<FontFace & { source: unknown }>)][0]!;
+    expect(face.source).toBeInstanceOf(ArrayBuffer);
   });
 
   test('no toca otras hojas de estilo ni otras fuentes de Google', async () => {
@@ -42,6 +50,6 @@ describe('fonts: respaldo que quita el <link> de Google Fonts', () => {
     const link = addLink(GOOGLE);
     await sleep(10);
     expect(link.isConnected).toBe(true);
-    expect(document.getElementById('gv-fonts')).toBeNull();
+    expect(families()).not.toContain('Geist');
   });
 });
