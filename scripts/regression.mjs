@@ -90,6 +90,20 @@ function stable(v, depth = 0) {
   return v;
 }
 
+// Primera ruta donde difieren (para diagnosticar sin volcar 360 KB).
+function firstDiff(a, b, path = "$") {
+  if (JSON.stringify(a) === JSON.stringify(b)) return null;
+  if (a && b && typeof a === "object" && typeof b === "object") {
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      if (!(k in a)) return `${path}.${k} solo en raw`;
+      if (!(k in b)) return `${path}.${k} solo en tool`;
+      const d = firstDiff(a[k], b[k], `${path}.${k}`);
+      if (d) return d;
+    }
+  }
+  return `${path}: tool=${JSON.stringify(a)?.slice(0, 80)} raw=${JSON.stringify(b)?.slice(0, 80)}`;
+}
+
 // comparación tool vs raw crudo (secuencial: evita doble carga de endpoints pesados)
 async function compareWrapped(tool, args, rawPath, rawQuery, label) {
   const w = await toolCall(tool, args);
@@ -106,8 +120,7 @@ async function compareWrapped(tool, args, rawPath, rawQuery, label) {
   } else {
     failed++;
     console.log(`  MISMATCH ${label}`);
-    console.log(`    wrapped(${JSON.stringify(stable(w)).slice(0, 160)}...)`);
-    console.log(`    raw(${JSON.stringify(stable(r)).slice(0, 160)}...)`);
+    console.log(`    primera diferencia: ${firstDiff(stable(w), stable(r))}`);
     mismatches.push({ label, reason: "diff estructural" });
   }
 }
@@ -142,7 +155,7 @@ async function main() {
   console.log("== 2. tool envuelta vs gavriel_get crudo (mapeo de parámetros) ==");
   if (account) {
     await compareWrapped("list_account_contacts", { accountId: account.id }, "/account-contacts", { accountId: account.id }, "list_account_contacts/accountId");
-    await compareWrapped("get_account", { id: account.id }, `/accounts/${account.id}`, undefined, "get_account/{id}");
+    await compareWrapped("get_account", { id: account.id, include: ["all"] }, `/accounts/${account.id}`, undefined, "get_account/{id}");
     await compareWrapped("list_account_devices", { id: account.id }, `/accounts/${account.id}/devices`, undefined, "list_account_devices/{id}");
     await compareWrapped("list_account_partitions", { id: account.id }, `/accounts/${account.id}/partitions`, undefined, "list_account_partitions/{id}");
     await compareWrapped("list_account_users", { id: account.id }, `/account-users/account/${account.id}`, undefined, "list_account_users/{id}");
@@ -185,7 +198,7 @@ async function main() {
     check(`get_account("${account.accountNumber}") resuelve al ID interno`, resolved?.id === account.id, `-> ${resolved?.id}`);
     const missing = await call("get_account", { id: "999999999" });
     const msg = missing?.error ?? "";
-    check("get_account con número inexistente da mensaje claro", /NÚMERO de cuenta/.test(msg) && /list_accounts/.test(msg), `-> ${msg.slice(0, 120)}`);
+    check("get_account con número inexistente da mensaje claro", /No se encontró la cuenta/.test(msg) && /search_accounts|list_accounts/.test(msg), `-> ${msg.slice(0, 120)}`);
   }
 
   console.log("== 4. escrituras en paralelo serializadas (Fase B.3) ==");
