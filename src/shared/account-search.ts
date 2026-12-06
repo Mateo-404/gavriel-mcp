@@ -6,6 +6,7 @@
  * nombre de la cuenta y nombre/apellido de un contacto. La serie de equipos no se indexa (costaría 2 pedidos más
  * por cuenta).
  */
+import { asRecord } from './schema';
 export interface IndexedContact {
   name: string;
   phone: string;
@@ -163,7 +164,7 @@ export function accountsByPhone(index: readonly IndexRow[], number: string): Sea
 }
 
 /** Datos de la lista `/api/accounts` y de `/api/account-contacts` ya limpios (nunca más de lo necesario). */
-const record = (value: unknown): Record<string, unknown> | null => (typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null);
+const record = asRecord;
 const str = (value: unknown): string => (typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : '');
 
 export function parseAccountsPage(body: unknown): { accounts: IndexedAccount[]; pages: number } {

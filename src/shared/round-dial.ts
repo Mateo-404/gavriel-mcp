@@ -11,14 +11,8 @@
  *   - la única escritura es la de arriba, con `contactType: 'phone'` (autorizada por el usuario el 5/12/2026).
  */
 import { ATTR } from './html-attrs';
+import { type Infer, asRecord, int, match, object, str } from './schema';
 
-export interface RoundDialRequest {
-  accountId: string;
-  /** Fila de la ronda (0 = primer contacto de la lista, ordenada por `order`). */
-  index: number;
-  /** Nombre que muestra la fila: tiene que coincidir con el del contacto. */
-  name: string;
-}
 
 export interface DialContact {
   name: string;
@@ -31,12 +25,16 @@ const ACCOUNT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const NEVER = /jurisdicci|\b911\b/i;
 const MAX_ROWS = 20;
 
-export function validateDialRequest(payload: Record<string, unknown>): RoundDialRequest | null {
-  const { accountId, index, name } = payload;
-  if (typeof accountId !== 'string' || !ACCOUNT_ID.test(accountId)) return null;
-  if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= MAX_ROWS) return null;
-  if (typeof name !== 'string' || name.trim() === '' || name.length > 120) return null;
-  return { accountId, index, name };
+/**
+ * El pedido del mundo aislado: cuenta, fila de la ronda (0 = primer contacto, ordenados por `order`) y el nombre que muestra
+ * la fila (tiene que coincidir con el del contacto). Tipo y validación salen del mismo esquema.
+ */
+const dialRequest = object({ accountId: match(ACCOUNT_ID, 64), index: int(0, MAX_ROWS - 1), name: str(120) });
+export type RoundDialRequest = Infer<typeof dialRequest>;
+
+export function validateDialRequest(payload: unknown): RoundDialRequest | null {
+  const req = dialRequest(payload);
+  return req && req.name.trim() !== '' ? req : null;
 }
 
 /** «José  PÉREZ» y «jose perez» son el mismo nombre. */
@@ -48,7 +46,7 @@ export const normalizeName = (name: string): string =>
     .trim()
     .toLowerCase();
 
-const record = (value: unknown): Record<string, unknown> | null => (typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null);
+const record = asRecord;
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : '');
 
 /**

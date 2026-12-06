@@ -13,6 +13,7 @@
  * La voz del otro lado NO se interpreta (persona o contestador se confundían): solo se mide, para el registro.
  * «Llamada confirmada» llega a los ~3,4 s con el teléfono todavía sonando (troncal FXO): no sirve para saber si atendieron.
  */
+import { isRecord } from './schema';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Constantes (las de tiempo vienen de la App operador y de AMD de Asterisk y Twilio; ver el plan)
@@ -440,8 +441,8 @@ export function sanitizeLog(value: unknown): RoundLogEntry[] {
   const num = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
   const out: RoundLogEntry[] = [];
   for (const raw of value.slice(-ROUND_LOG_MAX)) {
-    if (!raw || typeof raw !== 'object') continue;
-    const e = raw as Record<string, unknown>;
+    if (!isRecord(raw)) continue;
+    const e = raw;
     out.push({
       at: typeof e.at === 'string' ? e.at.slice(0, 8) : '',
       mode: e.mode === 'live' ? 'live' : 'test',

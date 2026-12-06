@@ -11,6 +11,7 @@
  *    el socket está vivo (algún mensaje en los últimos 35 s) y tiene menos de 60 s.
  *  - Cualquier escritura vacía todo (net-tap.ts).
  */
+import { asRecord } from './schema';
 export const LIVE_MAX_AGE_MS = 60_000;
 export const SOCKET_ALIVE_MS = 35_000;
 
@@ -29,7 +30,7 @@ export function parseFrame(data: unknown): { name: string; accountId: string | n
 }
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 && v.length < 100 ? v : null);
-const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' ? (v as Record<string, unknown>) : null);
+const obj = asRecord;
 
 /** Cuenta del aviso, si la dice claramente (en cualquier otro caso null = «puede ser de cualquiera»). */
 function accountOf(payload: unknown): string | null {

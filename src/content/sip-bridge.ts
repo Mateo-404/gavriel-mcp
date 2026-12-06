@@ -19,10 +19,14 @@
 import { fault } from '../shared/fault';
 import { SIP_REQUEST_EVENT, SIP_RESULT_EVENT } from '../shared/constants';
 import { serveRpc } from '../shared/page-rpc';
+import { asRecord, finite, object, oneOf, optional } from '../shared/schema';
 import { isMicMuted, setMicMuted, toggleMic } from './mic';
 import { readVoice, resetVoice, stopVoice } from './voice-meter';
 
-type SipAction = 'hangup' | 'answer' | 'reject' | 'state' | 'mute' | 'unmute' | 'caller';
+const SIP_ACTIONS = ['hangup', 'answer', 'reject', 'state', 'mute', 'unmute', 'caller'] as const;
+type SipAction = (typeof SIP_ACTIONS)[number];
+/** Lo que acepta el puente: una acción de la lista y, solo para voiceReset, la hora de inicio. */
+const sipRequest = object({ action: oneOf([...SIP_ACTIONS, 'poll', 'voiceStop', 'voiceReset']), since: optional(finite) });
 
 const PHONE_FIELDS = ['remoteNumber', 'number', 'caller', 'from', 'phone', 'user'] as const;
 
@@ -39,7 +43,8 @@ export function callerNumber(incoming: unknown, depth = 0): string | null {
     return candidate.replace(/\D/g, '').length >= 6 ? candidate : null;
   }
   if (typeof incoming !== 'object') return null;
-  const obj = incoming as Record<string, unknown>;
+  const obj = asRecord(incoming);
+  if (!obj) return null;
   for (const key of ['remote_identity', 'request', 'session', 'uri', 'from', 'data'] as const) {
     const nested = key in obj ? callerNumber(obj[key], depth + 1) : null;
     if (nested) return nested;
@@ -162,9 +167,10 @@ export function installSipBridge(): void {
   // Una sola vez por página: si el script se inyectara dos veces, un pedido de colgar no debe ejecutarse dos veces
   if (window.__gvSipBridge) return;
   window.__gvSipBridge = true;
-  const actions: readonly string[] = ['hangup', 'answer', 'reject', 'state', 'mute', 'unmute', 'caller', 'poll', 'voiceStop', 'voiceReset'];
-  serveRpc({ request: SIP_REQUEST_EVENT, result: SIP_RESULT_EVENT }, ({ action, since }) => {
-    if (typeof action !== 'string' || !actions.includes(action)) return undefined;
+  serveRpc({ request: SIP_REQUEST_EVENT, result: SIP_RESULT_EVENT }, (payload) => {
+    const req = sipRequest(payload);
+    if (!req) return undefined; // pedido inválido: ni se ejecuta ni se contesta
+    const { action, since } = req;
     // Un solo pedido por vuelta para el piloto: registro de la llamada + lo que midió el audio
     if (action === 'poll') return { ...callInfo(), voice: readVoice() };
     if (action === 'voiceStop') {
@@ -172,10 +178,10 @@ export function installSipBridge(): void {
       return { ok: true };
     }
     if (action === 'voiceReset') {
-      if (typeof since !== 'number' || !Number.isFinite(since)) return { ok: false, reason: 'error' };
+      if (since === undefined) return { ok: false, reason: 'error' };
       resetVoice(since);
       return { ok: true };
     }
-    return { ...runSipAction(action as SipAction) };
+    return { ...runSipAction(action) };
   });
 }
