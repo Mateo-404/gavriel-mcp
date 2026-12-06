@@ -17,7 +17,16 @@ export const chromeStub = {
 
 Object.assign(globalThis, {
   chrome: {
-    runtime: { id: 'test-extension', getURL: (path: string) => `chrome-extension://test-extension/${path}` },
+    runtime: {
+      id: 'test-extension',
+      getURL: (path: string) => `chrome-extension://test-extension/${path}`,
+      // Como el fondo (font-server.ts): las tipografías se piden por mensaje y vuelven en base64
+      sendMessage: async (message: { type?: string; file?: string }) => {
+        if (message?.type !== 'gv-font' || !message.file) return undefined;
+        const file = Bun.file(`static/fonts/${message.file}`);
+        return (await file.exists()) ? Buffer.from(await file.arrayBuffer()).toString('base64') : null;
+      },
+    },
     storage: {
       local: {
         get: async (defaults: Record<string, unknown>) => {

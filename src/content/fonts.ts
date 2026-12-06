@@ -7,6 +7,7 @@
  * Antes eran @font-face con esas URL y el service worker de Gavriel las interceptaba e intentaba guardarlas en su caché
  * (`Cache.put` no admite ese esquema: un error en la consola por archivo y por carga). Se apaga desde Ajustes junto con la regla.
  */
+import { FONT_MESSAGE, base64ToBuffer } from '../shared/font-bytes';
 import fontFaces from '../../static/fonts/gavriel-fonts.css' with { type: 'text' };
 import atkinsonFaces from '../../static/fonts/atkinson-fonts.css' with { type: 'text' };
 import interFaces from '../../static/fonts/inter-fonts.css' with { type: 'text' };
@@ -52,14 +53,17 @@ export function parseFaces(css: string): FaceSpec[] {
   return faces;
 }
 
-/** Bytes de cada archivo, leídos una sola vez desde el mundo aislado (la página no los pide). */
+/**
+ * Bytes de cada archivo, pedidos UNA vez al fondo de la extensión por mensaje (ver shared/font-bytes.ts): un fetch desde acá
+ * también pasaba por el service worker de Gavriel y dejaba un error de Cache.put por archivo.
+ */
 const bytes = new Map<string, Promise<ArrayBuffer | null>>();
 const readFont = (file: string): Promise<ArrayBuffer | null> => {
   let p = bytes.get(file);
   if (!p) {
-    p = fetch(chrome.runtime.getURL(`fonts/${file}`))
-      .then((r) => (r.ok ? r.arrayBuffer() : null))
-      .catch(() => null);
+    p = (chrome.runtime.sendMessage({ type: FONT_MESSAGE, file }) as Promise<unknown>)
+      .then((reply) => (typeof reply === 'string' && reply.length > 0 ? base64ToBuffer(reply) : null))
+      .catch(() => null); // sin fondo (contexto invalidado): quedan las letras del sistema
     bytes.set(file, p);
   }
   return p;
