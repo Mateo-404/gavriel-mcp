@@ -20,7 +20,6 @@
  * durante 1,5 s, y no llama mientras hay un menú o diálogo modal abierto ni si ya hay una llamada en curso.
  */
 import { ATTR } from '../shared/html-attrs';
-import { DEFAULT_SETTINGS } from '../shared/constants';
 import { isArrowKey } from '../shared/grid';
 import { digitFromKeyCode, filterFromLetterCode, shiftedDigit } from '../shared/labels';
 import { readSettings, writeSettings } from '../shared/storage';
@@ -65,7 +64,7 @@ import { createPanelActions } from './panel-actions';
 import { createObservationTip } from './observation-tip';
 import { installPanelHide } from './panel-hide';
 import { guard, watchDom } from './runtime';
-import { bindSettings } from './settings-sync';
+import { bindSettings, settingsNow, watchSettings } from './settings-sync';
 import { createSipClient } from './sip';
 import { type AutoMode, createAutoRound } from './auto-round';
 import { ROUND_LOG_KEY, ROUND_LOG_MAX, sanitizeLog } from '../shared/auto-round';
@@ -89,8 +88,12 @@ const PEEK_DELAY_MS = 350;
 const MAX_SHORTCUT_DIGIT = 9;
 
 function main(): void {
-  let enabled: boolean = DEFAULT_SETTINGS.shortcutsEnabled;
-  let roundOn: boolean = DEFAULT_SETTINGS.callRound;
+  // Ajustes que se leen en el momento (la foto la mantiene settings-sync.ts)
+  const keysOn = (): boolean => settingsNow().shortcutsEnabled;
+  const roundOn = (): boolean => settingsNow().callRound;
+  const autoOn = (): boolean => settingsNow().autoRound;
+  const autoMode = (): AutoMode => settingsNow().autoRoundMode;
+  const autoSeconds = (): number => settingsNow().autoRoundSeconds;
   let lastOpenAt = 0;
   /** La llamada en marcha la pidió la ronda (Alt+Enter): la cuenta round-next, no el oyente de clics. */
   let roundCalling = false;
@@ -162,10 +165,10 @@ function main(): void {
       if (id) dataStore.recordLocalCall(id, contact.name);
       // Llamada a mano a un contacto (botón, menú «Llamar a» o Alt+N): si está pendiente en la ronda, cuenta igual que
       // Alt+Enter y arma el piloto. La de Alt+Enter ya la cuenta round-next (roundCalling evita contarla dos veces)
-      if (!button || roundCalling || !enabled || !roundOn) return;
+      if (!button || roundCalling || !keysOn() || !roundOn()) return;
       const hit = [...findContacts(), ...findMenuContacts()].find((c) => c.button === button);
       if (hit && round.commitManual(hit.position, hit.name)) armAuto();
-      else if (hit && autoOn && autoMode !== 'off') toast(`${hit.name} ya se llamó en esta ronda: la automática no mira esta llamada`);
+      else if (hit && autoOn() && autoMode() !== 'off') toast(`${hit.name} ya se llamó en esta ronda: la automática no mira esta llamada`);
     },
   });
   const panel = createPanelActions({ visible, ownText });
@@ -191,15 +194,15 @@ function main(): void {
     // El botón muestra lo que de verdad pasa: sin el interruptor «Ronda automática» de Opciones es Manual. Pasar a Automático
     // prende también ese interruptor (antes decía «Automático» con el interruptor apagado y no hacía nada)
     auto: {
-      mode: () => (autoOn ? autoMode : 'off'),
-      toggle: () => void writeSettings(autoOn && autoMode === 'live' ? { autoRoundMode: 'off' } : { autoRoundMode: 'live', autoRound: true }),
+      mode: () => (autoOn() ? autoMode() : 'off'),
+      toggle: () => void writeSettings(autoOn() && autoMode() === 'live' ? { autoRoundMode: 'off' } : { autoRoundMode: 'live', autoRound: true }),
       armed: () => autoRound.armed(),
     },
     accountName: (id) => dataStore.account(id)?.name,
   });
   // «Volver a <cuenta>»: con una ronda en curso y el operador en otra pantalla (ver round-return.ts)
   const roundReturn = createRoundReturn({
-    active: () => (enabled && roundOn ? round.active() : null),
+    active: () => (keysOn() && roundOn() ? round.active() : null),
     currentAccountId,
     accountName: (id) => dataStore.account(id)?.name,
     isCalling,
@@ -247,7 +250,7 @@ function main(): void {
 
   /** Tildes, colores y barra de la ronda sobre «Contactos de emergencia» (no en el panel ni con un diálogo abierto). */
   const paintRound = (): void => {
-    const listed = enabled && roundOn && !events.active() ? findContacts() : [];
+    const listed = keysOn() && roundOn() && !events.active() ? findContacts() : [];
     round.paint(
       listed.map((c) => ({ name: c.name, button: c.button, card: c.card })),
       listed[0]?.heading ?? null,
@@ -283,7 +286,7 @@ function main(): void {
     // Con un diálogo abierto no hay nada que indicar y escribir ahí dispara muchos cambios: no se toca el DOM
     if (dialogOpen()) {
       const wantedNow = new Map<Element, string>();
-      if (enabled) {
+      if (keysOn()) {
         const main = dialogConfirm.primary();
         const out = dialogConfirm.dismissButton();
         if (main) wantedNow.set(main, 'Ctrl+Enter');
@@ -294,7 +297,7 @@ function main(): void {
       return;
     }
     const wanted = new Map<Element, BadgeSpec>();
-    if (enabled) {
+    if (keysOn()) {
       if (events.active()) {
         // Lista de eventos del panel: Alt+N abre el evento N (columna por columna)
         events.numbered().forEach((card, index) => {
@@ -355,7 +358,7 @@ function main(): void {
   const openPeek = (): void => {
     peekTimer = undefined;
     const toggle = menuToggle();
-    if (!enabled || !toggle || isCalling() || modalOpen() || findContacts().length > 0) return;
+    if (!keysOn() || !toggle || isCalling() || modalOpen() || findContacts().length > 0) return;
     if (toggle.getAttribute('aria-expanded') === 'true') return;
     toggle.click();
     peekOpened = true;
@@ -447,15 +450,11 @@ function main(): void {
   const roundNext = (reason?: string): Promise<void> => roundNav.next(reason);
 
   // Avance automático de la ronda (ver auto-round.ts): decide solo cuándo cortar y seguir; en modo prueba solo avisa
-  let autoMode: AutoMode = 'test';
-  /** Interruptor «Ronda automática» de Opciones. */
-  let autoOn = false;
-  let autoSeconds = 50;
   let logQueue: Promise<unknown> = Promise.resolve();
   const autoRound = createAutoRound({
     sip,
-    mode: () => autoMode,
-    ringTimeoutMs: () => autoSeconds * 1000,
+    mode: () => autoMode(),
+    ringTimeoutMs: () => autoSeconds() * 1000,
     accountId: currentAccountId,
     hangUp: async () => {
       if (isCalling()) await hangUp(); // si la llamada ya terminó, no se toca la interfaz
@@ -494,7 +493,7 @@ function main(): void {
   const onKeyDown = guard('teclado', (event: KeyboardEvent): void => {
     // Cualquier otra tecla junto con Alt (Alt+Tab, Alt+←…) no es "mantener Alt"
     if (event.key !== 'Alt') cancelPeekTimer();
-    if (!enabled || event.isComposing || event.repeat) return;
+    if (!keysOn() || event.isComposing || event.repeat) return;
     if (event.metaKey) return;
     // Con la ventana del cierre rápido abierta, Ctrl+Enter y Esc son de ella y de nadie más
     if (closeSelected.onKey(event)) return;
@@ -581,7 +580,7 @@ function main(): void {
 
     // Alt + Enter: siguiente contacto de la ronda (en una cuenta, o desde cualquier pantalla con una ronda en marcha)
     if (event.altKey && !event.ctrlKey && !event.getModifierState('AltGraph') && event.key === 'Enter') {
-      if (roundOn && (currentAccountId() || round.roundAccount())) {
+      if (roundOn() && (currentAccountId() || round.roundAccount())) {
         consume(event);
         void roundNext();
       }
@@ -654,49 +653,34 @@ function main(): void {
   // (con Shift no: la marca sirve de ancla para el Shift+clic de panel-select.ts, que la lee en el clic)
   document.addEventListener('pointerdown', (event) => event.shiftKey || events.clear(), true);
   // Shift+clic y Ctrl+Shift+clic en las tarjetas del panel: selección por rango (ver panel-select.ts)
-  installPanelSelect({ enabled: () => enabled && events.active(), cards: () => events.cards(), focusedKey: () => events.focusedKey(), toast });
+  installPanelSelect({ enabled: () => keysOn() && events.active(), cards: () => events.cards(), focusedKey: () => events.focusedKey(), toast });
 
   // ---------- Ajustes e inicio ----------
 
-  // El orden importa: shortcutsEnabled antes que callRound (la ronda depende de los dos)
+  // Lo que depende de varios ajustes mira todos juntos (watchSettings): el orden de llegada ya no importa
+  watchSettings(['shortcutsEnabled', 'callRound'], (s) => {
+    round.setEnabled(s.shortcutsEnabled && s.callRound);
+    if (!s.shortcutsEnabled) {
+      root.removeAttribute(ALT_ATTR);
+      events.clear();
+      closePeek();
+    }
+    // Habilita el puente de la llamada desde cualquier pantalla (round-dial.ts, mundo MAIN) solo con la ronda prendida
+    root.toggleAttribute(ROUND_DIAL_ATTR, s.callRound);
+    schedule();
+  });
+  watchSettings(['autoRound', 'autoRoundMode'], (s) => {
+    autoRound.setEnabled(s.autoRound);
+    if (s.autoRoundMode === 'off') autoRound.disarm();
+    schedule(); // repinta el botón de la barra
+  });
   bindSettings({
-    shortcutsEnabled: (value) => {
-      enabled = value;
-      round.setEnabled(roundOn && enabled);
-      if (!enabled) {
-        root.removeAttribute(ALT_ATTR);
-        events.clear();
-        closePeek();
-      }
-      schedule();
-    },
-    callRound: (value) => {
-      roundOn = value;
-      round.setEnabled(roundOn && enabled);
-      // Habilita el puente de la llamada desde cualquier pantalla (round-dial.ts, mundo MAIN) solo con la ronda prendida
-      if (roundOn) root.setAttribute(ROUND_DIAL_ATTR, '');
-      else root.removeAttribute(ROUND_DIAL_ATTR);
-      schedule();
-    },
     showCallCard: (value) => callCard.setEnabled(value),
     mediaPlayer: (value) => mediaBar.setEnabled(value),
     accountIndex: (value) => indexFeature.setEnabled(value),
     mascot: (value) => mascot.setEnabled(value),
     closeSelected: (value) => closeSelected.setEnabled(value),
     observationTip: (value) => observationTip.setEnabled(value),
-    autoRound: (value) => {
-      autoOn = value;
-      autoRound.setEnabled(value);
-      schedule(); // repinta el botón de la barra
-    },
-    autoRoundSeconds: (value) => {
-      autoSeconds = value;
-    },
-    autoRoundMode: (value) => {
-      autoMode = value;
-      if (value === 'off') autoRound.disarm();
-      schedule(); // repinta el botón de la barra
-    },
   });
 
   installKeyHighlight(); // valor de Clave y Contraclave en blanco (la etiqueta queda gris)
