@@ -15,6 +15,7 @@
  *
  * Comunicación con bridge.ts (mundo aislado), por atributos de <html> y eventos.
  */
+import { fault } from '../shared/fault';
 import { ATTR } from '../shared/html-attrs';
 import { DEFAULT_SOUNDS, MUTE_ATTR, MUTED_SOUNDS_ATTR, SOUND_SEEN_EVENT, SOUND_VOLUMES_ATTR } from '../shared/constants';
 import { isDebugNoise } from '../shared/console-filter';
@@ -152,8 +153,8 @@ function main(): void {
       }
       rawSet(el, 'muted', asked.muted);
       rawSet(el, 'volume', Math.min(1, Math.max(0, asked.volume * gain(el))));
-    } catch {
-      // un elemento en mal estado no debe romper la página
+    } catch (error) {
+      fault('mute', error); // un elemento en mal estado no debe romper la página
     }
   };
 

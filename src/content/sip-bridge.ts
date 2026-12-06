@@ -16,6 +16,7 @@
  * propio proveedor. Si algo cambia en Gavriel y no se encuentra, la respuesta es `no-sip` y el
  * llamador usa el camino de siempre (clics en la interfaz).
  */
+import { fault } from '../shared/fault';
 import { SIP_REQUEST_EVENT, SIP_RESULT_EVENT } from '../shared/constants';
 import { serveRpc } from '../shared/page-rpc';
 import { isMicMuted, setMicMuted, toggleMic } from './mic';
@@ -126,7 +127,8 @@ export function runSipAction(action: SipAction, root: ParentNode = document): Om
   try {
     sip[action]();
     return { ok: true, ...state };
-  } catch {
+  } catch (error) {
+    fault('sip', error);
     return { ok: false, reason: 'error', ...state };
   }
 }

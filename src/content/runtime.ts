@@ -14,6 +14,7 @@
  *                API (Chrome 102+) se escucha `currententrychange`, sin sondeo; si no (Firefox), un
  *                intervalo de respaldo.
  */
+import { fault } from '../shared/fault';
 import { ATTR } from '../shared/html-attrs';
 
 /**
@@ -56,6 +57,7 @@ export function guard<A extends unknown[]>(label: string, fn: (...args: A) => vo
         reported.add(label);
         console.warn(`[Gavriel Tools] ${label}:`, error);
       }
+      fault('guard', error); // contado en <html data-gv-errors> (ver shared/fault.ts)
     }
   };
 }

@@ -1,3 +1,4 @@
+import { fault } from '../shared/fault';
 import { type CachedResponse, headerValue } from '../shared/dedupe';
 
 /**
@@ -38,7 +39,8 @@ export function serveFromCache(xhr: XMLHttpRequest, url: string, cached: CachedR
       fire('loadend');
     }, 0);
     return true;
-  } catch {
+  } catch (error) {
+    fault('net-serve', error);
     return false;
   }
 }
