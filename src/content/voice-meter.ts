@@ -9,6 +9,7 @@
  * Solo vive durante una llamada: se arma al llegar la pista remota (rtc-fix.ts), se apaga al terminar la pista, con
  * `stop()` o a los 90 s, y cierra su AudioContext. En reposo no existe.
  */
+import { fault } from '../shared/fault';
 import { type MeterState, classifyFrame, newMeter, push, verdictOf } from '../shared/auto-round';
 import { IDLE_VOICE, type VoiceReading } from '../shared/voice';
 import { micTracks } from './mic';
@@ -84,7 +85,8 @@ function start(remote: MediaStreamTrack): void {
   let ctx: AudioContext;
   try {
     ctx = new AudioContext();
-  } catch {
+  } catch (error) {
+    fault('voice', error); // sin medidor: la ronda automática decide por el registro y el tiempo límite
     return;
   }
   if (ctx.state === 'suspended') void ctx.resume().catch(() => {});

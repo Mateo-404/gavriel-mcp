@@ -10,6 +10,7 @@
  * Como el script aislado puede arrancar después de que llegaron los datos, se guarda la última
  * versión de cada respuesta y se reenvía cuando el aislado lo pide (evento de repetición).
  */
+import { fault } from '../shared/fault';
 import { ATTR } from '../shared/html-attrs';
 import { TAP_EVENT, TAP_REPLAY_EVENT } from '../shared/constants';
 import { ResponseCache, isApiPath, isMutation, listTtl, sanitizeHeaders, warmPaths } from '../shared/dedupe';
@@ -77,8 +78,8 @@ export function installNetTap(): void {
         });
         this.addEventListener('close', () => live.bump(null));
       }
-    } catch {
-      /* sin caché por evento */
+    } catch (error) {
+      fault('net-socket', error); // sin caché por evento
     }
     return wsSend!.apply(this, a);
   };
@@ -115,8 +116,8 @@ export function installNetTap(): void {
         const account = parseAccount(body);
         if (account) emit(`account:${account.id}`, JSON.stringify({ kind, account }));
       }
-    } catch {
-      // una respuesta inesperada nunca debe afectar a la página
+    } catch (error) {
+      fault('net-tap', error); // una respuesta inesperada nunca debe afectar a la página
     }
   };
 
@@ -131,8 +132,8 @@ export function installNetTap(): void {
       if (classifyUrl(url)) {
         void result.then((response) => (response.ok ? response.clone().json().then((b) => handle(url, b)) : undefined)).catch(() => {});
       }
-    } catch {
-      /* ignorado */
+    } catch (error) {
+      fault('net-fetch', error);
     }
     return result;
   };
@@ -193,8 +194,8 @@ export function installNetTap(): void {
             headers: sanitizeHeaders(this.getAllResponseHeaders()),
           });
           if (liveCache.size > 40) liveCache.delete(liveCache.keys().next().value as string);
-        } catch {
-          /* sin caché */
+        } catch (error) {
+          fault('net-cache', error);
         }
       });
       return send.apply(this, args);
@@ -240,8 +241,8 @@ export function installNetTap(): void {
             text: this.responseType === '' || this.responseType === 'text' ? this.responseText : JSON.stringify(this.response),
             headers: this.getAllResponseHeaders(),
           });
-        } catch {
-          /* sin cache */
+        } catch (error) {
+          fault('net-cache', error);
         }
       });
     }
@@ -286,7 +287,8 @@ export function installNetTap(): void {
               : null,
             Date.now(),
           );
-        } catch {
+        } catch (error) {
+          fault('net-burst', error);
           settle(null, Date.now());
         }
       });
@@ -297,8 +299,8 @@ export function installNetTap(): void {
           if (this.status < 200 || this.status >= 300) return;
           const body = this.responseType === '' || this.responseType === 'text' ? JSON.parse(this.responseText) : this.response;
           handle(url, body);
-        } catch {
-          /* ignorado */
+        } catch (error) {
+          fault('net-tap', error);
         }
       });
     }
@@ -348,8 +350,8 @@ export function installNetTap(): void {
       });
       xhr.send(); // el send parchado ya guarda la respuesta; `prefetching` se anota después para que no se espere a sí mismo
       prefetching.set(key, done);
-    } catch {
-      /* sin precarga */
+    } catch (error) {
+      fault('net-warm', error); // sin precarga
     }
   };
   let warmTimer: ReturnType<typeof setTimeout> | undefined;

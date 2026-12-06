@@ -9,6 +9,7 @@
  * ya trajo; nunca se lee otra clave) o, si no está, `GET /api/account-contacts?accountId=<id>` (la misma lectura del índice).
  * La sesión es la cabecera que la página ya mandó (net-tap.ts): se queda en memoria y los pedidos son de ruta relativa.
  */
+import { fault } from '../shared/fault';
 import { RDIAL_REQUEST_EVENT, RDIAL_RESULT_EVENT } from '../shared/constants';
 import { serveRpc } from '../shared/page-rpc';
 import { type DialContact, ROUND_DIAL_ATTR, contactAuditRequest, parseDialContacts, pickDialContact, validateDialRequest } from '../shared/round-dial';
@@ -69,7 +70,8 @@ export function installRoundDial(deps: RoundDialDeps): void {
     ((accountId: string): DialContact[] => {
       try {
         return parseDialContacts(findQueryClient(doc)?.getQueryData(['account', accountId]));
-      } catch {
+      } catch (error) {
+        fault('rdial-cache', error);
         return [];
       }
     });
@@ -117,7 +119,8 @@ export function installRoundDial(deps: RoundDialDeps): void {
             body: JSON.stringify(request.body),
           });
           audit = response.status;
-        } catch {
+        } catch (error) {
+          fault('rdial-audit', error);
           audit = -1;
         }
       }
@@ -126,7 +129,8 @@ export function installRoundDial(deps: RoundDialDeps): void {
       if (!now || now.calling || now.incoming) return { ok: false, error: 'busy', audit };
       try {
         now.call(pick.digits, { accountId: req.accountId });
-      } catch {
+      } catch (error) {
+        fault('rdial-call', error);
         return { ok: false, error: 'no-sip', audit };
       }
       return { ok: true, audit };

@@ -6,6 +6,7 @@
  * pistas (el otro lado recibe silencio; la llamada y el permiso del micrófono no se tocan).
  * Una pista nueva (otra llamada) siempre arranca con sonido, para no empezar una llamada en silencio.
  */
+import { fault } from '../shared/fault';
 const tracks = new Set<MediaStreamTrack>();
 let muted = false;
 
@@ -53,8 +54,8 @@ export function installMicTracker(): void {
     const stream = await original(constraints);
     try {
       trackStream(stream);
-    } catch {
-      /* nunca debe romper la llamada */
+    } catch (error) {
+      fault('mic', error); // nunca debe romper la llamada
     }
     return stream;
   };

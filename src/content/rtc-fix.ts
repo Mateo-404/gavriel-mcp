@@ -11,6 +11,7 @@
  * el navegador lo dejó en pausa (política de reproducción automática).
  * Solo se toca el SDP remoto cuando algo de lo anterior aparece; si la oferta está bien no se modifica.
  */
+import { fault } from '../shared/fault';
 export function sanitizeSdp(sdp: string): string {
   let out = sdp.replace(/IN IP6 fe80:[^\s\r\n]*/g, 'IN IP4 0.0.0.0');
   out = out.replace(/^m=video \d+/gm, 'm=video 0');
@@ -67,8 +68,8 @@ export function installRtcFix(
         if (track && track.kind === 'audio') {
           try {
             onRemoteTrack?.(track);
-          } catch {
-            /* el medidor nunca debe romper la llamada */
+          } catch (error) {
+            fault('voice', error); // el medidor nunca debe romper la llamada
           }
         }
         setTimeout(() => {
