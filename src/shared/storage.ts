@@ -1,3 +1,4 @@
+import { isRecord } from './schema';
 import { RING_TIMEOUT_CHOICES } from './auto-round';
 import { isAlertType } from './event-alerts';
 import { DEFAULT_SETTINGS, SOUND_NAME_PATTERN, SWITCH_DEFAULTS, SWITCH_KEYS, type Settings, type SwitchKey } from './constants';
@@ -28,8 +29,8 @@ export function sanitizeSettings(raw: Record<string, unknown>): Settings {
 /** Volúmenes por sonido: nombres válidos y números enteros de 0 a 100 (lo demás se descarta). */
 export function sanitizeVolumes(value: unknown): Record<string, number> {
   const out: Record<string, number> = {};
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
-  for (const [name, v] of Object.entries(value as Record<string, unknown>).slice(0, 50)) {
+  if (!isRecord(value)) return out;
+  for (const [name, v] of Object.entries(value).slice(0, 50)) {
     if (SOUND_NAME_PATTERN.test(name) && typeof v === 'number' && Number.isFinite(v)) out[name.toLowerCase()] = Math.round(Math.min(100, Math.max(0, v)));
   }
   return out;

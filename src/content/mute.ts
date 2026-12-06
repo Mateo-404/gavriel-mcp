@@ -15,6 +15,7 @@
  *
  * Comunicación con bridge.ts (mundo aislado), por atributos de <html> y eventos.
  */
+import { isRecord } from '../shared/schema';
 import { fault } from '../shared/fault';
 import { ATTR } from '../shared/html-attrs';
 import { DEFAULT_SOUNDS, MUTE_ATTR, MUTED_SOUNDS_ATTR, SOUND_SEEN_EVENT, SOUND_VOLUMES_ATTR } from '../shared/constants';
@@ -101,8 +102,8 @@ function main(): void {
     volumes = new Map();
     try {
       const value: unknown = JSON.parse(root.getAttribute(SOUND_VOLUMES_ATTR) ?? '{}');
-      if (value && typeof value === 'object') {
-        for (const [name, v] of Object.entries(value as Record<string, unknown>)) {
+      if (isRecord(value)) {
+        for (const [name, v] of Object.entries(value)) {
           if (typeof v === 'number' && Number.isFinite(v)) volumes.set(name.toLowerCase(), Math.min(1, Math.max(0, v / 100)));
         }
       }

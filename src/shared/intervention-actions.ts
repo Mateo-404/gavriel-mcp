@@ -10,6 +10,7 @@
  * `validateAction` es la lista cerrada: el mundo de la página (que tiene la cabecera de sesión) solo ejecuta un pedido que pase
  * por acá, con el cuerpo exacto y sin campos de más. Cualquier otra ruta, método o cuerpo se descarta sin hacer nada.
  */
+import { isRecord } from './schema';
 
 /** Cuántas cuentas como máximo por acción (un clic no puede cerrar «todo el panel»). */
 export const MAX_ACCOUNTS = 20;
@@ -26,7 +27,6 @@ const onlyKeys = (value: object, keys: string[]): boolean => {
   const have = Object.keys(value).sort();
   return have.length === keys.length && [...keys].sort().every((key, i) => key === have[i]);
 };
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export const categoriesPath = (): string => '/api/intervention-categories/active';
 /** La intervención abierta de la cuenta (liviana). La lista completa `/interventions/account/<id>` no se usa: pesa megas. */

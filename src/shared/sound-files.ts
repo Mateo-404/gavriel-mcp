@@ -6,6 +6,7 @@
  * Guardado: un índice chico (`soundFileIndex`: nombre → archivo, tamaño, tipo) que se puede leer en todos lados, y el
  * audio de cada sonido aparte (`soundFile:<nombre>`, data URL), que solo lee el puente al cargar Gavriel.
  */
+import { isRecord } from './schema';
 import { SOUND_NAME_PATTERN } from './constants';
 
 export const SOUND_FILES_INDEX = 'soundFileIndex';
@@ -47,8 +48,8 @@ export function isAudioDataUrl(value: unknown): value is string {
 /** Índice guardado, limpio (nombres válidos, campos con tipo). */
 export function sanitizeIndex(value: unknown): SoundFileIndex {
   const out: SoundFileIndex = {};
-  if (!value || typeof value !== 'object') return out;
-  for (const [name, info] of Object.entries(value as Record<string, unknown>).slice(0, 50)) {
+  if (!isRecord(value)) return out;
+  for (const [name, info] of Object.entries(value).slice(0, 50)) {
     if (!SOUND_NAME_PATTERN.test(name) || !info || typeof info !== 'object') continue;
     const i = info as Partial<SoundFileInfo>;
     out[name.toLowerCase()] = {
@@ -66,8 +67,8 @@ export function parseReplacements(json: unknown): Map<string, string> {
   if (typeof json !== 'string' || json.length > MAX_SOUND_BYTES * 1.4 * 20) return out;
   try {
     const value: unknown = JSON.parse(json);
-    if (!value || typeof value !== 'object') return out;
-    for (const [name, data] of Object.entries(value as Record<string, unknown>)) {
+    if (!isRecord(value)) return out;
+    for (const [name, data] of Object.entries(value)) {
       if (SOUND_NAME_PATTERN.test(name) && isAudioDataUrl(data)) out.set(name.toLowerCase(), data);
     }
   } catch {

@@ -8,6 +8,7 @@
  *  - solo `GET`, y solo a dos rutas de lectura (lista de cuentas y contactos de una cuenta);
  *  - el mundo aislado recibe el cuerpo de la respuesta y el código, nunca cabeceras.
  */
+import { match } from '../shared/schema';
 import { GAPI_REQUEST_EVENT, GAPI_RESULT_EVENT } from '../shared/constants';
 import { serveRpc } from '../shared/page-rpc';
 
@@ -28,8 +29,9 @@ export function installGavrielApi(
   window.__gvGavrielApi = true;
   serveRpc(
     { request: GAPI_REQUEST_EVENT, result: GAPI_RESULT_EVENT },
-    async ({ path }) => {
-      if (typeof path !== 'string' || !ALLOWED_PATH.test(path)) return undefined; // ruta no permitida: ni se pide ni se contesta
+    async (payload) => {
+      const path = match(ALLOWED_PATH, 300)(payload.path);
+      if (!path) return undefined; // ruta no permitida: ni se pide ni se contesta
       const auth = getAuth();
       if (!auth) return { status: 0, error: 'sin-sesion' };
       try {
