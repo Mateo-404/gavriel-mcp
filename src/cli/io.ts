@@ -120,12 +120,14 @@ export function askHidden(question: string, stdin: NodeJS.ReadStream = process.s
       for (let i = 0; i < chunk.length; i++) {
         const c = chunk[i]!;
         if (escapeBuf !== "") {
-          escapeBuf += c;
-          // Secuencias CSI tipo ESC [ ... letra final (A-Z a-z) o '~'
-          if (c >= "A" && c <= "Z") escapeBuf = "";
-          else if (c >= "a" && c <= "z") escapeBuf = "";
-          else if (c === "~") escapeBuf = "";
-          else if (escapeBuf.length > 12) escapeBuf = ""; // seguridad
+          if (escapeBuf === "\u001b") {
+            // CSI (ESC [) o SS3 (ESC O); otro: descartar ESC+c
+            escapeBuf = (c === "[" || c === "O") ? `\u001b${c}` : "";
+            continue;
+          }
+          if (escapeBuf === "\u001bO") { escapeBuf = ""; continue; } // SS3: consume 1 char final
+          // CSI: consume hasta byte final @..~
+          if ((c >= "@" && c <= "~") || escapeBuf.length > 12) escapeBuf = "";
           continue;
         }
         if (c === "\u001b") {
