@@ -12,7 +12,7 @@
 import type { McpServer, ServerContext, CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { GavrielClient } from "../gavrielClient.js";
-import { ok, okTruncated, ensureOk, selectFields, truncateSchema, fieldsSchema, forwardParams, wrapReadOnly } from "./shared.js";
+import { ok, okTruncated, ensureOk, selectFields, truncateSchema, fieldsSchema, forwardParams, wrapReadOnly, buildBody } from "./shared.js";
 import { requireConfirm, confirmSchema, destructiveGuard, isDestructive, okOrInput, type WriteExecution } from "./writeHelpers.js";
 import { registerTool, type Role } from "./roles.js";
 
@@ -21,11 +21,13 @@ export type WriteMethod = "POST" | "PATCH" | "PUT" | "DELETE";
 type Args = any;
 
 /** Ejecuta una escritura por método (sin `any` sobre el cliente). */
-export function callWrite(client: GavrielClient, method: WriteMethod, path: string, body?: unknown): Promise<{ status: number; data: unknown }> {
+export function callWrite(client: GavrielClient, method: WriteMethod, path: string, body?: unknown, opts: { noBody?: boolean } = {}): Promise<{ status: number; data: unknown }> {
+  // noBody: la tool original no mandaba body (undefined); `{}` no es equivalente para todo backend.
+  const b = opts.noBody ? undefined : (body ?? {});
   switch (method) {
-    case "POST": return client.post(path, body ?? {});
-    case "PATCH": return client.patch(path, body ?? {});
-    case "PUT": return client.put(path, body ?? {});
+    case "POST": return client.post(path, b);
+    case "PATCH": return client.patch(path, b);
+    case "PUT": return client.put(path, b);
     case "DELETE": return client.delete(path);
   }
 }
@@ -85,8 +87,26 @@ export interface WriteSpec {
   min?: Role;
   method: WriteMethod;
   path: (a: Args) => string;
-  body?: (a: Args) => Record<string, unknown> | undefined;
+  /** Función, o spec declarativa para buildBody (required siempre; optional si !== undefined; null solo en nullable). */
+  body?: ((a: Args) => Record<string, unknown> | undefined) | BodySpec;
+  /** La tool original no enviaba body (se manda undefined, no `{}`). */
+  noBody?: boolean;
   idempotent?: boolean;
+  /** Annotations explícitas (ganan sobre los defaults de roles.ts). */
+  annotations?: Record<string, boolean>;
+  /** Fuerza aprobación humana aunque isDestructive(name) no lo cubra (poco común). */
+  forceGuard?: boolean;
+}
+
+export interface BodySpec {
+  required?: readonly string[];
+  optional?: readonly string[];
+  nullable?: readonly string[];
+}
+
+export function resolveBody(b: WriteSpec["body"], a: Args): Record<string, unknown> | undefined {
+  if (!b) return undefined;
+  return typeof b === "function" ? b(a) : buildBody(a, b);
 }
 
 /** Ejecución común (también para tools con registro propio que solo necesitan el gate). */
@@ -98,12 +118,12 @@ export function executeWrite(
   body: Record<string, unknown> | undefined,
   confirm: boolean,
   ctx: ServerContext | undefined,
-  opts: { forceGuard?: boolean } = {},
+  opts: { forceGuard?: boolean; noBody?: boolean } = {},
 ): Promise<CallToolResult> {
   const exec: WriteExecution = { tool, method, path, params: body ?? {} };
   const needsGuard = isDestructive(tool) || opts.forceGuard === true;
   const guard = needsGuard ? destructiveGuard(tool, exec, ctx, { force: opts.forceGuard }) : undefined;
-  return requireConfirm(confirm, exec, client, () => callWrite(client, method, path, body), guard).then(okOrInput);
+  return requireConfirm(confirm, exec, client, () => callWrite(client, method, path, body, { noBody: opts.noBody }), guard).then(okOrInput);
 }
 
 export function defineWrite(server: McpServer, client: GavrielClient, role: Role, s: WriteSpec): void {
@@ -117,8 +137,10 @@ export function defineWrite(server: McpServer, client: GavrielClient, role: Role
       annotations: {
         ...(destructive ? { destructiveHint: true } : {}),
         ...(s.idempotent ? { idempotentHint: true } : {}),
+        ...(s.annotations ?? {}),
       },
     },
-    (async (a: Args, ctx: ServerContext) => executeWrite(client, s.name, s.method, s.path(a), s.body?.(a), a.confirm === true, ctx)) as never,
+    (async (a: Args, ctx: ServerContext) =>
+      executeWrite(client, s.name, s.method, s.path(a), resolveBody(s.body, a), a.confirm === true, ctx, { forceGuard: s.forceGuard, noBody: s.noBody })) as never,
   );
 }
