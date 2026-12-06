@@ -132,8 +132,8 @@ function header(): void {
   console.error(`${line}   ${p.paint("faint", `${profileNames().length} cuenta(s)`)}\n`);
 }
 
-async function screen(): Promise<void> {
-  await ui.banner({ stream: process.stderr, clear: true });
+async function screen(opts: { animate?: boolean } = {}): Promise<void> {
+  await ui.banner({ stream: process.stderr, clear: true, animate: opts.animate ?? false });
   header();
 }
 
@@ -235,8 +235,10 @@ async function installMenu(): Promise<void> {
 export async function runMenu(help: () => string): Promise<void> {
   if (!process.stdin.isTTY || !process.stderr.isTTY) throw new Error("El menú requiere una terminal interactiva (usá los subcomandos o --help).");
   let last = 0;
+  let first = true;
   for (;;) {
-    await screen();
+    await screen({ animate: first });
+    first = false;
     const choice = await select("¿Qué querés hacer?", [
       { label: "Iniciar sesión / agregar cuenta", hint: "email + password, 2FA si hace falta", value: "login" },
       { label: "Renovar dispositivo confiable", hint: "vuelve a confiar este equipo (código o semilla)", value: "renew" },
