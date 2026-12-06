@@ -1,0 +1,74 @@
+/**
+ * Tabla de atajos: qué comando es cada combinación de teclas. Pura (solo mira la tecla y los modificadores), así se prueba
+ * sin DOM. Si el comando aplica o no (estar en una cuenta, en el panel, en llamada…) lo decide el manejador de
+ * shortcuts.ts. El orden de las reglas es el de prioridad: la primera que coincide gana.
+ */
+import { type ArrowKey, isArrowKey } from './grid';
+import { digitFromKeyCode, filterFromLetterCode, shiftedDigit } from './labels';
+
+export interface KeyLike {
+  key: string;
+  code: string;
+  altKey: boolean;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  metaKey: boolean;
+  isComposing: boolean;
+  altGraph: boolean;
+}
+
+export type KeyCommand =
+  | { kind: 'media' }
+  | { kind: 'dialDigit'; digit: string }
+  | { kind: 'copyLastContact' }
+  | { kind: 'arrow'; key: ArrowKey }
+  | { kind: 'filter'; position: number | null; letter: boolean }
+  | { kind: 'altHold' }
+  | { kind: 'copyClient' }
+  | { kind: 'mute' }
+  | { kind: 'roundNext' }
+  | { kind: 'altDigit'; position: number }
+  | { kind: 'enter' }
+  | { kind: 'escape' }
+  | { kind: 'ctrlEnter' };
+
+/** Convierte un KeyboardEvent en lo único que la tabla mira. */
+export const keyOf = (e: KeyboardEvent): KeyLike => ({
+  key: e.key,
+  code: e.code,
+  altKey: e.altKey,
+  ctrlKey: e.ctrlKey,
+  shiftKey: e.shiftKey,
+  metaKey: e.metaKey,
+  isComposing: e.isComposing,
+  altGraph: e.getModifierState('AltGraph'),
+});
+
+export function classifyKey(k: KeyLike): KeyCommand | null {
+  if (k.metaKey || k.isComposing) return null;
+  const { key, code, altKey: alt, ctrlKey: ctrl, shiftKey: shift } = k;
+  const altOnly = alt && !ctrl && !k.altGraph; // en Windows AltGr se reporta como Ctrl+Alt
+
+  if (ctrl && !alt && !shift && (code === 'Space' || key === ' ')) return { kind: 'media' };
+  if (!ctrl && !alt && !shift && /^[0-9]$/.test(key)) return { kind: 'dialDigit', digit: key };
+  if (!ctrl && ((key === 'Shift' && alt) || (key === 'Alt' && shift))) return { kind: 'copyLastContact' };
+  if (!alt && !ctrl && isArrowKey(key)) return { kind: 'arrow', key };
+  if (altOnly && shift) return { kind: 'filter', position: shiftedDigit(code, key), letter: false };
+  if (shift) return null;
+  if (altOnly) {
+    const letter = filterFromLetterCode(code);
+    if (letter) return { kind: 'filter', position: letter, letter: true };
+  }
+  if (key === 'Alt') return ctrl ? null : { kind: 'altHold' };
+  if (altOnly && code === 'KeyC') return { kind: 'copyClient' };
+  if (altOnly && code === 'KeyM') return { kind: 'mute' };
+  if (altOnly && key === 'Enter') return { kind: 'roundNext' };
+  if (altOnly) {
+    const position = digitFromKeyCode(code);
+    return position ? { kind: 'altDigit', position } : null;
+  }
+  if (!alt && !ctrl && key === 'Enter') return { kind: 'enter' };
+  if (!alt && !ctrl && key === 'Escape') return { kind: 'escape' };
+  if (ctrl && !alt && key === 'Enter') return { kind: 'ctrlEnter' };
+  return null;
+}
