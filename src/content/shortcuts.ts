@@ -44,7 +44,7 @@ import { installKeyHighlight } from './key-highlight';
 import { createRoundNext } from './round-next';
 import { createRoundDialClient } from './round-dial-client';
 import { installPanelSelect } from './panel-select';
-import { ROUND_DIAL_ATTR } from '../shared/round-dial';
+import { ROUND_DIAL_ATTR, isForbiddenContact } from '../shared/round-dial';
 import { createToast } from './toast';
 import { createLastContact, installArrowPaste } from './last-contact';
 import { createMusic } from './music-feature';
@@ -165,7 +165,7 @@ function main(): void {
       // Llamada a mano a un contacto (botón, menú «Llamar a» o Alt+N): si está pendiente en la ronda, cuenta igual que
       // Alt+Enter y arma el piloto. La de Alt+Enter ya la cuenta round-next (roundCalling evita contarla dos veces)
       if (!button || roundCalling || !keysOn() || !roundOn()) return;
-      const hit = [...findContacts(), ...findMenuContacts()].find((c) => c.button === button);
+      const hit = [...findContacts(), ...findMenuContacts()].find((c) => c.button === button && !isForbiddenContact(c.name));
       if (hit && round.commitManual(hit.position, hit.name)) armAuto();
       else if (hit && autoOn() && autoMode() !== 'off') toast(`${hit.name} ya se llamó en esta ronda: la automática no mira esta llamada`);
     },

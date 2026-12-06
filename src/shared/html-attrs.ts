@@ -43,6 +43,10 @@ export const ATTR = {
   perfOn: 'data-gv-perfon',
   warm: 'data-gv-warm',
   errors: 'data-gv-errors',
+  /** El socket de tiempo real de Gavriel funcionó y dejó de responder (net-tap.ts). */
+  socketDown: 'data-gv-socket-down',
+  /** «Sonar solo con eventos nuevos» prendido (bridge.ts → mute.ts). */
+  alarmNew: 'data-gv-alarm-new',
 } as const;
 
 export type AttrName = (typeof ATTR)[keyof typeof ATTR];

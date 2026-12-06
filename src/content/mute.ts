@@ -15,6 +15,7 @@
  *
  * Comunicación con bridge.ts (mundo aislado), por atributos de <html> y eventos.
  */
+import { alarmGate } from '../shared/alarm-gate';
 import { isRecord } from '../shared/schema';
 import { fault } from '../shared/fault';
 import { ATTR } from '../shared/html-attrs';
@@ -237,6 +238,9 @@ function main(): void {
       // energía» y Gavriel dejaba «Error reproduciendo sonido: AbortError» en la consola). Se contesta como un sonido
       // que sonó y terminó: la promesa se resuelve y llegan `play` y `ended`, que es lo que Gavriel espera.
       if (!swap && silenced(name)) return finishSilently(this);
+      // «Alarma solo con eventos nuevos» (opcional): en el panel, fuera de la ventana de un evento nuevo, no suena (ver alarm-gate.ts).
+      // Solo ahí: la vista previa de sonidos de la configuración y cualquier otra pantalla suenan siempre
+      if (root.hasAttribute(ATTR.alarmNew) && location.pathname === '/monitoring-panel' && !alarmGate.allow(Date.now())) return finishSilently(this);
     }
     return originalPlay.call(this);
   };

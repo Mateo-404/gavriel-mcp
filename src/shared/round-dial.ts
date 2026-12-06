@@ -23,6 +23,8 @@ export interface DialContact {
 const ACCOUNT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** Nunca se llama a la policía ni a la jurisdicción desde la ronda. */
 const NEVER = /jurisdicci|\b911\b/i;
+/** ¿Es la jurisdicción, la policía o un contacto útil de la jurisdicción? Nunca cuenta como contacto de la ronda. */
+export const isForbiddenContact = (name: string): boolean => NEVER.test(name);
 const MAX_ROWS = 20;
 
 /**

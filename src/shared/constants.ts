@@ -60,6 +60,11 @@ export const SWITCH_DEFAULTS = {
   closeSelected: true,
   /** Cartelito con el motivo de observación al dejar el mouse sobre un evento de «En observación» (ver observation-tip.ts). Solo lectura. */
   observationTip: true,
+  /**
+   * Las alarmas del panel suenan solo cuando llega un evento nuevo (40 s después), no con cada refresco de Gavriel. Apagado por
+   * defecto: si algo falla podría tapar una alarma (ver shared/alarm-gate.ts; sin datos, suena siempre).
+   */
+  alarmOnlyNew: false,
 } as const;
 
 export type SwitchKey = keyof typeof SWITCH_DEFAULTS;

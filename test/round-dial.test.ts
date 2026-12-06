@@ -53,3 +53,11 @@ describe('round-dial: puente y pedido', () => {
     for (const e of ['mismatch', 'no-phone', 'forbidden', 'busy', 'no-sip', 'off', 'timeout', 'x']) expect(dialErrorMessage(e).length).toBeGreaterThan(5);
   });
 });
+
+test('jurisdicción, sus contactos útiles y el 911 nunca son contactos de la ronda', async () => {
+  const { isForbiddenContact } = await import('../src/shared/round-dial');
+  expect(isForbiddenContact('Jurisdicción Rafaela')).toBe(true);
+  expect(isForbiddenContact('Bomberos (Jurisdicción Santa Fe)')).toBe(true);
+  expect(isForbiddenContact('Policía 911')).toBe(true);
+  expect(isForbiddenContact('Ana Pérez')).toBe(false);
+});

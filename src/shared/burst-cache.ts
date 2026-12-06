@@ -7,10 +7,14 @@
  *    el primero no haya llegado ningún aviso del socket ni ninguna escritura (la huella `stamp`). Vale para cualquier /api/.
  *  - Ya respondido: solo las rutas de BURST_PATHS se reutilizan, menos de BURST_MS después, con la misma huella y el socket
  *    vivo. Con cualquier aviso (un evento nuevo) se pide de verdad.
+ *
+ * Por qué 15 s (v0.71.0, leído en el código de Gavriel): el panel pide la lista cada 20 s, cada vez que la ventana recupera el
+ * foco (Alt+Tab al softphone o a la música) y con cada aviso del socket. Con el socket vivo y callado esos pedidos traen lo mismo.
+ * Cualquier aviso (pending-events-update, intervention-update…) cambia la huella y el pedido sale; si el socket se corta, también.
  */
 import type { CachedResponse } from './dedupe';
 
-export const BURST_MS = 2000;
+export const BURST_MS = 15_000;
 export const BURST_PATHS: ReadonlySet<string> = new Set(['/api/events/accounts-with-pending-events']);
 const MAX_ENTRIES = 30;
 

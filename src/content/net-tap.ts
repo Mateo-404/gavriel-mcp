@@ -10,6 +10,7 @@
  * Como el script aislado puede arrancar después de que llegaron los datos, se guarda la última
  * versión de cada respuesta y se reenvía cuando el aislado lo pide (evento de repetición).
  */
+import { alarmGate } from '../shared/alarm-gate';
 import { fault } from '../shared/fault';
 import { ATTR } from '../shared/html-attrs';
 import { TAP_EVENT, TAP_REPLAY_EVENT } from '../shared/constants';
@@ -63,6 +64,13 @@ export function installNetTap(): void {
     live.bump(null);
   };
   const bursts = new BurstTable();
+  let sockets = 0;
+  // Aviso de tiempo real caído: si el socket ya funcionó y no llega nada (ni el ping de ~25 s) en SOCKET_ALIVE_MS, se marca <html>.
+  // El sondeo de Gavriel cada 20 s lo disimula y su «Hace N s» recién aparece a los 30 s sin datos.
+  setInterval(() => {
+    if (sockets === 0) return;
+    document.documentElement.toggleAttribute(ATTR.socketDown, !live.isAlive(Date.now()));
+  }, 5000);
 
   // Se escuchan (solo lectura) los avisos del socket que la propia página ya tiene abierto: no se abre otro ni se envía nada.
   // Se engancha la primera vez que la página usa el socket (socket.io manda un «ping» cada ~25 s).
@@ -71,6 +79,8 @@ export function installNetTap(): void {
     try {
       if (!this.__gvLive && new URL(this.url).host === 'app.gavriel.com.ar') {
         this.__gvLive = true;
+        // Un socket nuevo es una reconexión: lo guardado puede venir de antes del corte (Gavriel además invalida todo)
+        if (sockets++ > 0) dropAll();
         this.addEventListener('message', (event: MessageEvent) => {
           live.alive(Date.now());
           const frame = parseFrame(event.data);
@@ -111,7 +121,9 @@ export function installNetTap(): void {
       if (kind === 'calls') {
         emit('calls', JSON.stringify({ kind, calls: parseCalls(body) }));
       } else if (kind === 'pending') {
-        emit('pending', JSON.stringify({ kind, pending: parsePending(body) }));
+        const pending = parsePending(body);
+        alarmGate.observe(pending, Date.now());
+        emit('pending', JSON.stringify({ kind, pending }));
       } else if (kind === 'account') {
         const account = parseAccount(body);
         if (account) emit(`account:${account.id}`, JSON.stringify({ kind, account }));
@@ -247,7 +259,7 @@ export function installNetTap(): void {
       });
     }
     // Ráfagas (ver shared/burst-cache.ts): un GET idéntico a otro que todavía viaja lo espera; pending-events, además, se reutiliza
-    // 2 s si no llegó ningún aviso del socket. Solo lo que no cubre otro caché
+    // hasta 15 s si no llegó ningún aviso del socket. Solo lo que no cubre otro caché
     const burst = url && !cache && !this.__gvNoWait && method.toUpperCase() === 'GET' && dedupeOn() ? burstPath(url, location.href) : null;
     if (url && burst) {
       const now = Date.now();
