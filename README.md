@@ -185,6 +185,8 @@ gavriel tickets --status open | gavriel events pending | gavriel accounts search
 
 Run `gavriel` with no arguments in a terminal (or `gavriel menu`) for an interactive menu: arrow keys / j k / number shortcuts, Enter to choose, Esc to go back. It covers login, renewing the trusted device, accounts (list/switch/rename/log out/remove), TOTP (live code, save/clear seed), diagnostics, queries (tickets, pending events, account search) and installing the MCP in Claude. A wrong password or 2FA code lets you retry (up to 5 times) and the password is echoed as `*`.
 
+The menu redraws a clean screen (clear + logo + status) before each step and between actions, so nothing stacks up while you navigate; the logo animation runs only on the first screen of a session.
+
 Logo style: `--logo blocks|braille|text|none` or `GAVRIEL_LOGO` (default `blocks`; `braille` gives finer feather detail on fonts that draw braille well).
 
 Visual layer (follows the tui-design guidelines): the Gavriel logo (mint leaf + wordmark, rasterized from the official SVG with `scripts/gen-logo.mjs`) with a short reveal and shine animation, brand-colored tables with status/priority colors, spinners, a live TOTP countdown bar and colored JSON. It respects `NO_COLOR`, `FORCE_COLOR`, pipes (no art, no ANSI), `CI`, `TERM=dumb`, falls back to 16/256 colors and to ASCII glyphs on legacy consoles. Flags/env: `--no-color`, `--plain`, `--no-anim`, `GAVRIEL_THEME=light|dark`, `GAVRIEL_NO_ANIM=1`, `GAVRIEL_ASCII=1`, `GAVRIEL_PLAIN=1`.
