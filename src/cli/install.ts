@@ -22,6 +22,28 @@ export interface InstallOpts {
 
 const log = (kind: "ok" | "info" | "warn" | "fail", msg: string): void => console.log(ui.line(kind, msg, process.stdout));
 
+// Windows: un .exe en ejecución no se puede borrar ni pisar, pero sí renombrar. Una
+// versión anterior puede seguir corriendo (p. ej. el MCP abierto en Claude Code), así
+// que los retirados llevan nombre único y la limpieza ignora los que siguen en uso.
+function cleanupRetired(dest: string): void {
+  const dir = dirname(dest);
+  const base = `${exeName()}.old`;
+  let names: string[] = [];
+  try { names = readdirSync(dir); } catch { return; }
+  for (const n of names) {
+    if (n === base || n.startsWith(`${base}-`)) {
+      try { rmSync(join(dir, n), { force: true }); } catch { /* sigue en uso: se borra en otra instalación */ }
+    }
+  }
+}
+
+function retire(dest: string): string {
+  cleanupRetired(dest);
+  const target = existsSync(`${dest}.old`) ? `${dest}.old-${Date.now()}` : `${dest}.old`;
+  renameSync(dest, target);
+  return target;
+}
+
 // ── PATH de usuario en Windows ─────────────────────────────────────────────
 // Se lee/escribe el valor CRUDO del registro (HKCU\Environment\Path) como REG_EXPAND_SZ: SetEnvironmentVariable
 // expandiría los %VARS% y los dejaría fijos. Después se avisa a las ventanas abiertas (WM_SETTINGCHANGE).
@@ -87,10 +109,9 @@ function copyExecutable(src: string, dest: string): "copied" | "same" {
     renameSync(tmp, dest);
   } catch {
     // Windows: no se puede pisar un .exe en uso, pero sí renombrarlo; se limpia en la próxima instalación.
-    rmSync(`${dest}.old`, { force: true });
-    renameSync(dest, `${dest}.old`);
+    const old = retire(dest);
     renameSync(tmp, dest);
-    try { rmSync(`${dest}.old`); } catch { /* sigue en uso: se limpia después */ }
+    try { rmSync(old); } catch { /* sigue en uso: se limpia después */ }
   }
   return "copied";
 }
@@ -106,7 +127,7 @@ export async function install(o: InstallOpts): Promise<void> {
     if (!(await confirm(`¿Instalar gavriel en ${dir}?`))) throw new Error("Cancelado");
   }
   const steps: string[] = [];
-  rmSync(`${dest}.old`, { force: true });
+  if (!o.dryRun) cleanupRetired(dest);
   if (o.dryRun) steps.push(`copiaría ${process.execPath} → ${dest}`);
   else steps.push(copyExecutable(process.execPath, dest) === "same" ? `ya estaba instalado en ${dest}` : `instalado en ${dest}`);
   for (const s of steps) log(o.dryRun ? "info" : "ok", s);
@@ -167,7 +188,7 @@ export async function uninstall(o: UninstallOpts): Promise<void> {
     log(o.dryRun ? "info" : "ok", `${o.dryRun ? "borraría" : "borradas"} ${Object.keys(store.profiles).length} cuenta(s) y sus secretos`);
   }
   if (updatePath(dir, "remove", o.dryRun)) log(o.dryRun ? "info" : "ok", `${o.dryRun ? "quitaría" : "quitado"} ${dir} del PATH del usuario`);
-  if (!o.dryRun) { try { rmSync(`${dest}.old`, { force: true }); } catch { /* en uso */ } }
+  if (!o.dryRun) cleanupRetired(dest);
   if (existsSync(dest)) {
     if (o.dryRun) log("info", `borraría ${dest}`);
     else {
@@ -176,9 +197,8 @@ export async function uninstall(o: UninstallOpts): Promise<void> {
         log("ok", `borrado ${dest}`);
       } catch {
         // Windows: el exe en ejecución no se puede borrar pero sí renombrar; queda un .old inofensivo.
-        rmSync(`${dest}.old`, { force: true });
-        renameSync(dest, `${dest}.old`);
-        log("ok", `retirado ${dest} (queda ${exeName()}.old; se borra solo en la próxima instalación o a mano)`);
+        const old = retire(dest);
+        log("ok", `retirado ${dest} (queda ${old}; se borra solo en la próxima instalación o a mano)`);
       }
     }
   } else log("info", `${dest} no existe`);
