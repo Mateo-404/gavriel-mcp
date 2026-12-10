@@ -14,6 +14,7 @@ import {
   parseCalls,
 } from '../shared/gavriel-data';
 import { formatClientMessage } from '../shared/client-message';
+import { type AccountEvent, parseTappedEvents } from '../shared/account-events';
 import { type Alert, type PendingAccount, diffPending, sanitizePending } from '../shared/event-alerts';
 
 const MAX_ACCOUNTS = 20;
@@ -26,6 +27,8 @@ export interface DataStore {
   lastCalledName: (accountId: string) => string | null;
   /** «Estimado/a cliente…» con la cuenta y la dirección, o null si la cuenta no llegó todavía. */
   clientMessage: (accountId: string) => string | null;
+  /** Eventos de la cuenta que ya pidió la página (los más nuevos primero), recortados: ver shared/account-events.ts. */
+  events: (accountId: string) => AccountEvent[];
 }
 
 export function createDataStore(onAlerts?: (alerts: Alert[]) => void): DataStore {
@@ -33,12 +36,28 @@ export function createDataStore(onAlerts?: (alerts: Alert[]) => void): DataStore
   const local = new Map<string, LocalCall>();
   let calls: CallRecord[] = [];
   let pending: PendingAccount[] | null = null;
+  const events = new Map<string, AccountEvent[]>();
 
   const ingest = (raw: unknown): void => {
     if (typeof raw !== 'string' || raw.length > 2_000_000) return;
     try {
-      const data = JSON.parse(raw) as { kind?: string; calls?: unknown; account?: unknown; pending?: unknown };
-      if (data.kind === 'calls') {
+      const data = JSON.parse(raw) as { kind?: string; calls?: unknown; account?: unknown; pending?: unknown; accountId?: unknown; events?: unknown };
+      if (data.kind === 'events' && typeof data.accountId === 'string') {
+        // Cada página que pide Gavriel (la primera y las que trae al bajar) se suma; sin repetidos y los más nuevos primero
+        const seen = new Set<string>();
+        const merged = [...parseTappedEvents(data.events), ...(events.get(data.accountId) ?? [])]
+          .filter((e) => {
+            const key = `${e.at}|${e.code}|${e.zone?.code ?? ''}|${e.ref}`;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          })
+          .sort((a, b) => b.at - a.at)
+          .slice(0, 300);
+        events.delete(data.accountId);
+        events.set(data.accountId, merged);
+        if (events.size > MAX_ACCOUNTS) events.delete(events.keys().next().value as string);
+      } else if (data.kind === 'calls') {
         calls = parseCalls(data.calls);
       } else if (data.kind === 'pending') {
         // La primera respuesta es la base; las siguientes se comparan con la anterior para detectar eventos nuevos
@@ -63,6 +82,7 @@ export function createDataStore(onAlerts?: (alerts: Alert[]) => void): DataStore
 
   return {
     account: (id) => accounts.get(id),
+    events: (id) => events.get(id) ?? [],
     recordLocalCall: (accountId, contactName) => local.set(accountId, { name: contactName, at: Date.now() }),
     lastCalledName: (accountId) => lastCalledName(accounts.get(accountId), calls, local.get(accountId)),
     clientMessage: (accountId) => {

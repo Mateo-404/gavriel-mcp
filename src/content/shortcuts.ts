@@ -64,6 +64,8 @@ import {
 import { createPanelActions } from './panel-actions';
 import { createObservationTip } from './observation-tip';
 import { createInterventionNotes } from './intervention-notes';
+import { copyText, createWhatsappPicker } from './whatsapp-picker';
+import { formatAddress } from '../shared/gavriel-data';
 import { createApiRequester } from './account-index';
 import { installPanelHide } from './panel-hide';
 import { guard, watchDom } from './runtime';
@@ -207,6 +209,17 @@ function main(): void {
   // Cartelito con el motivo de observación al pasar el mouse por una tarjeta de «En observación»: ver observation-tip.ts
   const observationTip = createObservationTip({ call: createActionCaller(), byNumber: indexFeature.byNumber });
   const interventionNotes = createInterventionNotes({ request: createApiRequester(10_000) });
+  // Mensajes de WhatsApp («,» en la cuenta): ver whatsapp-picker.ts
+  const whatsapp = createWhatsappPicker({
+    accountId: currentAccountId,
+    account: (id) => {
+      const a = dataStore.account(id);
+      return a ? { name: a.name, address: formatAddress(a) } : null;
+    },
+    events: (id) => dataStore.events(id),
+    copy: (text) => copyText(text),
+    toast,
+  });
   const round = createCallRound({
     isCalling,
     accountId: currentAccountId,
@@ -519,6 +532,7 @@ function main(): void {
     // Con la ventana del cierre rápido abierta, Ctrl+Enter y Esc son de ella y de nadie más
     if (closeSelected.onKey(event)) return;
     if (closeWheel.onKey(event)) return;
+    if (whatsapp.onKey(event)) return;
     const command = classifyKey(keyOf(event));
     if (command) runCommand(command, event);
   });
@@ -618,6 +632,13 @@ function main(): void {
           closeWheel.open();
         }
         return;
+      // «,» en la cuenta, fuera de un campo y sin diálogo: mensajes de WhatsApp listos para copiar
+      case 'whatsapp':
+        if (currentAccountId() && !isEditable(event.target) && !dialogOpen()) {
+          consume(event);
+          whatsapp.open();
+        }
+        return;
       case 'ctrlEnter': {
         const action = plan();
         if (action) {
@@ -677,6 +698,7 @@ function main(): void {
     closeWheel: (value) => closeWheel.setEnabled(value),
     observationTip: (value) => observationTip.setEnabled(value),
     interventionNotes: (value) => interventionNotes.setEnabled(value),
+    whatsappPicker: (value) => whatsapp.setEnabled(value),
   });
 
   installKeyHighlight(); // valor de Clave y Contraclave en blanco (la etiqueta queda gris)
