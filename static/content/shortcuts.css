@@ -239,6 +239,22 @@ html[data-gv-alt] .gv-kbd[data-gv-altonly] {
 .gv-wheel-slice.is-chosen { background: var(--c, #5297ff); color: #000; }
 .gv-wheel-slice.is-chosen .gv-wheel-n, .gv-wheel-slice.is-chosen .gv-wheel-cat { color: #000; }
 .gv-wheel.is-busy .gv-wheel-slice:not(.is-chosen) { opacity: 0.3; pointer-events: none; }
+/* Aviso de versión nueva (update-notice.ts): pastilla chica abajo a la izquierda, con los colores del tema de Gavriel */
+.gv-upd {
+  position: fixed; left: 16px; bottom: 16px; z-index: 2147482000;
+  display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12)); border-radius: 999px;
+  background: var(--card, #171717); color: var(--card-foreground, var(--foreground, #fafafa));
+  box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.6); font-size: 12.5px; line-height: 1;
+  animation: gv-wheel-fade 0.2s ease-out;
+}
+.gv-upd-go {
+  border: 0; border-radius: 999px; padding: 6px 12px; cursor: pointer; font: inherit; font-weight: 600;
+  background: #009e73; color: #000;
+}
+.gv-upd-go:disabled { opacity: 0.6; cursor: default; }
+.gv-upd-x { border: 0; background: none; color: var(--muted-foreground, #a1a1a1); font-size: 16px; line-height: 1; padding: 2px 6px; cursor: pointer; }
+.gv-upd-go:focus-visible, .gv-upd-x:focus-visible { outline: 2px solid var(--ring, #5297ff); outline-offset: 2px; }
 @keyframes gv-wheel-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes gv-wheel-in { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .gv-wheel, .gv-wheel-ring { animation: none; } }

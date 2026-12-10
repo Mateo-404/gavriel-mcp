@@ -120,7 +120,13 @@ async function init(): Promise<void> {
     say(`Se actualizó a v${done.version}. Recargá las pestañas de Gavriel cuando no estés en una llamada (F5): hasta entonces siguen con la versión anterior.`);
   }
   folder = await loadFolder().catch(() => null);
-  await search(false);
+  const auto = location.hash === '#actualizar-auto'; // vino del aviso de Gavriel: instalar sin más pasos si se puede
+  await search(auto);
+  if (auto) {
+    section.scrollIntoView({ block: 'center' });
+    if (folder && info && compareVersions(info.latest, current()) > 0 && (await hasWriteAccess(folder, false))) void apply();
+    else (folder ? applyBtn : pickBtn)?.focus();
+  }
   if (done) say(`Se actualizó a v${current()}. Recargá las pestañas de Gavriel cuando no estés en una llamada (F5): hasta entonces siguen con la versión anterior.`);
 }
 

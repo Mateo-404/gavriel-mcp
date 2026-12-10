@@ -10,7 +10,7 @@ describe('manifest por navegador', () => {
     expect(chrome.minimum_chrome_version).toBe('120');
     expect(chrome.background).toEqual({ service_worker: 'background.js' });
     expect(chrome.browser_specific_settings).toBeUndefined();
-    expect(chrome.host_permissions).toEqual(['https://app.gavriel.com.ar/*', 'https://open.spotify.com/*', 'https://music.youtube.com/*', 'https://fonts.googleapis.com/*', 'https://raw.githubusercontent.com/Mateo-404/gavriel-mcp/gavriel-extension/release/*']); // cambiar cabeceras exige permiso del sitio
+    expect(chrome.host_permissions).toEqual(['https://app.gavriel.com.ar/*', 'https://open.spotify.com/*', 'https://music.youtube.com/*', 'https://fonts.googleapis.com/*', 'https://raw.githubusercontent.com/Mateo-404/gavriel-mcp/extension-release/*']); // cambiar cabeceras exige permiso del sitio
   });
 
   test('Firefox: id, versión mínima, sin recolección de datos y permiso del sitio', () => {

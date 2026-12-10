@@ -5,3 +5,4 @@
  */
 import './account';
 import './shortcuts';
+import './update-notice'; // «hay una versión nueva» con botón para actualizar

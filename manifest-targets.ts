@@ -10,8 +10,8 @@ const SITE = 'https://app.gavriel.com.ar/*';
 const MUSIC_SITES = ['https://open.spotify.com/*', 'https://music.youtube.com/*'];
 /** El CSS de Geist de Google Fonts se redirige a uno vacío de la extensión (rules/fonts.json): redirigir exige permiso de host. */
 const FONTS_CSS = 'https://fonts.googleapis.com/*';
-/** Versiones publicadas para actualizar la extensión sin comandos (shared/updater.ts): solo la carpeta `release/` de la rama. */
-const RELEASES = 'https://raw.githubusercontent.com/Mateo-404/gavriel-mcp/gavriel-extension/release/*';
+/** Versiones publicadas para actualizar la extensión sin comandos (shared/updater.ts): solo la rama `extension-release` (la publica GitHub Actions). */
+const RELEASES = 'https://raw.githubusercontent.com/Mateo-404/gavriel-mcp/extension-release/*';
 
 /** Versión mínima de Chrome: el código sale en JS moderno (sin transpilar a versiones viejas). */
 export const CHROME_MIN_VERSION = '120';

@@ -1,0 +1,54 @@
+# Cada push a gavriel-extension: si pasan las verificaciones (lint, tipos, tests, build y e2e con Chrome), publica la versión
+# en la rama `extension-release` (solo los archivos de la extensión + release.json con los SHA-256). De ahí la leen las
+# extensiones instaladas en las otras PCs (src/shared/updater.ts) y ofrecen actualizar. Si algo falla, no se publica nada.
+name: Publicar extensión
+
+on:
+  push:
+    branches: [gavriel-extension]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publicar-extension
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Dependencias
+        run: bun install --frozen-lockfile
+
+      - name: Verificar (lint, tipos, tests y build)
+        run: bun run check
+
+      - name: e2e con Chrome
+        run: CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable)" bun run e2e
+
+      - name: Armar la versión
+        run: RELEASE_NOTES="$(git log -1 --format=%s)" bun run release
+
+      - name: Publicar en la rama extension-release
+        run: |
+          cd release
+          git init -q -b extension-release
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          printf '* -text\n' > .gitattributes
+          git add -A
+          git commit -q -m "Versión $(node -p "require('./release.json').version") (${GITHUB_SHA::7})"
+          git push -q --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" extension-release

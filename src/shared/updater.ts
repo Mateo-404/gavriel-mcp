@@ -2,7 +2,8 @@
  * Actualización de la extensión instalada «sin empaquetar» en otras PCs, sin comandos. Lógica pura (sin chrome.* ni DOM):
  * las páginas de Ajustes y el fondo le pasan la red y el disco ya resueltos.
  *
- * Cómo funciona: `bun run release` deja en `release/` (rama gavriel-extension de GitHub) los archivos de la versión y un
+ * Cómo funciona: en cada push a gavriel-extension, GitHub Actions (.github/workflows/publicar-extension.yml) verifica todo y, si pasa,
+ * publica en la rama `extension-release` lo que arma `bun run release`: los archivos de la versión y un
  * `release.json` con la versión y el SHA-256 de cada archivo. La extensión baja `release.json`, compara con su versión y, si hay
  * una nueva y el usuario aprieta «Actualizar», baja SOLO los archivos que cambiaron, comprueba tamaño y hash de TODOS antes de tocar
  * el disco y recién entonces los escribe en la carpeta de la extensión (el `manifest.json` al final). Un archivo que no coincide con
@@ -11,7 +12,7 @@
 import { isRecord } from './schema';
 
 /** Origen de las versiones publicadas: solo este, nunca otro. */
-export const RELEASE_BASE = 'https://raw.githubusercontent.com/Mateo-404/gavriel-mcp/gavriel-extension/release/';
+export const RELEASE_BASE = 'https://raw.githubusercontent.com/Mateo-404/gavriel-mcp/extension-release/';
 export const RELEASE_INDEX = 'release.json';
 export const MAX_FILES = 80;
 export const MAX_FILE_BYTES = 2 * 1024 * 1024;
