@@ -10,6 +10,8 @@ const SITE = 'https://app.gavriel.com.ar/*';
 const MUSIC_SITES = ['https://open.spotify.com/*', 'https://music.youtube.com/*'];
 /** El CSS de Geist de Google Fonts se redirige a uno vacío de la extensión (rules/fonts.json): redirigir exige permiso de host. */
 const FONTS_CSS = 'https://fonts.googleapis.com/*';
+/** Versiones publicadas para actualizar la extensión sin comandos (shared/updater.ts): solo la carpeta `release/` de la rama. */
+const RELEASES = 'https://raw.githubusercontent.com/Mateo-404/gavriel-mcp/gavriel-extension/release/*';
 
 /** Versión mínima de Chrome: el código sale en JS moderno (sin transpilar a versiones viejas). */
 export const CHROME_MIN_VERSION = '120';
@@ -23,7 +25,7 @@ export function forChrome(base: Manifest, version: string): Manifest {
     // Deja el botón en gris fuera de Gavriel y las pestañas de música
     permissions: [...((base.permissions as string[] | undefined) ?? []), 'declarativeContent'],
     // Cambiar cabeceras de respuesta (caché) exige permiso sobre el sitio
-    host_permissions: [SITE, ...MUSIC_SITES, FONTS_CSS],
+    host_permissions: [SITE, ...MUSIC_SITES, FONTS_CSS, RELEASES],
   };
 }
 

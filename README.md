@@ -123,6 +123,16 @@ Al cambiar el código: `bun run build` (o `bun run dev` para recompilar al guard
 
 **Linux.** Funciona igual (Bun y los navegadores tienen versión para Linux; no se probó allá). `Alt`+`Shift` suele cambiar la distribución del teclado en GNOME y KDE: si te molesta, se desactiva en la configuración del teclado. Algunos escritorios usan `Alt`+clic para mover ventanas.
 
+## Instalar en otra PC y actualizar sin comandos
+
+Chrome solo actualiza solo las extensiones de la tienda (o las instaladas por una política de empresa); una cargada «sin empaquetar» no se actualiza sola, y no hay biblioteca que lo resuelva. Por eso la extensión trae su propio actualizador, que usa solo APIs del navegador (selector de carpetas, `fetch` y SHA-256):
+
+1. **Una sola vez por PC:** bajar el repositorio de GitHub (rama `gavriel-extension`, «Download ZIP»), descomprimirlo en una carpeta que no se mueva, y en `chrome://extensions` → **Modo desarrollador** → **Cargar descomprimida** elegir la subcarpeta **`release/`**.
+2. **Después, sin comandos:** el botón de la extensión muestra una **↑** y el popup avisa cuando hay una versión nueva (se mira al abrir el navegador, a lo sumo cada 6 horas). En **Ajustes › Actualizaciones**: **Elegir carpeta…** (la misma `release/`, solo la primera vez) y **Actualizar**. Baja de GitHub solo los archivos que cambiaron, comprueba el tamaño y el SHA-256 de todos **antes** de escribir (el `manifest.json` va al final) y recarga la extensión. Las pestañas de Gavriel abiertas siguen con la versión anterior hasta que se recarguen (F5): conviene no hacerlo en medio de una llamada.
+3. **Publicar una versión (en la PC de desarrollo):** `bun run release` compila en producción y deja en `release/` los archivos y un `release.json` (versión, novedades y hash de cada archivo); luego `git add release`, commit y push. Con `RELEASE_NOTES="…"` se elige el texto de las novedades. Las extensiones leen `release/` de `raw.githubusercontent.com` (permiso de host acotado a esa carpeta).
+
+El código y su lógica pura están en `src/shared/updater.ts`; la verificación de rutas (sin `..`, sin `_metadata`, solo tipos conocidos) y de hashes tiene tests, y la página de Ajustes tiene una prueba de punta a punta con carpeta y red de mentira. Quien controle el repositorio controla lo que se instala en todas las PCs: cuidar el acceso a la cuenta de GitHub.
+
 ## Scripts
 
 | Comando             | Qué hace                                           |

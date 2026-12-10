@@ -23,7 +23,7 @@ describe('botón activo solo donde la extensión trabaja', () => {
   });
 
   test('los hosts coinciden con los sitios del manifest', () => {
-    const sites = (forChrome(base, '1.0.0').host_permissions as string[]).map((s) => new URL(s.replace('/*', '/')).host).filter((h) => h !== 'fonts.googleapis.com'); // solo para redirigir el CSS de Geist
+    const sites = (forChrome(base, '1.0.0').host_permissions as string[]).map((s) => new URL(s.replace('/*', '/')).host).filter((h) => h !== 'fonts.googleapis.com' && h !== 'raw.githubusercontent.com'); // fonts: redirigir el CSS de Geist; raw.githubusercontent: versiones para actualizar (el botón no tiene que activarse ahí)
     expect([...ACTIVE_HOSTS].map(String).sort()).toEqual(sites.sort());
   });
 

@@ -11,6 +11,7 @@ import { installSearch } from './search';
 import './sound-files-ui'; // reemplazar sonidos por archivos propios
 import './auto-round-log-ui'; // registro del avance automático de la ronda
 import './index-clear-ui'; // botón «Borrar índice»
+import './update-ui'; // buscar e instalar versiones nuevas sin comandos
 
 /**
  * Id del <input> de cada interruptor en options.html. Es exhaustivo: si se agrega un ajuste en SWITCH_DEFAULTS y falta acá,
