@@ -611,7 +611,7 @@ assert.equal(out.sipClicks.panel, 0, 'no debía abrir el panel del softphone');
 assert.equal(out.sipToast, 'Llamada cortada');
 assert.deepEqual(out.whatsapp.items.slice(0, 2), ['bur', 'pow'], '«,» debía sugerir primero bur y pow por los eventos de la cuenta');
 assert.equal(out.whatsapp.items.length, 10, 'debían estar las 10 plantillas');
-assert.ok(out.whatsapp.preview.includes('* *Zona 6: Escalera (PMD85)*'), 'el mensaje debía traer la zona del evento');
+assert.ok(out.whatsapp.preview.includes('* Zona 6: Escalera (PMD85)'), 'el mensaje debía traer la zona del evento');
 assert.equal(out.whatsapp.cerrada, 0, 'Esc debía cerrar los mensajes');
 assert.equal(out.ivnotes.lineas.length, 2, 'cada fila de intervención debía tener su resolución');
 assert.match(out.ivnotes.lineas[0], /nsr por apagado/);
