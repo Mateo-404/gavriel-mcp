@@ -340,7 +340,13 @@ try {
   await sleep(300);
   await evalJs("fetch('/api/events/accounts-with-pending-events').then((r) => r.json())");
   await sleep(900);
-  const sw3 = (await (await fetch('http://127.0.0.1:9333/json/list')).json()).find((t: Json) => t.type === 'service_worker' && mine && t.url.includes(mine));
+  // El fondo puede tardar en aparecer en la lista (en Linux, en GitHub Actions, no estaba en el primer intento): se espera hasta 10 s
+  let sw3: Json | undefined;
+  for (let i = 0; i < 20 && !sw3; i++) {
+    sw3 = (await (await fetch('http://127.0.0.1:9333/json/list')).json()).find((t: Json) => t.type === 'service_worker' && mine && t.url.includes(mine));
+    if (!sw3) await sleep(500);
+  }
+  if (!sw3) throw new Error('El fondo de la extensión no apareció en la lista de Chrome');
   const w3 = new WebSocket(sw3.webSocketDebuggerUrl);
   await new Promise((r) => (w3.onopen = r));
   out.notifications = await new Promise((r) => {
