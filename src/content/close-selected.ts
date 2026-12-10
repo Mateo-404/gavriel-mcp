@@ -683,6 +683,19 @@ export function createCloseSelected({ call, byNumber, toast, clearSelection, doc
       // Ventana modal: el resto de las teclas (números, letras, Tab) son de la categoría y del texto, no de los atajos del panel
       // (un número no puede marcar un contacto). Sobre el texto de la resolución no se cancela el evento: se escribe normal.
       if (event.ctrlKey || event.altKey) return false; // Ctrl+Espacio (música) y compañía siguen funcionando
+      // Tab va y viene entre categoría y resolución (los botones siguen a un clic, o con Ctrl+Enter / Esc)
+      if (event.key === 'Tab' && !event.metaKey) {
+        const field = box.querySelector<HTMLTextAreaElement>('.gv-closesel-resolution');
+        const trigger = box.querySelector<HTMLButtonElement>('.gv-closesel-trigger');
+        const target = box.ownerDocument.activeElement === field ? trigger : field;
+        if (field && trigger && !trigger.disabled) {
+          closeMenuFn?.();
+          event.preventDefault();
+          event.stopPropagation();
+          target?.focus();
+          return true;
+        }
+      }
       if (keys?.(event)) event.preventDefault();
       event.stopPropagation();
       return true;
