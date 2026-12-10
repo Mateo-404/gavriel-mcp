@@ -1,11 +1,11 @@
 {
-  "version": "0.78.0",
-  "notes": "Rueda de cierre con letras de Text Blaze y colores aptos para daltonismo; actualizador desde Ajustes",
+  "version": "0.78.1",
+  "notes": "Rueda de cierre más rápida y protegida contra cierres dobles o en otra cuenta; actualizador más seguro",
   "files": [
     {
       "path": "background.js",
-      "size": 29252,
-      "sha256": "bf56842b3cd8ad0761cb5d335d09f8944da78becf85bee011c7dbfed8218536e"
+      "size": 29242,
+      "sha256": "567b53bfc3f2970b6d73c64e75537174247573f2679679b58f7ebd9794fcc287"
     },
     {
       "path": "content/bridge.js",
@@ -14,8 +14,8 @@
     },
     {
       "path": "content/main.js",
-      "size": 144827,
-      "sha256": "ae02f71a2ea3afd6d863235294f6948686e7084d96693c50d164093265d37b4a"
+      "size": 145086,
+      "sha256": "b26734018b80091fab25248dc435825e2b165c33d19e7742f8c3fc456e49f478"
     },
     {
       "path": "content/music.js",
@@ -135,7 +135,7 @@
     {
       "path": "manifest.json",
       "size": 2619,
-      "sha256": "14ea077d836fbb3fe54b7e5396e068ecc0b67088bb7eb08eca0fcfc65923d4cb"
+      "sha256": "54ff61003ced537640386c76969e663c7f6e30ff11552aff03e384fb2bcbf40a"
     },
     {
       "path": "options/options.css",
@@ -149,8 +149,8 @@
     },
     {
       "path": "options/options.js",
-      "size": 44692,
-      "sha256": "a9f5007f784a17d8bfe7cdf87828f34016daa77dc9480ba4ac529db98e4f6b55"
+      "size": 44802,
+      "sha256": "3fb912ec844537764861e3f1b6dfe9d55c3b268553aac8b4bde84ef52fe5c193"
     },
     {
       "path": "popup/popup.css",
@@ -164,8 +164,8 @@
     },
     {
       "path": "popup/popup.js",
-      "size": 22592,
-      "sha256": "a76ddcdf581a1fa23c0d36779a609d6fb1357a169e38affd8cea9ac6c5235b23"
+      "size": 22583,
+      "sha256": "0d30743a723479c86d5023d87e39f09ce9c90a8672e9f277e554a3f16052f445"
     },
     {
       "path": "rules/cache.json",
