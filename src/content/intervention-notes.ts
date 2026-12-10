@@ -14,7 +14,7 @@ import { guard, watchDom } from './runtime';
 export const NOTE_CLASS = 'gv-ivres';
 const OPEN_RETRY_MS = 60_000;
 const PARALLEL = 2;
-const PER_ACCOUNT = 30;
+const PER_ACCOUNT = 40;
 
 type Request = (path: string) => Promise<{ status: number; body?: unknown } | null>;
 
@@ -31,7 +31,18 @@ export interface InterventionNotes {
   scan: () => void;
 }
 
-export function createInterventionNotes({ request, doc = document, now = Date.now }: { request: Request; doc?: Document; now?: () => number }): InterventionNotes {
+/** Tarjeta de un evento en la lista de la cuenta (verificado en vivo el 10/12/2026): lleva el id del evento en `data-event-id`. */
+const CARD = '.account-analysis-event-item[data-event-id]';
+
+interface Deps {
+  request: Request;
+  /** Intervención de un evento, sacada de los eventos que ya pidió la página (data-store.ts). */
+  interventionOf?: (eventId: string) => string | null;
+  doc?: Document;
+  now?: () => number;
+}
+
+export function createInterventionNotes({ request, interventionOf = () => null, doc = document, now = Date.now }: Deps): InterventionNotes {
   let enabled = false;
   let stop: (() => void) | null = null;
   let account: string | null = null;
@@ -116,8 +127,18 @@ export function createInterventionNotes({ request, doc = document, now = Date.no
       for (const [id, entry] of cache) if (entry.failed) cache.delete(id); // reintento en la próxima visita
     }
     if (!here) return;
-    for (const { id, row } of idRows()) {
-      let box = row.nextElementSibling instanceof HTMLElement && row.nextElementSibling.classList.contains(NOTE_CLASS) ? row.nextElementSibling : null;
+    const want = (id: string): Entry | undefined => {
+      const entry = cache.get(id);
+      if (!fresh(entry) && !queue.includes(id) && !inflight.has(id) && (asked.has(id) || asked.size < PER_ACCOUNT)) {
+        asked.add(id);
+        queue.push(id);
+      }
+      return entry;
+    };
+    /** La línea va como último hijo de `host` (tarjeta) o justo después de `after` (fila «Intervención [id]» desplegada). */
+    const place = (id: string, spot: { host: Element } | { after: Element }): HTMLElement => {
+      const current = 'host' in spot ? spot.host.lastElementChild : spot.after.nextElementSibling;
+      let box = current instanceof HTMLElement && current.classList.contains(NOTE_CLASS) ? current : null;
       if (box && box.dataset.id !== id) {
         box.remove();
         box = null;
@@ -126,14 +147,32 @@ export function createInterventionNotes({ request, doc = document, now = Date.no
         box = doc.createElement('div');
         box.className = NOTE_CLASS;
         box.dataset.id = id;
-        row.after(box);
+        if ('host' in spot) spot.host.append(box);
+        else spot.after.after(box);
       }
-      const entry = cache.get(id);
-      if (!fresh(entry) && !queue.includes(id) && !inflight.has(id) && (asked.has(id) || asked.size < PER_ACCOUNT)) {
-        asked.add(id);
-        queue.push(id);
+      return box;
+    };
+    // 1) En la lista: cada tarjeta cuya intervención ya está cerrada muestra su resolución sin desplegarla
+    const cards = new Set<Element>();
+    for (const card of doc.querySelectorAll<HTMLElement>(CARD)) {
+      const id = interventionOf(card.dataset.eventId ?? '');
+      if (!id) continue;
+      cards.add(card);
+      const entry = want(id);
+      const host = card.firstElementChild?.firstElementChild ?? card;
+      const old = host.lastElementChild;
+      if (!entry || entry.failed || !entry.note?.closed) {
+        // abierta, cargando o sin datos: en la lista no se muestra nada (no hace ruido)
+        if (old instanceof HTMLElement && old.classList.contains(NOTE_CLASS)) old.remove();
+        continue;
       }
-      paint(box, entry);
+      paint(place(id, { host }), entry);
+    }
+    // 2) Tarjeta desplegada: la fila «Intervención [id]» (si su tarjeta ya la tiene arriba, no se repite)
+    for (const { id, row } of idRows()) {
+      const card = row.closest(CARD);
+      if (card && cards.has(card) && card.querySelector(`.${NOTE_CLASS}`)) continue;
+      paint(place(id, { after: row }), want(id));
     }
     pump();
   });

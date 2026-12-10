@@ -31,8 +31,8 @@ describe('mensajes de WhatsApp («,»)', () => {
 
   test('sugiere arriba lo de los eventos, muestra el texto completo y 1 lo copia', async () => {
     const { picker, copied, toasts } = setup([
-      { type: 'BUR', code: 'E130', status: 'attending', zone: { code: '6', name: 'Escalera' }, ref: '6', at: NOW - 60_000 },
-      { type: 'POW', code: 'E301', status: 'pending', zone: null, ref: '', at: NOW - 120_000 },
+      { id: '', interventionId: '', type: 'BUR', code: 'E130', status: 'attending', zone: { code: '6', name: 'Escalera' }, ref: '6', at: NOW - 60_000 },
+      { id: '', interventionId: '', type: 'POW', code: 'E301', status: 'pending', zone: null, ref: '', at: NOW - 120_000 },
     ]);
     picker.open();
     expect(document.querySelector(`.${PICKER_CLASS}`)).not.toBeNull();
@@ -91,8 +91,8 @@ describe('mensajes de WhatsApp («,»)', () => {
   test('los eventos que llegan de la página se juntan por cuenta, sin repetir y los más nuevos primero', () => {
     const store = createDataStore();
     const send = (events: unknown[]): void => void document.dispatchEvent(new CustomEvent(TAP_EVENT, { detail: JSON.stringify({ kind: 'events', accountId: 'accX', events }) }));
-    const a = { type: 'BUR', code: 'E130', status: 'attending', zone: { code: '1', name: 'Ingreso' }, ref: '1', at: 2000 };
-    const b = { type: 'POW', code: 'E301', status: 'processed', zone: null, ref: '', at: 1000 };
+    const a = { id: '', interventionId: '', type: 'BUR', code: 'E130', status: 'attending', zone: { code: '1', name: 'Ingreso' }, ref: '1', at: 2000 };
+    const b = { id: '', interventionId: '', type: 'POW', code: 'E301', status: 'processed', zone: null, ref: '', at: 1000 };
     send([a]);
     send([a, b]); // otra página / recarga: el repetido no se duplica
     expect(store.events('accX').map((e) => e.code)).toEqual(['E130', 'E301']);

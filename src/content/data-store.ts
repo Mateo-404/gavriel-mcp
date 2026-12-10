@@ -29,6 +29,8 @@ export interface DataStore {
   clientMessage: (accountId: string) => string | null;
   /** Eventos de la cuenta que ya pidió la página (los más nuevos primero), recortados: ver shared/account-events.ts. */
   events: (accountId: string) => AccountEvent[];
+  /** Intervención de un evento (por su id) de cualquier cuenta ya vista, o null. */
+  interventionOf: (eventId: string) => string | null;
 }
 
 export function createDataStore(onAlerts?: (alerts: Alert[]) => void): DataStore {
@@ -47,7 +49,7 @@ export function createDataStore(onAlerts?: (alerts: Alert[]) => void): DataStore
         const seen = new Set<string>();
         const merged = [...parseTappedEvents(data.events), ...(events.get(data.accountId) ?? [])]
           .filter((e) => {
-            const key = `${e.at}|${e.code}|${e.zone?.code ?? ''}|${e.ref}`;
+            const key = e.id || `${e.at}|${e.code}|${e.zone?.code ?? ''}|${e.ref}`;
             if (seen.has(key)) return false;
             seen.add(key);
             return true;
@@ -83,6 +85,13 @@ export function createDataStore(onAlerts?: (alerts: Alert[]) => void): DataStore
   return {
     account: (id) => accounts.get(id),
     events: (id) => events.get(id) ?? [],
+    interventionOf: (eventId) => {
+      for (const list of events.values()) {
+        const hit = list.find((e) => e.id === eventId);
+        if (hit) return hit.interventionId || null;
+      }
+      return null;
+    },
     recordLocalCall: (accountId, contactName) => local.set(accountId, { name: contactName, at: Date.now() }),
     lastCalledName: (accountId) => lastCalledName(accounts.get(accountId), calls, local.get(accountId)),
     clientMessage: (accountId) => {

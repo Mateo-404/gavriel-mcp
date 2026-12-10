@@ -4,7 +4,7 @@ import { type TemplateId, WA_TEMPLATES, fillTemplate, sensorOf, suggest, templat
 import { classifyKey } from '../src/shared/key-map';
 
 const NOW = Date.parse('2026-12-10T12:00:00Z');
-const ev = (type: string, code: string, extra: Partial<AccountEvent> = {}): AccountEvent => ({ type, code, status: 'attending', zone: null, ref: '', at: NOW - 60_000, ...extra });
+const ev = (type: string, code: string, extra: Partial<AccountEvent> = {}): AccountEvent => ({ id: '', interventionId: '', type, code, status: 'attending', zone: null, ref: '', at: NOW - 60_000, ...extra });
 const data = (events: AccountEvent[]) => ({ name: 'PEREZ JUAN', address: 'LUGONES 155, RAFAELA', events });
 
 describe('eventos de la cuenta (lo que cruza desde la página)', () => {
@@ -20,7 +20,7 @@ describe('eventos de la cuenta (lo que cruza desde la página)', () => {
   test('recorta: tipo, código, estado, zona y el número del final del mensaje SIA; nada más', () => {
     const body = {
       data: [
-        { eventCode: 'E130', message: '599E 181657E13001006', currentStatus: 'attending', dateOccurrence: '2026-12-10T11:00:00Z', zone: { id: 'x', code: '6', name: 'Escalera (1 NV500)' }, connection: { name: 'Receptora' }, eventsCode: { code: 'E130', eventsType: { name: 'BUR', title: 'Robo' } } },
+        { id: 'ev1', interventionId: 'cmxc1ww2rwu85qk5oh0ql7jap', eventCode: 'E130', message: '599E 181657E13001006', currentStatus: 'attending', dateOccurrence: '2026-12-10T11:00:00Z', zone: { id: 'x', code: '6', name: 'Escalera (1 NV500)' }, connection: { name: 'Receptora' }, eventsCode: { code: 'E130', eventsType: { name: 'BUR', title: 'Robo' } } },
         { eventCode: 'E384', message: '599E 181657E38401003', currentStatus: 'pending', zone: null, eventsCode: { code: 'E384', eventsType: { name: 'BBZ' } } },
         { eventCode: 'NSR', message: 'No Signal Received', currentStatus: 'processed', eventsCode: { code: 'NSR', eventsType: { name: 'NSR' } } },
         'basura',
@@ -28,7 +28,7 @@ describe('eventos de la cuenta (lo que cruza desde la página)', () => {
     };
     const parsed = parseAccountEvents(body);
     expect(parsed).toHaveLength(3);
-    expect(parsed[0]).toEqual({ type: 'BUR', code: 'E130', status: 'attending', zone: { code: '6', name: 'Escalera (1 NV500)' }, ref: '6', at: Date.parse('2026-12-10T11:00:00Z') });
+    expect(parsed[0]).toEqual({ id: 'ev1', interventionId: 'cmxc1ww2rwu85qk5oh0ql7jap', type: 'BUR', code: 'E130', status: 'attending', zone: { code: '6', name: 'Escalera (1 NV500)' }, ref: '6', at: Date.parse('2026-12-10T11:00:00Z') });
     expect(parsed[1]!.ref).toBe('3');
     expect(JSON.stringify(parsed)).not.toContain('Receptora');
     expect(JSON.stringify(parsed)).not.toContain('599E');
