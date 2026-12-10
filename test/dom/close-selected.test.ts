@@ -423,7 +423,13 @@ describe('la ventana de confirmación', () => {
     await t.feature.open();
     expect(document.activeElement).toBe(document.querySelector('#category'));
     expect(t.feature.onKey(key({ key: '2' }))).toBe(true);
+    // Tab va y viene entre categoría y resolución (pedido del usuario: desde la resolución, Tab vuelve a la categoría)
     expect(t.feature.onKey(key({ key: 'Tab' }))).toBe(true);
+    expect(document.activeElement).toBe(document.querySelector('#resolution'));
+    expect(t.feature.onKey(key({ key: 'Tab' }))).toBe(true);
+    expect(document.activeElement).toBe(document.querySelector('#category'));
+    expect(t.feature.onKey(key({ key: 'Tab', shiftKey: true }))).toBe(true);
+    expect(document.activeElement).toBe(document.querySelector('#resolution'));
     expect(t.feature.onKey(key({ key: ' ', ctrlKey: true }))).toBe(false); // Ctrl+Espacio sigue siendo de la música
   });
 
