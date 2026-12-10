@@ -416,6 +416,32 @@
         <p class="note" id="net-status">Estado de las reglas de red: comprobando…</p>
       </section>
 
+      <section id="actualizar" class="block" aria-labelledby="h-actualizar">
+        <h2 id="h-actualizar">Actualizaciones</h2>
+        <p class="lead">Si la extensión está instalada «sin empaquetar» en esta PC, desde acá se actualiza sin comandos: baja la versión nueva de GitHub, comprueba cada archivo y reemplaza los de la carpeta de la extensión. La primera vez hay que elegir esa carpeta; el navegador la recuerda.</p>
+        <div class="row row-static">
+          <span class="row-text">
+            <strong>Versión</strong>
+            <small id="update-status" aria-live="polite">Buscando…</small>
+          </span>
+          <button type="button" class="btn btn-quiet" id="update-check">Buscar ahora</button>
+        </div>
+        <div class="row row-static">
+          <span class="row-text">
+            <strong>Carpeta de la extensión</strong>
+            <small id="update-folder">Todavía no elegiste la carpeta de la extensión.</small>
+          </span>
+          <button type="button" class="btn btn-quiet" id="update-pick">Elegir carpeta…</button>
+        </div>
+        <div class="row row-static">
+          <span class="row-text">
+            <strong>Actualizar</strong>
+            <small>Recarga la extensión al terminar. No lo hagas en medio de una llamada o de una ronda: las pestañas de Gavriel abiertas siguen con la versión anterior hasta que las recargues (F5).</small>
+          </span>
+          <button type="button" class="btn" id="update-apply" disabled>Actualizar</button>
+        </div>
+      </section>
+
       <section id="mantenimiento" class="block" aria-labelledby="h-mant">
         <h2 id="h-mant">Mantenimiento</h2>
 

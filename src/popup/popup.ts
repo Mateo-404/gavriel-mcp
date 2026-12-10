@@ -7,6 +7,7 @@ import { FRIENDLY_SOUND_NAMES, type Settings } from '../shared/constants';
 import { readSetting, readSettings, touches, writeSettings } from '../shared/storage';
 import { SOUND_FILES_INDEX, sanitizeIndex, type SoundFileIndex } from '../shared/sound-files';
 import { GAVRIEL_MONITORING_KEY, gavrielAudioOff } from '../shared/gavriel-audio';
+import { checkUpdate } from '../shared/update-check';
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -20,6 +21,16 @@ $('version').textContent = `v${chrome.runtime.getManifest().version}`;
 $('open-settings').addEventListener('click', () => {
   // Si Chrome aún no leyó options_ui (extensión sin recargar), se abre la página directamente
   chrome.runtime.openOptionsPage().catch(() => chrome.tabs.create({ url: chrome.runtime.getURL('options/options.html') })).finally(() => window.close());
+});
+
+// ---- ¿Hay una versión nueva? (se mira a lo sumo cada 6 horas; ver shared/update-check.ts) ----
+void checkUpdate(false).then(({ info }) => {
+  if (!info?.available) return;
+  $('update-version').textContent = `v${info.latest}`;
+  $('update-note').hidden = false;
+});
+$('update-open').addEventListener('click', () => {
+  void chrome.tabs.create({ url: chrome.runtime.getURL('options/options.html#actualizar') }).finally(() => window.close());
 });
 
 // ---- Interruptor general ----
