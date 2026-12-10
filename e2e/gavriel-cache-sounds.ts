@@ -236,7 +236,7 @@ const pipeSend = (method: string, params: object = {}): Promise<Json> => new Pro
 const out: Json = {};
 try {
   await sleep(2000);
-  const loaded = await pipeSend('Extensions.loadUnpacked', { path: extDir.replace(/\//g, '\\') });
+  const loaded = await pipeSend('Extensions.loadUnpacked', { path: process.platform === 'win32' ? extDir.replace(/\//g, '\\') : extDir }); // en Linux, barras normales
   out.loadUnpacked = loaded.result ?? loaded.error;
 
   let targets: Json[] = [];
