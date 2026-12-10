@@ -126,7 +126,7 @@ export function fillTemplate(id: TemplateId, data: { name: string; address: stri
   let text: string;
   switch (id) {
     case 'bur': {
-      const list = zones.length > 0 ? zones.map((z) => `* ${bold(zoneTitle(z))}`).join('\n\n') : '* ';
+      const list = zones.length > 0 ? zones.map((z) => `* ${bold(zoneTitle(z))}`).join('\n\n') : '* **';
       text = `${head('Estimado/a cliente')}\n\nDesde el Centro de Monitoreo le informamos que se ha detectado movimiento en el sensor de la/s zona/s:\n\n${list}\n\n* 🔐 Estado: *Desactivación inmediata*\n\nLe solicitamos, por favor, *verificar si en el lugar se encuentra todo en orden.*\n\nEste mensaje tiene carácter informativo. *Queda usted notificado.* En caso de registrarse un nuevo evento en secuencia, se procederá de inmediato con el despacho de un móvil policial. 🚔🚨\n\nSaludos cordiales,\n\n*Centro de Monitoreo* 🛡️`;
       break;
     }
