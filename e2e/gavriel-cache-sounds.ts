@@ -226,6 +226,8 @@ const chrome = spawn(CHROME, [
     ? `--host-resolver-rules=MAP ${HOST} 127.0.0.1:${PORT}, MAP open.spotify.com 127.0.0.1:${PORT}, MAP music.youtube.com 127.0.0.1:${PORT}`
     : `--host-resolver-rules=MAP ${HOST} 127.0.0.1:${PORT}, MAP fonts.googleapis.com 127.0.0.1:${PORT}, MAP fonts.gstatic.com 127.0.0.1:${PORT}, MAP open.spotify.com 127.0.0.1:${PORT}, MAP music.youtube.com 127.0.0.1:${PORT}`,
   '--ignore-certificate-errors',
+  // Las notificaciones de prueba («OTRA CUENTA») no deben salir en el Windows del usuario: se quedan en el centro propio de Chrome
+  '--disable-features=NativeNotifications,SystemNotifications',
   '--autoplay-policy=no-user-gesture-required', '--no-first-run', '--no-default-browser-check', ...(process.env.HEADFUL ? [] : ['--headless=new']), 'about:blank',
 ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
 

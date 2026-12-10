@@ -3,6 +3,7 @@ import {
   BURST_MAX,
   BURST_WINDOW_MS,
   alertTypeOfCode,
+  onlyActiveAccounts,
   diffPending,
   limitBurst,
   parsePending,
@@ -123,4 +124,13 @@ test('cada tipo tiene su propio color', () => {
   const colors = ALERT_TYPES.map((t) => ALERT_COLORS[t]);
   expect(new Set(colors).size).toBe(ALERT_TYPES.length);
   for (const c of colors) expect(c).toMatch(/^#[0-9a-f]{6}$/);
+});
+
+describe('avisos solo de cuentas activas', () => {
+  test('inactivas y suspendidas no avisan; activas y las de estado desconocido sí (nunca se tapa una alarma por falta de datos)', () => {
+    const a = (accountNumber: string) => ({ accountNumber });
+    const status: Record<string, string> = { '1': 'active', '2': 'inactive', '3': 'suspended', '4': 'ACTIVE ', '6': '' };
+    const kept = onlyActiveAccounts([a('1'), a('2'), a('3'), a('4'), a('5'), a('6')], (n) => status[n]);
+    expect(kept.map((x) => x.accountNumber)).toEqual(['1', '4', '5', '6']);
+  });
 });
