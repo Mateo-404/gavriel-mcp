@@ -100,6 +100,13 @@ describe('mensaje completo', () => {
   test('bur lista las zonas; supervisión y bbz también; bbz con sus pilas', () => {
     const events = [ev('BUR', 'E130', { zone: { code: '6', name: 'Escalera (1 NV500)' } }), ev('BUR', 'E130', { zone: { code: '1', name: 'Ingreso (PMD85)' } })];
     const bur = fillTemplate('bur', data(events)).text;
+    // zona sin cargar en Gavriel: viene solo `zoneCode` (la tarjeta muestra «5»)
+    expect(parseAccountEvents({ data: [{ zone: null, zoneCode: '005', eventsCode: { code: 'E130', eventsType: { name: 'BUR' } } }] })[0]!.zone).toEqual({ code: '5', name: '' });
+    expect(parseAccountEvents({ data: [{ account_user: { code: '12' }, message: 'x' }] })[0]!.ref).toBe('12');
+    // zona sin cargar en Gavriel (caso real, 10/12): el número del evento igual va
+    const bare = fillTemplate('bur', data([ev('BUR', 'E130', { ref: '5' })]));
+    expect(bare.text).toContain('zona/s:\n\n* *Zona 5*\n');
+    expect(bare.missing).toEqual([]);
     // una zona por línea; sin desarmado, sin la línea del estado
     expect(bur).toContain('zona/s:\n\n* *Zona 1: Ingreso (PMD85)*\n* *Zona 6: Escalera (1 NV500)*\n\nLe solicitamos');
     expect(bur).not.toContain('Desactivación');

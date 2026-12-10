@@ -38,7 +38,8 @@ export function accountEventsOf(url: string): string | null {
 
 /** Número que trae un evento SIA/ContactID al final del mensaje («599E 181657E38401003» → «3»), o el del usuario de la cuenta. */
 function refOf(event: Record<string, unknown>): string {
-  const user = isRecord(event.accountUser) ? event.accountUser : null;
+  // Gavriel lo manda como `account_user` (así lo lee su tarjeta); `accountUser` por si cambia
+  const user = isRecord(event.account_user) ? event.account_user : isRecord(event.accountUser) ? event.accountUser : null;
   const fromUser = user ? text(user.code ?? user.number ?? user.userNumber, 10) : '';
   if (fromUser) return fromUser;
   const fromField = text(event.zoneCode, 10);
@@ -54,7 +55,9 @@ export function parseAccountEvents(body: unknown): AccountEvent[] {
     if (!isRecord(raw)) continue;
     const code = isRecord(raw.eventsCode) ? raw.eventsCode : {};
     const type = isRecord(code.eventsType) ? text(code.eventsType.name, 40) : '';
-    const zone = isRecord(raw.zone) ? { code: text(raw.zone.code, 10), name: text(raw.zone.name, 80) } : null;
+    // Como la tarjeta de Gavriel: `zone.code ?? zoneCode` (zona no cargada en la cuenta: solo viene el número)
+    const zoneCode = text(raw.zoneCode, 10).replace(/^0+(?=\d)/, '');
+    const zone = isRecord(raw.zone) ? { code: text(raw.zone.code, 10) || zoneCode, name: text(raw.zone.name, 80) } : zoneCode ? { code: zoneCode, name: '' } : null;
     const at = Date.parse(text(raw.dateOccurrence, 40) || text(raw.createdAt, 40));
     out.push({
       id: text(raw.id, 64),
