@@ -4,7 +4,6 @@ import { ALLOWED_PATH, installGavrielApi } from '../../src/content/gavriel-api';
 import { type IndexStore, STALE_MS, createAccountIndex, packAccounts, unpackAccounts } from '../../src/content/account-index';
 import { createIncomingBanner, createSearchUi } from '../../src/content/account-search-ui';
 import { callerNumber } from '../../src/content/sip-bridge';
-import { until } from '../until';
 
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
