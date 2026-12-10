@@ -239,6 +239,18 @@ html[data-gv-alt] .gv-kbd[data-gv-altonly] {
 .gv-wheel-slice.is-chosen { background: var(--c, #5297ff); color: #000; }
 .gv-wheel-slice.is-chosen .gv-wheel-n, .gv-wheel-slice.is-chosen .gv-wheel-cat { color: #000; }
 .gv-wheel.is-busy .gv-wheel-slice:not(.is-chosen) { opacity: 0.3; pointer-events: none; }
+/* Resolución de la intervención en los eventos de la cuenta (intervention-notes.ts): destacada para leerla de un vistazo */
+.gv-ivres {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 6px 0 2px; padding: 7px 10px;
+  border-left: 3px solid var(--primary, #5297ff); border-radius: 6px;
+  background: color-mix(in srgb, var(--primary, #5297ff) 12%, transparent); line-height: 1.35;
+}
+.gv-ivres-label { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.75; }
+.gv-ivres-text { font-size: 14.5px; font-weight: 700; color: var(--foreground, inherit); overflow-wrap: anywhere; }
+.gv-ivres-meta { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; opacity: 0.8; }
+.gv-ivres-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+.gv-ivres.is-muted { border-left-color: var(--border, rgba(127, 127, 127, 0.5)); background: transparent; }
+.gv-ivres.is-muted .gv-ivres-text { font-weight: 500; font-style: italic; opacity: 0.7; }
 /* Aviso de versión nueva (update-notice.ts): pastilla chica abajo a la izquierda, con los colores del tema de Gavriel */
 .gv-upd {
   position: fixed; left: 16px; bottom: 16px; z-index: 2147482000;

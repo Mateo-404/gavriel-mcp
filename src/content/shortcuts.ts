@@ -63,6 +63,8 @@ import {
 } from './page';
 import { createPanelActions } from './panel-actions';
 import { createObservationTip } from './observation-tip';
+import { createInterventionNotes } from './intervention-notes';
+import { createApiRequester } from './account-index';
 import { installPanelHide } from './panel-hide';
 import { guard, watchDom } from './runtime';
 import { bindSettings, settingsNow, watchSettings } from './settings-sync';
@@ -204,6 +206,7 @@ function main(): void {
   });
   // Cartelito con el motivo de observación al pasar el mouse por una tarjeta de «En observación»: ver observation-tip.ts
   const observationTip = createObservationTip({ call: createActionCaller(), byNumber: indexFeature.byNumber });
+  const interventionNotes = createInterventionNotes({ request: createApiRequester(10_000) });
   const round = createCallRound({
     isCalling,
     accountId: currentAccountId,
@@ -673,6 +676,7 @@ function main(): void {
     closeSelected: (value) => closeSelected.setEnabled(value),
     closeWheel: (value) => closeWheel.setEnabled(value),
     observationTip: (value) => observationTip.setEnabled(value),
+    interventionNotes: (value) => interventionNotes.setEnabled(value),
   });
 
   installKeyHighlight(); // valor de Clave y Contraclave en blanco (la etiqueta queda gris)
