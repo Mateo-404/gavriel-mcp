@@ -56,11 +56,11 @@ function setup(over: { gavriel?: ReturnType<typeof fakeGavriel>; known?: string 
 afterEach(() => (document.body.innerHTML = ''));
 
 describe('rueda de cierre con plantillas', () => {
-  test('«.» la abre con siete plantillas y otra «.» o Esc la cierran sin escribir nada', () => {
+  test('«.» la abre con ocho plantillas y otra «.» o Esc la cierran sin escribir nada', () => {
     const t = setup();
     t.wheel.open();
     expect(t.wheel.isOpen()).toBe(true);
-    expect(document.querySelectorAll('.gv-wheel-slice').length).toBe(7);
+    expect(document.querySelectorAll('.gv-wheel-slice').length).toBe(8);
     expect(document.querySelector('.gv-wheel-name')?.textContent).toBe('JUAN PÉREZ');
     expect(t.wheel.onKey(key('.'))).toBe(true);
     expect(t.wheel.isOpen()).toBe(false);
@@ -81,10 +81,10 @@ describe('rueda de cierre con plantillas', () => {
     expect(t.wheel.onKey(key('5'))).toBe(false);
   });
 
-  test('el 6: cierra con la categoría 21, «NOMBRE → texto», y vuelve al panel sin recargar', async () => {
+  test('el 7: cierra con la categoría 21, «NOMBRE → texto», y vuelve al panel sin recargar', async () => {
     const t = setup();
     t.wheel.open();
-    t.wheel.onKey(key('6'));
+    t.wheel.onKey(key('7'));
     await until(() => t.navigated.length > 0);
     expect(t.gavriel.writes()).toEqual([
       { method: 'PATCH', path: '/api/interventions/int-1', body: { currentStatus: 'closed', categoryId: 'c21', resolution: 'JUAN PÉREZ → Cliente va a Corroborar. Otorga la Clave Bien.' } },
@@ -94,11 +94,11 @@ describe('rueda de cierre con plantillas', () => {
     expect(t.wheel.isOpen()).toBe(false);
   });
 
-  test('el 3 (sin nombre) usa la 90 aunque no haya nombre', async () => {
+  test('el 4 (sin nombre) usa la 90 aunque no haya nombre', async () => {
     const t = setup({ known: null });
     t.wheel.open();
     await until(() => document.querySelector('.gv-wheel-name')?.textContent === 'sin contacto');
-    t.wheel.onKey(key('3'));
+    t.wheel.onKey(key('4'));
     await until(() => t.navigated.length > 0);
     expect(t.gavriel.writes()[0]).toMatchObject({ body: { categoryId: 'c90', resolution: 'Se encuentra Todo en Orden en Receptora.' } });
   });
@@ -118,7 +118,7 @@ describe('rueda de cierre con plantillas', () => {
   test('si el nombre sale de la pantalla (respaldo), la plantilla espera y cierra con él', async () => {
     const t = setup({ known: null, found: 'MARÍA GÓMEZ' });
     t.wheel.open();
-    t.wheel.onKey(key('2'));
+    t.wheel.onKey(key('3'));
     await until(() => t.navigated.length > 0);
     expect(t.gavriel.writes()[0]).toMatchObject({ body: { categoryId: 'c22', resolution: expect.stringContaining('MARÍA GÓMEZ → Error de cliente') } });
   });
@@ -126,7 +126,7 @@ describe('rueda de cierre con plantillas', () => {
   test('un evento nuevo (sin intervención) pasa primero a «En intervención» y después se cierra', async () => {
     const t = setup({ gavriel: fakeGavriel({ state: 'none' }) });
     t.wheel.open();
-    t.wheel.onKey(key('7'));
+    t.wheel.onKey(key('8'));
     await until(() => t.navigated.length > 0);
     expect(t.gavriel.writes().map((w) => `${w.method} ${w.path}`)).toEqual(['POST /api/interventions/bulk-transition', 'PATCH /api/interventions/int-1']);
   });
@@ -154,8 +154,8 @@ describe('rueda de cierre con plantillas', () => {
   test('dos teclas seguidas cierran una sola vez', async () => {
     const t = setup();
     t.wheel.open();
-    t.wheel.onKey(key('6'));
-    t.wheel.onKey(key('6'));
+    t.wheel.onKey(key('7'));
+    t.wheel.onKey(key('7'));
     t.wheel.onKey(key('1'));
     await until(() => t.navigated.length > 0);
     await new Promise((r) => setTimeout(r, 30));
@@ -175,9 +175,32 @@ describe('rueda de cierre con plantillas', () => {
   test('un clic en una porción cierra igual que el número', async () => {
     const t = setup();
     t.wheel.open();
-    (document.querySelectorAll('.gv-wheel-slice')[2] as HTMLButtonElement).click();
+    (document.querySelectorAll('.gv-wheel-slice')[3] as HTMLButtonElement).click();
     await until(() => t.navigated.length > 0);
     expect(t.gavriel.writes()[0]).toMatchObject({ body: { categoryId: 'c90' } });
+  });
+
+  test('el 1 (la nueva): categoría 22, «NOMBRE → Cliente indica que se encuentra Todo en Orden…»', async () => {
+    const t = setup();
+    t.wheel.open();
+    t.wheel.onKey(key('1'));
+    await until(() => t.navigated.length > 0);
+    expect(t.gavriel.writes()).toEqual([
+      { method: 'PATCH', path: '/api/interventions/int-1', body: { currentStatus: 'closed', categoryId: 'c22', resolution: 'JUAN PÉREZ → Cliente indica que se encuentra Todo en Orden, otorgó la Clave de manera Correcta.' } },
+    ]);
+  });
+
+  test('cada porción dice su categoría con nombre y apuntarla muestra el texto exacto que se guarda', () => {
+    const t = setup();
+    t.wheel.open();
+    const slices = [...document.querySelectorAll('.gv-wheel-slice')];
+    expect(slices[3]!.querySelector('.gv-wheel-cat')?.textContent).toBe('90 · Falla técnica');
+    const help = document.querySelector('.gv-wheel-help')!;
+    expect(help.textContent).toBe('1–8 · Esc');
+    slices[0]!.dispatchEvent(new MouseEvent('mouseenter'));
+    expect(help.textContent).toBe('JUAN PÉREZ → Cliente indica que se encuentra Todo en Orden, otorgó la Clave de manera Correcta.');
+    slices[0]!.dispatchEvent(new MouseEvent('mouseleave'));
+    expect(help.textContent).toBe('1–8 · Esc');
   });
 
   test('apagado el ajuste, no se abre', () => {

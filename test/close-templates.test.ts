@@ -17,15 +17,16 @@ const REAL = parseCategories([
 ]);
 
 describe('plantillas de cierre', () => {
-  test('son siete, numeradas de 1 a 7', () => {
-    expect(CLOSE_TEMPLATES.map((t) => t.n)).toEqual([1, 2, 3, 4, 5, 6, 7]);
-    expect(templateByNumber(5)?.label).toBe('Llama al titular');
-    expect(templateByNumber(8)).toBeNull();
+  test('son ocho, numeradas de 1 a 8, y la 1 es «Cliente todo ok»', () => {
+    expect(CLOSE_TEMPLATES.map((t) => t.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(templateByNumber(1)).toMatchObject({ label: 'Cliente todo ok', code: '22', withName: true, text: 'Cliente indica que se encuentra Todo en Orden, otorgó la Clave de manera Correcta.' });
+    expect(templateByNumber(6)?.label).toBe('Llama al titular');
+    expect(templateByNumber(9)).toBeNull();
     expect(templateByNumber(0)).toBeNull();
   });
 
   test('cada plantilla encuentra exactamente una categoría real', () => {
-    const expected: Record<number, string> = { 1: 'c22', 2: 'c22', 3: 'c90', 4: 'c21', 5: 'c21', 6: 'c21', 7: 'c90' };
+    const expected: Record<number, string> = { 1: 'c22', 2: 'c22', 3: 'c22', 4: 'c90', 5: 'c21', 6: 'c21', 7: 'c21', 8: 'c90' };
     for (const t of CLOSE_TEMPLATES) expect(pickCategoryByCode(REAL, t.code)?.id).toBe(expected[t.n]!);
   });
 
@@ -36,24 +37,24 @@ describe('plantillas de cierre', () => {
   });
 
   test('las que llevan nombre: «NOMBRE → texto»; sin nombre no se arma', () => {
-    const t6 = templateByNumber(6)!;
+    const t6 = templateByNumber(7)!;
     expect(buildResolution(t6, 'JUAN  PÉREZ ')).toBe('JUAN PÉREZ → Cliente va a Corroborar. Otorga la Clave Bien.');
     expect(buildResolution(t6, null)).toBeNull();
     expect(buildResolution(t6, '   ')).toBeNull();
   });
 
   test('las que no llevan nombre salen igual con o sin él, y nunca lo usan', () => {
-    const t3 = templateByNumber(3)!;
+    const t3 = templateByNumber(4)!;
     expect(buildResolution(t3, null)).toBe('Se encuentra Todo en Orden en Receptora.');
     expect(buildResolution(t3, 'JUAN')).toBe('Se encuentra Todo en Orden en Receptora.');
   });
 
   test('el texto de la 7 está corregido y todas entran en el tope de Gavriel', () => {
-    expect(templateByNumber(7)!.text).toBe('Dispositivo Restaura la Comunicación Correctamente.');
+    expect(templateByNumber(8)!.text).toBe('Dispositivo Restaura la Comunicación Correctamente.');
     for (const t of CLOSE_TEMPLATES) expect(buildResolution(t, 'NOMBRE DE CLIENTE BASTANTE LARGO')!.length).toBeLessThanOrEqual(MAX_RESOLUTION);
   });
 
   test('un nombre que hace pasar el tope no se recorta: no se cierra', () => {
-    expect(buildResolution(templateByNumber(2)!, 'X'.repeat(MAX_RESOLUTION))).toBeNull();
+    expect(buildResolution(templateByNumber(3)!, 'X'.repeat(MAX_RESOLUTION))).toBeNull();
   });
 });

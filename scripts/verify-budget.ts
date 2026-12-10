@@ -17,7 +17,7 @@ export const FILE_BUDGET: Record<string, number> = {
   'content/music.js': 4 * KB, // 3,1 KB
   'background.js': 10 * KB, // 8,7 KB
   'options/options.js': 14 * KB, // 12,0 KB
-  'content/shortcuts.css': 8 * KB, // 6,9 KB
+  'content/shortcuts.css': 8.5 * KB, // 8,0 KB (con la rueda de cierre)
 };
 /** Tope del total de JS (todo `dist/`), en bytes. Medido ≈ 97 KB. */
 export const TOTAL_JS_BUDGET = 112 * KB;

@@ -59,7 +59,7 @@ export const SWITCH_DEFAULTS = {
    */
   closeSelected: true,
   /**
-   * Rueda de cierre con plantillas: «.» dentro de una cuenta abre siete plantillas y 1 a 7 cierra la intervención al instante con
+   * Rueda de cierre con plantillas: «.» dentro de una cuenta abre ocho plantillas y 1 a 8 cierra la intervención al instante con
    * su categoría y resolución, y vuelve al panel (ver close-wheel.ts). Autorizado por el usuario el 6/12/2026, sin ventana de
    * confirmación; usa las mismas operaciones validadas del cierre rápido.
    */
