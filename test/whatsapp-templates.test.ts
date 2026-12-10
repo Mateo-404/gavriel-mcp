@@ -118,6 +118,13 @@ describe('mensaje completo', () => {
     expect(r.text.startsWith('Estimado/a cliente: **\nAlarma de: **')).toBe(true);
     expect(r.missing).toEqual(['nombre de la cuenta', 'dirección', 'zonas']);
     expect(fillTemplate('lowcontrol', data([])).missing).toEqual(['número de usuario del control']);
+    // En todas: si se avisa que falta algo, el hueco «**» queda a la vista (una por cada dato que falta, como mínimo)
+    for (const t of WA_TEMPLATES) {
+      const empty = fillTemplate(t.id, { name: 'X', address: 'Y', events: [] });
+      if (empty.missing.length > 0) expect(empty.text).toContain('**');
+      const holes = fillTemplate(t.id, { name: '', address: '', events: [] });
+      expect((holes.text.match(/\*\*/g) ?? []).length).toBeGreaterThanOrEqual(holes.missing.length);
+    }
   });
 
   test('el texto de cada plantilla es el del usuario (fragmentos clave)', () => {
