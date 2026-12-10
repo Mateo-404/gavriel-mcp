@@ -202,15 +202,16 @@ for (const n of ['beep','alarm','siren','ding']) { const a = new Audio('/sounds/
   }
   return res.writeHead(404).end();
 });
-await new Promise<void>((r) => server.listen(8443, '127.0.0.1', () => r()));
+const PORT = Number(process.env.GV_E2E_PORT ?? 8443); // GV_E2E_PORT si el 8443 está ocupado (p. ej. por un túnel)
+await new Promise<void>((r) => server.listen(PORT, '127.0.0.1', () => r()));
 
 const profile = mkdtempSync(join(tmpdir(), 'gv-e2e-'));
 const chrome = spawn(CHROME, [
   `--user-data-dir=${profile}`, '--remote-debugging-pipe', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--remote-debugging-port=9333', '--enable-unsafe-extension-debugging',
   // REAL_FONTS=1: Google Fonts real por internet (solo Gavriel se imita). HEADFUL=1: con ventana.
   process.env.REAL_FONTS
-    ? `--host-resolver-rules=MAP ${HOST} 127.0.0.1:8443, MAP open.spotify.com 127.0.0.1:8443, MAP music.youtube.com 127.0.0.1:8443`
-    : `--host-resolver-rules=MAP ${HOST} 127.0.0.1:8443, MAP fonts.googleapis.com 127.0.0.1:8443, MAP fonts.gstatic.com 127.0.0.1:8443, MAP open.spotify.com 127.0.0.1:8443, MAP music.youtube.com 127.0.0.1:8443`,
+    ? `--host-resolver-rules=MAP ${HOST} 127.0.0.1:${PORT}, MAP open.spotify.com 127.0.0.1:${PORT}, MAP music.youtube.com 127.0.0.1:${PORT}`
+    : `--host-resolver-rules=MAP ${HOST} 127.0.0.1:${PORT}, MAP fonts.googleapis.com 127.0.0.1:${PORT}, MAP fonts.gstatic.com 127.0.0.1:${PORT}, MAP open.spotify.com 127.0.0.1:${PORT}, MAP music.youtube.com 127.0.0.1:${PORT}`,
   '--ignore-certificate-errors',
   '--autoplay-policy=no-user-gesture-required', '--no-first-run', '--no-default-browser-check', ...(process.env.HEADFUL ? [] : ['--headless=new']), 'about:blank',
 ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
@@ -471,7 +472,7 @@ try {
   await key('keyDown', '.', 'Period', 190, 0, '.'); await key('keyUp', '.', 'Period', 190, 0);
   await sleep(300);
   out.wheel = { abierta: await evalJs("document.querySelectorAll('.gv-wheel-slice').length") };
-  await key('keyDown', '7', 'Digit7', 55, 0, '7'); await key('keyUp', '7', 'Digit7', 55, 0);
+  await key('keyDown', '8', 'Digit8', 56, 0, '8'); await key('keyUp', '8', 'Digit8', 56, 0);
   await sleep(1500);
   out.wheel.patches = patches;
   out.wheel.ruta = await evalJs('location.pathname');
@@ -562,8 +563,8 @@ assert.equal(out.dial.marcadorTrasOtro, '347');
 assert.equal(out.sipClicks.hangup, 1, 'Ctrl+Enter debía llamar una vez a hangup() del softphone');
 assert.equal(out.sipClicks.panel, 0, 'no debía abrir el panel del softphone');
 assert.equal(out.sipToast, 'Llamada cortada');
-assert.equal(out.wheel.abierta, 7, '«.» dentro de una cuenta debía abrir la rueda con siete plantillas');
-assert.deepEqual(out.wheel.patches, [{ path: '/api/interventions/int-acc1', body: { currentStatus: 'closed', categoryId: 'c90', resolution: 'Dispositivo Restaura la Comunicación Correctamente.' } }], 'el 7 debía cerrar con la categoría 90 y su resolución');
+assert.equal(out.wheel.abierta, 8, '«.» dentro de una cuenta debía abrir la rueda con ocho plantillas');
+assert.deepEqual(out.wheel.patches, [{ path: '/api/interventions/int-acc1', body: { currentStatus: 'closed', categoryId: 'c90', resolution: 'Dispositivo Restaura la Comunicación Correctamente.' } }], 'el 8 debía cerrar con la categoría 90 y su resolución');
 assert.equal(out.wheel.ruta, '/monitoring-panel', 'tras cerrar debía volver al panel');
 assert.equal(out.wheel.misma, 'misma-pagina', 'volver al panel no debe recargar la página');
 assert.equal(out.wheel.cerrada, 0, 'la rueda debía cerrarse');

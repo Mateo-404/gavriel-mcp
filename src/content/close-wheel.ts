@@ -1,5 +1,5 @@
 /**
- * Rueda de cierre con plantillas (mundo aislado). En la pantalla de una cuenta, «.» abre una rueda con siete plantillas; 1 a 7 (o un
+ * Rueda de cierre con plantillas (mundo aislado). En la pantalla de una cuenta, «.» abre una rueda con las plantillas; su número (o un
  * clic) cierra la intervención de esa cuenta al instante, sin ventana de confirmación (decisión del usuario, 6/12/2026), y vuelve al
  * panel sin recargar. Las plantillas y su formato están en shared/close-templates.ts.
  *
@@ -8,11 +8,12 @@
  * no hay ninguna escritura nueva. La categoría se busca por código y, si no hay exactamente una, no se cierra nada.
  */
 import { type Category, pickCategoryByCode } from '../shared/intervention-actions';
-import { CLOSE_TEMPLATES, type CloseTemplate, buildResolution, templateByNumber } from '../shared/close-templates';
+import { CATEGORY_SHORT, CLOSE_TEMPLATES, type CloseTemplate, buildResolution, templateByNumber } from '../shared/close-templates';
 import { type ActionCall, closeAccounts, inspectAccounts, loadCategories } from './close-selected';
 
 const CATEGORIES_TTL_MS = 10 * 60_000;
 const PANEL_URL = '/monitoring-panel';
+const HELP = `1–${CLOSE_TEMPLATES.length} · Esc`;
 
 export interface CloseWheelDeps {
   call: ActionCall;
@@ -132,14 +133,22 @@ export function createCloseWheel(deps: CloseWheelDeps): CloseWheel {
     const hub = el(doc, 'div', 'gv-wheel-hub');
     const account = el(doc, 'div', 'gv-wheel-account', deps.accountName?.(id) ?? 'Cuenta');
     hubName = el(doc, 'div', 'gv-wheel-name');
-    hub.append(el(doc, 'div', 'gv-wheel-kicker', 'Cerrar con'), account, hubName, el(doc, 'div', 'gv-wheel-help', '1–7 · Esc'));
+    // Al apuntar una porción (mouse o Tab) el centro muestra el texto exacto que se va a guardar; si no, la ayuda
+    const help = el(doc, 'div', 'gv-wheel-help', HELP);
+    const showText = (t: CloseTemplate | null): void => {
+      help.textContent = t ? (buildResolution(t, name ?? '…') ?? t.text) : HELP;
+      help.classList.toggle('is-preview', t !== null);
+    };
+    hub.append(el(doc, 'div', 'gv-wheel-kicker', 'Cerrar con'), account, hubName, help);
     ring.append(hub);
     CLOSE_TEMPLATES.forEach((t, i) => {
       const slice = el(doc, 'button', 'gv-wheel-slice');
       slice.type = 'button';
       slice.style.setProperty('--a', `${(i * 360) / CLOSE_TEMPLATES.length}deg`);
       slice.style.setProperty('--c', t.color);
-      slice.append(el(doc, 'span', 'gv-wheel-n', String(t.n)), el(doc, 'span', 'gv-wheel-label', t.label), el(doc, 'span', 'gv-wheel-cat', t.code));
+      slice.append(el(doc, 'span', 'gv-wheel-n', String(t.n)), el(doc, 'span', 'gv-wheel-label', t.label), el(doc, 'span', 'gv-wheel-cat', `${t.code} · ${CATEGORY_SHORT[t.code]}`));
+      for (const on of ['mouseenter', 'focus'] as const) slice.addEventListener(on, () => showText(t));
+      for (const off of ['mouseleave', 'blur'] as const) slice.addEventListener(off, () => showText(null));
       slice.addEventListener('click', () => void choose(t));
       slices.set(t.n, slice);
       ring.append(slice);
