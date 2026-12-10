@@ -143,6 +143,18 @@ describe('resolución en los eventos de la cuenta', () => {
     notes.scan();
     await new Promise((r) => setTimeout(r, 20));
     expect(document.querySelectorAll(`[data-event-id="ev-1"] .${NOTE_CLASS}`)).toHaveLength(1);
+
+    // Gavriel vuelve a dibujar: la tarjeta ev-1 ahora es de otro evento (React reutiliza el nodo): la línea vieja se va
+    const reused = document.querySelector('[data-event-id="ev-2"]') as HTMLElement;
+    reused.dataset.eventId = 'ev-3'; // intervención abierta: no debe quedar la resolución de la otra
+    notes.scan();
+    expect(reused.querySelector(`.${NOTE_CLASS}`)).toBeNull();
+    // Muchas pasadas seguidas: nunca duplica ni vuelve a pedir
+    for (let i = 0; i < 20; i++) notes.scan();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(document.querySelectorAll(`.${NOTE_CLASS}`)).toHaveLength(1);
+    expect(asked.filter((p) => p.endsWith(ID_A))).toHaveLength(1);
+    expect(asked.filter((p) => p.endsWith(ID_B)).length).toBeLessThanOrEqual(1); // abierta: se vuelve a mirar recién al minuto
     notes.setEnabled(false);
   });
 });

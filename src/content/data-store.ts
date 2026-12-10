@@ -39,6 +39,12 @@ export function createDataStore(onAlerts?: (alerts: Alert[]) => void): DataStore
   let calls: CallRecord[] = [];
   let pending: PendingAccount[] | null = null;
   const events = new Map<string, AccountEvent[]>();
+  /** evento → intervención, para cada tarjeta de la lista sin recorrer todos los eventos (se rehace al llegar eventos). */
+  let interventionByEvent = new Map<string, string>();
+  const reindex = (): void => {
+    interventionByEvent = new Map();
+    for (const list of events.values()) for (const e of list) if (e.id && e.interventionId) interventionByEvent.set(e.id, e.interventionId);
+  };
 
   const ingest = (raw: unknown): void => {
     if (typeof raw !== 'string' || raw.length > 2_000_000) return;
@@ -59,6 +65,7 @@ export function createDataStore(onAlerts?: (alerts: Alert[]) => void): DataStore
         events.delete(data.accountId);
         events.set(data.accountId, merged);
         if (events.size > MAX_ACCOUNTS) events.delete(events.keys().next().value as string);
+        reindex();
       } else if (data.kind === 'calls') {
         calls = parseCalls(data.calls);
       } else if (data.kind === 'pending') {
@@ -85,13 +92,7 @@ export function createDataStore(onAlerts?: (alerts: Alert[]) => void): DataStore
   return {
     account: (id) => accounts.get(id),
     events: (id) => events.get(id) ?? [],
-    interventionOf: (eventId) => {
-      for (const list of events.values()) {
-        const hit = list.find((e) => e.id === eventId);
-        if (hit) return hit.interventionId || null;
-      }
-      return null;
-    },
+    interventionOf: (eventId) => interventionByEvent.get(eventId) ?? null,
     recordLocalCall: (accountId, contactName) => local.set(accountId, { name: contactName, at: Date.now() }),
     lastCalledName: (accountId) => lastCalledName(accounts.get(accountId), calls, local.get(accountId)),
     clientMessage: (accountId) => {
