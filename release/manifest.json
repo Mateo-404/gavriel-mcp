@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Gavriel Tools",
-  "version": "0.78.0",
+  "version": "0.78.1",
   "description": "Gavriel más rápido y sin ruido: atajos de teclado, llamadas con un toque, sonidos silenciados y carga veloz del panel de monitoreo.",
   "homepage_url": "https://github.com/Mateo-404/gavriel-mcp/tree/gavriel-extension",
   "permissions": [
