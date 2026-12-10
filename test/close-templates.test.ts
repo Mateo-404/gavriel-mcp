@@ -25,8 +25,13 @@ describe('plantillas de cierre', () => {
     expect(templateByNumber(0)).toBeNull();
   });
 
+  test('los números de los atajos de Text Blaze se respetan: 1 todo ok, 2 «2 rondas», 3 «corroborar»', () => {
+    expect(templateByNumber(2)?.label).toBe('2 rondas de llamados');
+    expect(templateByNumber(3)?.label).toBe('Va a corroborar');
+  });
+
   test('cada plantilla encuentra exactamente una categoría real', () => {
-    const expected: Record<number, string> = { 1: 'c22', 2: 'c22', 3: 'c22', 4: 'c90', 5: 'c21', 6: 'c21', 7: 'c21', 8: 'c90' };
+    const expected: Record<number, string> = { 1: 'c22', 2: 'c21', 3: 'c21', 4: 'c22', 5: 'c22', 6: 'c21', 7: 'c90', 8: 'c90' };
     for (const t of CLOSE_TEMPLATES) expect(pickCategoryByCode(REAL, t.code)?.id).toBe(expected[t.n]!);
   });
 
@@ -37,14 +42,14 @@ describe('plantillas de cierre', () => {
   });
 
   test('las que llevan nombre: «NOMBRE → texto»; sin nombre no se arma', () => {
-    const t6 = templateByNumber(7)!;
+    const t6 = templateByNumber(3)!;
     expect(buildResolution(t6, 'JUAN  PÉREZ ')).toBe('JUAN PÉREZ → Cliente va a Corroborar. Otorga la Clave Bien.');
     expect(buildResolution(t6, null)).toBeNull();
     expect(buildResolution(t6, '   ')).toBeNull();
   });
 
   test('las que no llevan nombre salen igual con o sin él, y nunca lo usan', () => {
-    const t3 = templateByNumber(4)!;
+    const t3 = templateByNumber(7)!;
     expect(buildResolution(t3, null)).toBe('Se encuentra Todo en Orden en Receptora.');
     expect(buildResolution(t3, 'JUAN')).toBe('Se encuentra Todo en Orden en Receptora.');
   });
@@ -55,6 +60,6 @@ describe('plantillas de cierre', () => {
   });
 
   test('un nombre que hace pasar el tope no se recorta: no se cierra', () => {
-    expect(buildResolution(templateByNumber(3)!, 'X'.repeat(MAX_RESOLUTION))).toBeNull();
+    expect(buildResolution(templateByNumber(4)!, 'X'.repeat(MAX_RESOLUTION))).toBeNull();
   });
 });
