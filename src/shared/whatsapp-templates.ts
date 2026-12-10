@@ -100,9 +100,13 @@ export function zonesOf(events: readonly AccountEvent[]): { code: string; name: 
 const zoneTitle = (z: { code: string; name: string }): string => [z.code && `Zona ${z.code}`, z.name].filter(Boolean).join(': ');
 
 /** «Escalera (1 NV500)» → modelo «NV500» si está en la tabla de pilas, o lo que diga entre paréntesis. */
+/** Expresiones de cada modelo, compiladas una vez (antes se armaban dos por modelo en cada zona). */
+const MODEL_RES = Object.keys(SENSOR_BATTERIES).map((m) => [m, new RegExp(`(^|[^A-Z0-9])${m}($|[^A-Z0-9])`)] as const);
+const firstModel = (s: string): string | undefined => MODEL_RES.find(([, re]) => re.test(s))?.[0];
+
 export function sensorOf(zoneName: string): { model: string; batteries: string | null } | null {
   const inside = /\(([^)]*)\)\s*$/.exec(zoneName)?.[1]?.toUpperCase() ?? '';
-  const known = Object.keys(SENSOR_BATTERIES).find((m) => new RegExp(`(^|[^A-Z0-9])${m}($|[^A-Z0-9])`).test(inside) || new RegExp(`(^|[^A-Z0-9])${m}($|[^A-Z0-9])`).test(zoneName.toUpperCase()));
+  const known = firstModel(inside) ?? firstModel(zoneName.toUpperCase());
   if (known) return { model: known, batteries: SENSOR_BATTERIES[known]! };
   const model = inside.replace(/^\d+\s+/, '').trim();
   return model ? { model, batteries: null } : null;
