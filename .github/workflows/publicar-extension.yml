@@ -37,7 +37,15 @@ jobs:
         run: bun run check
 
       - name: e2e con Chrome
-        run: CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable)" bun run e2e
+        shell: bash
+        run: |
+          set -o pipefail
+          CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable)" bun run e2e 2>&1 | tee e2e.log
+
+      - name: Mostrar el error del e2e
+        if: failure()
+        shell: bash
+        run: tail -n 25 e2e.log | cut -c1-300 | sed 's/^/::error title=e2e::/'
 
       - name: Armar la versión
         run: RELEASE_NOTES="$(git log -1 --format=%s)" bun run release
