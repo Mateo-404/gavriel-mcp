@@ -39,7 +39,11 @@ describe('mensajes de WhatsApp («,»)', () => {
     expect(items().slice(0, 2)).toEqual(['bur', 'pow']);
     expect(items()).toHaveLength(10);
     expect(document.querySelector('.gv-wa-sec')?.textContent).toBe('Sugeridos por los eventos');
-    expect(document.querySelector('.gv-wa-preview')?.textContent).toContain('* *Zona 6: Escalera*');
+    // La vista previa se ve como en WhatsApp (negrita sin asteriscos); lo copiado lleva los símbolos (ver más abajo)
+    const preview = document.querySelector('.gv-wa-preview')!;
+    expect(preview.textContent).toContain('* Zona 6: Escalera');
+    expect([...preview.querySelectorAll('b')].map((b) => b.textContent)).toContain('Zona 6: Escalera');
+    expect(preview.querySelector('script, img, [onerror]')).toBeNull();
     expect((document.querySelector('.gv-wa-warn') as HTMLElement).hidden).toBe(true);
 
     const ev = key('1', 'Digit1');

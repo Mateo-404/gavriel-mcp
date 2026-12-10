@@ -265,6 +265,8 @@ html[data-gv-alt] .gv-kbd[data-gv-altonly] {
 .gv-wa-side { min-width: 0; display: flex; flex-direction: column; }
 .gv-wa-warn { margin: 10px 14px 0; padding: 8px 10px; border-radius: 8px; font-size: 13px; background: rgba(230, 159, 0, 0.16); border: 1px solid rgba(230, 159, 0, 0.5); }
 .gv-wa-preview { flex: 1; margin: 0; padding: 14px 16px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.5 system-ui, sans-serif; }
+.gv-wa-preview b { font-weight: 700; }
+.gv-wa-preview .gv-wa-hole { padding: 0 3px; border-radius: 4px; background: #f0b429; color: #1a1a1a; font-weight: 700; }
 @media (max-width: 720px) { .gv-wa-body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } .gv-wa-list { max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.12)); } }
 /* Resolución de la intervención en los eventos de la cuenta (intervention-notes.ts): destacada para leerla de un vistazo */
 .gv-ivres {

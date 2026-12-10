@@ -8,6 +8,7 @@
  */
 import type { AccountEvent } from '../shared/account-events';
 import { type TemplateId, WA_TEMPLATES, fillTemplate, suggest } from '../shared/whatsapp-templates';
+import { renderWa } from '../shared/wa-format';
 import { isEditable } from './page';
 
 export const PICKER_CLASS = 'gv-wa';
@@ -74,7 +75,7 @@ export function createWhatsappPicker(deps: WhatsappDeps): WhatsappPicker {
   const render = (): void => {
     if (!root) return;
     const list = root.querySelector('.gv-wa-list')!;
-    const preview = root.querySelector('.gv-wa-preview')!;
+    const preview = root.querySelector<HTMLElement>('.gv-wa-preview')!;
     const warn = root.querySelector('.gv-wa-warn') as HTMLElement;
     for (const [i, row] of [...list.querySelectorAll<HTMLElement>('.gv-wa-item')].entries()) {
       const on = i === index;
@@ -83,7 +84,7 @@ export function createWhatsappPicker(deps: WhatsappDeps): WhatsappPicker {
       if (on) row.scrollIntoView?.({ block: 'nearest' });
     }
     const item = items[index];
-    preview.textContent = item?.text ?? '';
+    renderWa(preview, item?.text ?? ''); // se ve como en WhatsApp; se copia el texto con sus símbolos
     warn.hidden = !item || item.missing.length === 0;
     warn.textContent = item && item.missing.length > 0 ? `Falta completar: ${item.missing.join(', ')} (quedó como **)` : '';
   };
@@ -166,7 +167,7 @@ export function createWhatsappPicker(deps: WhatsappDeps): WhatsappPicker {
     const warn = doc.createElement('div');
     warn.className = 'gv-wa-warn';
     warn.hidden = true;
-    const preview = doc.createElement('pre');
+    const preview = doc.createElement('div');
     preview.className = 'gv-wa-preview';
     side.append(warn, preview);
 
