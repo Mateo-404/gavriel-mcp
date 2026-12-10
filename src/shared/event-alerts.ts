@@ -160,6 +160,17 @@ export const BURST_MAX = 5;
  * Corta una avalancha (por ejemplo, una caída de energía masiva): se muestran los primeros BURST_MAX avisos
  * de la ventana de 30 s y el resto se resume en uno solo. `sent` son los instantes de los avisos ya mostrados.
  */
+/**
+ * Saca los avisos de cuentas que no están activas (inactivas, suspendidas…), según el estado del índice de cuentas.
+ * Si el estado no se conoce (índice sin armar o cuenta nueva) el aviso pasa: ante la duda, nunca se tapa una alarma.
+ */
+export function onlyActiveAccounts<T extends Pick<Alert, 'accountNumber'>>(alerts: readonly T[], statusOf: (accountNumber: string) => string | null | undefined): T[] {
+  return alerts.filter((alert) => {
+    const status = (statusOf(alert.accountNumber) ?? '').trim().toLowerCase();
+    return status === '' || status === 'active';
+  });
+}
+
 export function limitBurst<T>(alerts: readonly T[], sent: number[], now: number): { show: T[]; summarized: number; sent: number[] } {
   const recent = sent.filter((at) => now - at < BURST_WINDOW_MS);
   const room = Math.max(0, BURST_MAX - recent.length);

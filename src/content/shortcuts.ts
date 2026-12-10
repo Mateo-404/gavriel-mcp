@@ -64,6 +64,7 @@ import {
 import { createPanelActions } from './panel-actions';
 import { createObservationTip } from './observation-tip';
 import { createInterventionNotes } from './intervention-notes';
+import { onlyActiveAccounts } from '../shared/event-alerts';
 import { copyText, createWhatsappPicker } from './whatsapp-picker';
 import { formatAddress } from '../shared/gavriel-data';
 import { createApiRequester } from './account-index';
@@ -144,7 +145,17 @@ function main(): void {
     },
   });
   const mascot = createMascot();
-  const dataStore = createDataStore((alerts) => void sendAlerts(alerts));
+  // Notificaciones solo de cuentas activas: el estado sale del índice de cuentas (si no se sabe, se avisa igual)
+  const dataStore = createDataStore((alerts) => {
+    const active = onlyActiveAccounts(alerts, (number) => {
+      try {
+        return indexFeature.byNumber(number)?.status;
+      } catch {
+        return null; // el índice todavía no existe: se avisa
+      }
+    });
+    if (active.length > 0) void sendAlerts(active);
+  });
   const currentAccountId = (): string | null => accountIdFromLocation(location.pathname, location.search);
   const copyLastContact = createLastContact({
     visible,
