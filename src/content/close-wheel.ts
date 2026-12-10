@@ -8,12 +8,12 @@
  * no hay ninguna escritura nueva. La categoría se busca por código y, si no hay exactamente una, no se cierra nada.
  */
 import { type Category, pickCategoryByCode } from '../shared/intervention-actions';
-import { CATEGORY_SHORT, CLOSE_TEMPLATES, type CloseTemplate, buildResolution, templateByNumber } from '../shared/close-templates';
+import { CATEGORY_SHORT, CLOSE_TEMPLATES, type CloseTemplate, buildResolution, templateByKey, templateByNumber } from '../shared/close-templates';
 import { type ActionCall, closeAccounts, inspectAccounts, loadCategories } from './close-selected';
 
 const CATEGORIES_TTL_MS = 10 * 60_000;
 const PANEL_URL = '/monitoring-panel';
-const HELP = `1–${CLOSE_TEMPLATES.length} · Esc`;
+const HELP = `1–${CLOSE_TEMPLATES.length} o letra · Esc`;
 
 export interface CloseWheelDeps {
   call: ActionCall;
@@ -147,6 +147,7 @@ export function createCloseWheel(deps: CloseWheelDeps): CloseWheel {
       slice.style.setProperty('--a', `${(i * 360) / CLOSE_TEMPLATES.length}deg`);
       slice.style.setProperty('--c', t.color);
       slice.append(el(doc, 'span', 'gv-wheel-n', String(t.n)), el(doc, 'span', 'gv-wheel-label', t.label), el(doc, 'span', 'gv-wheel-cat', `${t.code} · ${CATEGORY_SHORT[t.code]}`));
+      if (t.key) slice.append(el(doc, 'kbd', 'gv-wheel-key', t.key.toUpperCase()));
       for (const on of ['mouseenter', 'focus'] as const) slice.addEventListener(on, () => showText(t));
       for (const off of ['mouseleave', 'blur'] as const) slice.addEventListener(off, () => showText(null));
       slice.addEventListener('click', () => void choose(t));
@@ -200,7 +201,8 @@ export function createCloseWheel(deps: CloseWheelDeps): CloseWheel {
       }
       consume(); // con la rueda abierta ninguna otra tecla llega a los atajos (ni a marcar)
       const digit = /^(?:Digit|Numpad)([0-9])$/.exec(event.code)?.[1] ?? (/^[0-9]$/.test(event.key) ? event.key : '');
-      const template = digit ? templateByNumber(Number(digit)) : null;
+      // El número, o la letra de su atajo de Text Blaze (e, w, b, r, s)
+      const template = digit ? templateByNumber(Number(digit)) : event.key.length === 1 ? templateByKey(event.key) : null;
       if (template) void choose(template);
       return true;
     },
