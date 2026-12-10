@@ -89,7 +89,11 @@ export function suggest(events: readonly AccountEvent[], now: number): { ids: Te
 /** Zonas distintas de esos eventos, en orden por número. */
 export function zonesOf(events: readonly AccountEvent[]): { code: string; name: string }[] {
   const seen = new Map<string, { code: string; name: string }>();
-  for (const e of events) if (e.zone && !seen.has(e.zone.code + e.zone.name)) seen.set(e.zone.code + e.zone.name, e.zone);
+  for (const e of events) {
+    // Zona sin cargar en Gavriel: el evento igual trae su número (campo de zona o final del mensaje SIA): «Zona 5»
+    const zone = e.zone ?? (e.ref ? { code: e.ref, name: '' } : null);
+    if (zone && !seen.has(zone.code + zone.name)) seen.set(zone.code + zone.name, zone);
+  }
   return [...seen.values()].sort((a, b) => Number(a.code) - Number(b.code) || a.code.localeCompare(b.code));
 }
 
