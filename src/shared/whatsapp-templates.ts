@@ -112,7 +112,24 @@ export interface Filled {
 
 const bold = (value: string): string => (value ? `*${value}*` : '**');
 
-export function fillTemplate(id: TemplateId, data: { name: string; address: string; events: readonly AccountEvent[] }): Filled {
+/** Desarmado (Gavriel «OPN»: E400/E401/E403/E407/E409). */
+const isDisarm = (e: AccountEvent): boolean => e.type === 'OPN' || /^E40[01379]$/.test(e.code);
+/** Ventana para contar un desarmado como «después del robo». */
+const DISARM_WINDOW_MS = 2 * 60 * 60_000;
+
+/** ¿Desarmaron la alarma después del primer disparo (y dentro de las 2 h siguientes)? */
+export function disarmedAfter(burs: readonly AccountEvent[], all: readonly AccountEvent[]): boolean {
+  const times = burs.map((e) => e.at).filter((t) => t > 0);
+  if (times.length === 0) return false;
+  const first = Math.min(...times);
+  return all.some((e) => isDisarm(e) && e.at >= first && e.at <= first + DISARM_WINDOW_MS);
+}
+
+/**
+ * `events`: los eventos que motivan esta plantilla (zonas, usuario). `all`: todos los de la cuenta (para saber, en «bur»,
+ * si la desarmaron después del disparo: la línea «Estado: Desactivación inmediata» va solo en ese caso).
+ */
+export function fillTemplate(id: TemplateId, data: { name: string; address: string; events: readonly AccountEvent[]; all?: readonly AccountEvent[] }): Filled {
   const missing: string[] = [];
   const name = data.name.replace(/\s+/g, ' ').trim();
   const address = data.address.replace(/\s+/g, ' ').trim();
@@ -126,8 +143,11 @@ export function fillTemplate(id: TemplateId, data: { name: string; address: stri
   let text: string;
   switch (id) {
     case 'bur': {
-      const list = zones.length > 0 ? zones.map((z) => `* ${bold(zoneTitle(z))}`).join('\n\n') : '* **';
-      text = `${head('Estimado/a cliente')}\n\nDesde el Centro de Monitoreo le informamos que se ha detectado movimiento en el sensor de la/s zona/s:\n\n${list}\n\n* 🔐 Estado: *Desactivación inmediata*\n\nLe solicitamos, por favor, *verificar si en el lugar se encuentra todo en orden.*\n\nEste mensaje tiene carácter informativo. *Queda usted notificado.* En caso de registrarse un nuevo evento en secuencia, se procederá de inmediato con el despacho de un móvil policial. 🚔🚨\n\nSaludos cordiales,\n\n*Centro de Monitoreo* 🛡️`;
+      // una zona por línea, como las escribe el operador
+      const list = zones.length > 0 ? zones.map((z) => `* ${bold(zoneTitle(z))}`).join('\n') : '* **';
+      // «Desactivación inmediata» solo si la desarmaron después del disparo
+      const state = disarmedAfter(data.events, data.all ?? data.events) ? '\n\n* 🔐 Estado: *Desactivación inmediata*' : '';
+      text = `${head('Estimado/a cliente')}\n\nDesde el Centro de Monitoreo le informamos que se ha detectado movimiento en el sensor de la/s zona/s:\n\n${list}${state}\n\nLe solicitamos, por favor, *verificar si en el lugar se encuentra todo en orden.*\n\nEste mensaje tiene carácter informativo. *Queda usted notificado.* En caso de registrarse un nuevo evento en secuencia, se procederá de inmediato con el despacho de un móvil policial. 🚔🚨\n\nSaludos cordiales,\n\n*Centro de Monitoreo* 🛡️`;
       break;
     }
     case 'nsr':

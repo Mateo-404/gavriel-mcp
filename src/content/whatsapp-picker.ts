@@ -108,7 +108,7 @@ export function createWhatsappPicker(deps: WhatsappDeps): WhatsappPicker {
     const order = [...ids, ...WA_TEMPLATES.map((t) => t.id).filter((t) => !ids.includes(t))];
     items = order.map((tid) => {
       const meta = WA_TEMPLATES.find((t) => t.id === tid)!;
-      const filled = fillTemplate(tid, { name: account?.name ?? '', address: account?.address ?? '', events: byTemplate.get(tid) ?? [] });
+      const filled = fillTemplate(tid, { name: account?.name ?? '', address: account?.address ?? '', events: byTemplate.get(tid) ?? [], all: events });
       return { id: tid, suggested: ids.includes(tid), label: meta.label, hint: meta.hint, ...filled };
     });
     index = 0;

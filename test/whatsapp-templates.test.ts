@@ -100,7 +100,16 @@ describe('mensaje completo', () => {
   test('bur lista las zonas; supervisión y bbz también; bbz con sus pilas', () => {
     const events = [ev('BUR', 'E130', { zone: { code: '6', name: 'Escalera (1 NV500)' } }), ev('BUR', 'E130', { zone: { code: '1', name: 'Ingreso (PMD85)' } })];
     const bur = fillTemplate('bur', data(events)).text;
-    expect(bur).toContain('zona/s:\n\n* *Zona 1: Ingreso (PMD85)*\n\n* *Zona 6: Escalera (1 NV500)*\n\n* 🔐 Estado: *Desactivación inmediata*');
+    // una zona por línea; sin desarmado, sin la línea del estado
+    expect(bur).toContain('zona/s:\n\n* *Zona 1: Ingreso (PMD85)*\n* *Zona 6: Escalera (1 NV500)*\n\nLe solicitamos');
+    expect(bur).not.toContain('Desactivación');
+    // desarmada después del disparo → «Estado: Desactivación inmediata»
+    const opn = ev('OPN', 'E401', { at: NOW - 30_000 });
+    const withOpn = fillTemplate('bur', { ...data(events), all: [...events, opn] }).text;
+    expect(withOpn).toContain('* *Zona 6: Escalera (1 NV500)*\n\n* 🔐 Estado: *Desactivación inmediata*\n\nLe solicitamos');
+    // un desarmado de ANTES del disparo, o de más de 2 h después, no cuenta
+    expect(fillTemplate('bur', { ...data(events), all: [...events, ev('OPN', 'E401', { at: NOW - 10 * 60_000 })] }).text).not.toContain('Desactivación');
+    expect(fillTemplate('bur', { ...data(events), all: [...events, ev('OPN', 'E401', { at: NOW + 3 * 3_600_000 })] }).text).not.toContain('Desactivación');
     expect(fillTemplate('fsz', data(events)).text).toContain('- *Zona 1: Ingreso (PMD85)* - U Pilas TT\n- *Zona 6: Escalera (1 NV500)* - U Pilas TT');
     const bbz = fillTemplate('bbz', data(events));
     expect(bbz.text).toContain('* *Zona 1: Ingreso* (PMD85) - (3 Pilas AA)');
