@@ -16,8 +16,8 @@
     "reload": "bun run scripts/dev-reload.ts --ping",
     "release": "bun run scripts/release.ts",
     "typecheck": "tsc --noEmit",
-    "test": "bun test",
-    "check": "bun run lint && bun run typecheck && bun test && bun run build",
+    "test": "bun run scripts/test.ts",
+    "check": "bun run lint && bun run typecheck && bun run test && bun run build",
     "e2e": "node e2e/gavriel-cache-sounds.ts",
     "outdated": "bun outdated",
     "update:latest": "bun update --latest"
