@@ -9,9 +9,11 @@
  */
 import { type Category, pickCategoryByCode } from '../shared/intervention-actions';
 import { CATEGORY_SHORT, CLOSE_TEMPLATES, type CloseTemplate, buildResolution, templateByKey, templateByNumber } from '../shared/close-templates';
-import { type ActionCall, closeAccounts, inspectAccounts, loadCategories } from './close-selected';
+import { type AccountStatus, type ActionCall, closeAccounts, inspectAccounts, loadCategories } from './close-selected';
 
 const CATEGORIES_TTL_MS = 10 * 60_000;
+/** La intervención abierta se lee al abrir la rueda; si elegís dentro de este tiempo, se usa esa lectura (sino se vuelve a leer). */
+const INSPECT_FRESH_MS = 15_000;
 const PANEL_URL = '/monitoring-panel';
 const HELP = `1–${CLOSE_TEMPLATES.length} o letra · Esc`;
 
@@ -55,10 +57,15 @@ export function createCloseWheel(deps: CloseWheelDeps): CloseWheel {
   let root: HTMLElement | null = null;
   let hubName: HTMLElement | null = null;
   let busy = false;
+  /** Cuenta donde se abrió la rueda: si la pantalla pasó a otra, no se cierra nada (el nombre y la lectura son de esta). */
+  let wheelId: string | null = null;
   let name: string | null = null;
   let searching: Promise<void> | null = null;
   let categories: { at: number; list: Category[] } | null = null;
   const slices = new Map<number, HTMLButtonElement>();
+  /** Lectura anticipada de la intervención abierta (al abrir la rueda): al elegir solo falta escribir. */
+  let early: { id: string; at: number; statuses: Promise<AccountStatus[] | null> } | null = null;
+  const accountOf = (id: string) => ({ id, number: '', name: deps.accountName?.(id) ?? '' });
 
   const paintName = (): void => {
     if (hubName) hubName.textContent = name ?? (searching ? 'buscando contacto…' : 'sin contacto');
@@ -85,32 +92,36 @@ export function createCloseWheel(deps: CloseWheelDeps): CloseWheel {
 
   async function choose(template: CloseTemplate): Promise<void> {
     if (busy || !root) return;
-    const id = deps.accountId();
-    if (!id) return close();
-    if (template.withName && name === null && searching) await searching; // el respaldo está leyendo la pantalla
-    if (!root) return; // se cerró mientras esperaba
-    const resolution = buildResolution(template, name);
-    if (resolution === null) {
-      deps.toast(template.withName && name === null ? 'No encontré a quién llamaste: llamá a un contacto o usá otra plantilla' : 'La resolución es demasiado larga');
-      return;
-    }
-    busy = true;
-    root.classList.add('is-busy');
-    slices.get(template.n)?.classList.add('is-chosen');
+    const id = wheelId;
+    const here = (): boolean => !!id && deps.accountId() === id;
+    if (!here()) return close(); // cambió la pantalla con la rueda abierta: nada que cerrar acá
+    busy = true; // antes de cualquier espera: dos teclas seguidas nunca cierran dos veces
     try {
+      if (template.withName && name === null && searching) await searching; // el respaldo está leyendo la pantalla
+      if (!root) return; // se cerró mientras esperaba
+      if (!here()) return close();
+      const resolution = buildResolution(template, name);
+      if (resolution === null) {
+        deps.toast(template.withName && name === null ? 'No encontré a quién llamaste: llamá a un contacto o usá otra plantilla' : 'La resolución es demasiado larga');
+        return;
+      }
+      root.classList.add('is-busy');
+      slices.get(template.n)?.classList.add('is-chosen');
       const list = await loadList();
       if (typeof list === 'string') return void deps.toast(list);
       const category = pickCategoryByCode(list, template.code);
       if (!category) return void deps.toast(`No encontré una única categoría «${template.code}» en Gavriel: no se cerró nada`);
-      const account = { id, number: '', name: deps.accountName?.(id) ?? '' };
-      const statuses = await inspectAccounts(deps.call, [account]);
+      const fresh = early && early.id === id && now() - early.at < INSPECT_FRESH_MS ? await early.statuses : null;
+      early = null; // una lectura sirve para un solo intento: si falla, el próximo vuelve a leer
+      const statuses = fresh ?? (await inspectAccounts(deps.call, [accountOf(id!)]));
+      if (!here()) return close(); // última comprobación antes de escribir
       const report = await closeAccounts(deps.call, statuses, category, resolution);
       const result = report.results[0];
       if (!result || result.outcome !== 'cerrada') {
         return void deps.toast(report.message ?? (result ? `No se cerró: ${result.detail}` : 'No se cerró'));
       }
       close();
-      deps.onClosed(id);
+      deps.onClosed(id!);
       deps.toast(`Cerrada · ${category.name.slice(0, 40)}`);
       deps.navigate(PANEL_URL);
     } catch (error) {
@@ -163,6 +174,7 @@ export function createCloseWheel(deps: CloseWheelDeps): CloseWheel {
       if (!enabled || root) return;
       const id = deps.accountId();
       if (!id) return;
+      wheelId = id;
       name = deps.knownName();
       const mine = build(id);
       root = mine;
@@ -184,11 +196,16 @@ export function createCloseWheel(deps: CloseWheelDeps): CloseWheel {
       }
       paintName();
       void loadList(); // las categorías ya listas cuando elijas
+      early = { id, at: now(), statuses: inspectAccounts(deps.call, [accountOf(id)]).catch(() => null) };
     },
     close,
     isOpen: () => root !== null,
     onKey(event) {
       if (!root) return false;
+      if (wheelId !== deps.accountId() && !busy) {
+        close(); // la pantalla cambió con la rueda abierta: se suelta el teclado
+        return false;
+      }
       if (event.ctrlKey || event.metaKey || event.altKey) return false; // Ctrl+Espacio (música), Alt+… siguen como siempre
       const consume = (): void => {
         event.preventDefault();

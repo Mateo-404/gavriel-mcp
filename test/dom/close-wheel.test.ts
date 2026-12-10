@@ -228,6 +228,97 @@ describe('rueda de cierre con plantillas', () => {
     expect(t.gavriel.writes()).toEqual([]);
   });
 
+  test('lee la intervención abierta al abrir la rueda: al elegir solo falta el PATCH (una sola lectura en total)', async () => {
+    const t = setup();
+    t.wheel.open();
+    await until(() => t.gavriel.log.some((l) => l.path.endsWith('/open')));
+    const before = t.gavriel.log.length;
+    t.wheel.onKey(key('3'));
+    await until(() => t.navigated.length > 0);
+    expect(t.gavriel.log.slice(before).filter((l) => !l.path.includes('categories')).map((l) => l.method)).toEqual(['PATCH']);
+    expect(t.gavriel.log.filter((l) => l.path.endsWith('/open')).length).toBe(1);
+  });
+
+  test('si pasó mucho desde que se abrió, vuelve a leer antes de escribir', async () => {
+    const gavriel = fakeGavriel();
+    let clock = 0;
+    const navigated: string[] = [];
+    const wheel = createCloseWheel({
+      call: gavriel.call,
+      accountId: () => 'acc-1',
+      knownName: () => 'JUAN',
+      findName: async () => null,
+      toast: () => {},
+      onClosed: () => {},
+      navigate: (u) => navigated.push(u),
+      now: () => clock,
+    });
+    wheel.open();
+    clock = 60_000;
+    wheel.onKey(key('3'));
+    await until(() => navigated.length > 0);
+    expect(gavriel.log.filter((l) => l.path.endsWith('/open')).length).toBe(2);
+  });
+
+  test('dos teclas mientras busca el nombre: cierra UNA sola vez (antes las dos esperas seguían y salían dos PATCH)', async () => {
+    let found: (n: string) => void = () => {};
+    const gavriel = fakeGavriel();
+    const navigated: string[] = [];
+    const wheel = createCloseWheel({
+      call: gavriel.call,
+      accountId: () => 'acc-1',
+      knownName: () => null,
+      findName: () => new Promise((r) => (found = r)),
+      toast: () => {},
+      onClosed: () => {},
+      navigate: (u) => navigated.push(u),
+    });
+    wheel.open();
+    wheel.onKey(key('3'));
+    wheel.onKey(key('5'));
+    found('JUAN');
+    await until(() => navigated.length > 0);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(gavriel.writes().length).toBe(1);
+  });
+
+  test('si la pantalla pasó a otra cuenta con la rueda abierta, no cierra nada y suelta el teclado', async () => {
+    let account = 'acc-1';
+    const gavriel = fakeGavriel();
+    const wheel = createCloseWheel({
+      call: gavriel.call,
+      accountId: () => account,
+      knownName: () => 'JUAN',
+      findName: async () => null,
+      toast: () => {},
+      onClosed: () => {},
+      navigate: () => {},
+    });
+    wheel.open();
+    account = 'acc-2';
+    const k = key('3');
+    expect(wheel.onKey(k)).toBe(false);
+    expect(k.defaultPrevented).toBe(false);
+    expect(wheel.isOpen()).toBe(false);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(gavriel.writes()).toEqual([]);
+  });
+
+  test('si cambia de cuenta mientras lee la intervención, no escribe', async () => {
+    let account = 'acc-1';
+    const gavriel = fakeGavriel();
+    const slow: typeof gavriel.call = async (r) => {
+      await new Promise((res) => setTimeout(res, 20));
+      return gavriel.call(r);
+    };
+    const wheel = createCloseWheel({ call: slow, accountId: () => account, knownName: () => 'JUAN', findName: async () => null, toast: () => {}, onClosed: () => {}, navigate: () => {}, now: () => 0 });
+    wheel.open();
+    (document.querySelectorAll('.gv-wheel-slice')[2] as HTMLButtonElement).click();
+    account = 'acc-2';
+    await new Promise((r) => setTimeout(r, 120));
+    expect(gavriel.writes()).toEqual([]);
+  });
+
   test('apagado el ajuste, no se abre', () => {
     const t = setup();
     t.wheel.setEnabled(false);
