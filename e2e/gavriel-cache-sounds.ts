@@ -346,7 +346,10 @@ try {
     sw3 = (await (await fetch('http://127.0.0.1:9333/json/list')).json()).find((t: Json) => t.type === 'service_worker' && mine && t.url.includes(mine));
     if (!sw3) await sleep(500);
   }
-  if (!sw3) throw new Error('El fondo de la extensión no apareció en la lista de Chrome');
+  if (!sw3) {
+    const list = (await (await fetch('http://127.0.0.1:9333/json/list')).json()) as Json[];
+    throw new Error(`El fondo de la extensión no apareció en la lista de Chrome (id ${mine}; destinos: ${list.map((t) => `${t.type} ${String(t.url).slice(0, 60)}`).join(' | ')}; al arrancar: ${JSON.stringify(out.myTargets)})`);
+  }
   const w3 = new WebSocket(sw3.webSocketDebuggerUrl);
   await new Promise((r) => (w3.onopen = r));
   out.notifications = await new Promise((r) => {
