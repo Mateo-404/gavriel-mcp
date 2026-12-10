@@ -27,9 +27,11 @@ export async function writeToDir(root: FileSystemDirectoryHandle, path: string, 
   const writable = await (await dir.getFileHandle(name, { create: true })).createWritable();
   try {
     await writable.write(data as BufferSource);
-  } finally {
-    await writable.close();
+  } catch (error) {
+    await writable.abort().catch(() => {}); // sin confirmar: el archivo anterior queda como estaba (no vacío ni cortado)
+    throw error;
   }
+  await writable.close();
 }
 
 interface WithPermission {

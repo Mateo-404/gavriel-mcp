@@ -203,6 +203,29 @@ describe('carpeta del navegador (fs-dir)', () => {
   });
 });
 
+describe('escritura que falla', () => {
+  test('descarta el archivo a medio escribir (abort) en lugar de confirmarlo vacío o cortado (close)', async () => {
+    const calls: string[] = [];
+    const root = {
+      async getFileHandle() {
+        return {
+          async createWritable() {
+            return {
+              write: async () => {
+                throw new Error('disco lleno');
+              },
+              abort: async () => void calls.push('abort'),
+              close: async () => void calls.push('close'),
+            };
+          },
+        };
+      },
+    } as unknown as FileSystemDirectoryHandle;
+    await expect(writeToDir(root, 'background.js', enc('x'))).rejects.toThrow('disco lleno');
+    expect(calls).toEqual(['abort']);
+  });
+});
+
 describe('release/ publicada en el repositorio', () => {
   test.skipIf(!existsSync('release/release.json'))('cada archivo coincide con su tamaño y su hash, y no hay _metadata', async () => {
     const release = parseRelease(JSON.parse(readFileSync('release/release.json', 'utf8')));

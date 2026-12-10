@@ -3,7 +3,7 @@
  * resultado en chrome.storage.local y marca el botón de la extensión con «↑». La usan el fondo (al abrir el navegador),
  * el popup y la página de Ajustes. Sin conexión o ante cualquier error no pasa nada: queda lo último que se supo.
  */
-import { UPDATE_INFO_KEY, fetchRelease, type Release, type UpdateInfo } from './updater';
+import { UPDATE_INFO_KEY, compareVersions, fetchRelease, type Release, type UpdateInfo } from './updater';
 import { isRecord } from './schema';
 
 const FRESH_MS = 6 * 60 * 60 * 1000;
@@ -40,7 +40,7 @@ export async function checkUpdate(force: boolean): Promise<{ info: UpdateInfo | 
   const saved = await savedInfo();
   if (!force && saved && Date.now() - saved.checkedAt < FRESH_MS) {
     // La versión instalada puede haber cambiado desde que se guardó (se actualizó): se vuelve a decidir con la de ahora
-    const info = { ...saved, available: saved.latest !== current && saved.available };
+    const info = { ...saved, available: compareVersions(saved.latest, current) > 0 };
     paintBadge(info);
     return { info, release: null, error: null };
   }

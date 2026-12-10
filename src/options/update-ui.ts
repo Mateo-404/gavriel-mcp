@@ -100,7 +100,7 @@ async function apply(): Promise<void> {
   } catch (error) {
     busy = false;
     render();
-    say(`No se actualizó (${error instanceof Error ? error.message : 'error'}). No se tocó ningún archivo, salvo que el error haya sido al guardar: en ese caso volvé a intentar.`);
+    say(`No se actualizó (${error instanceof Error ? error.message : 'error'}). Si falló al bajar o al verificar, no se tocó ningún archivo. Si falló al guardar, la carpeta puede haber quedado a medias: volvé a apretar «Actualizar» antes de cerrar Chrome.`);
   }
 }
 
