@@ -97,5 +97,10 @@ describe('mensajes de WhatsApp («,»)', () => {
     send([a, b]); // otra página / recarga: el repetido no se duplica
     expect(store.events('accX').map((e) => e.code)).toEqual(['E130', 'E301']);
     expect(store.events('otra')).toEqual([]);
+    // evento → intervención (lo usa la resolución en las tarjetas); un id que no es de Gavriel no cuenta
+    send([{ ...a, id: 'ev-9', interventionId: 'cmxc1ww2rwu85qk5oh0ql7jap' }, { ...b, id: 'ev-8', interventionId: 'x"><img>' }]);
+    expect(store.interventionOf('ev-9')).toBe('cmxc1ww2rwu85qk5oh0ql7jap');
+    expect(store.interventionOf('ev-8')).toBeNull();
+    expect(store.interventionOf('nada')).toBeNull();
   });
 });

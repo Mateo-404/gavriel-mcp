@@ -54,7 +54,8 @@ export function createInterventionNotes({ request, interventionOf = () => null, 
   /** Filas «Intervención [id]»: el id se muestra solo, entre corchetes, en su propio elemento. */
   const idRows = (): { id: string; idEl: Element; row: Element }[] => {
     const out: { id: string; idEl: Element; row: Element }[] = [];
-    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+    // Solo dentro de la lista de eventos de la cuenta (si no está, toda la página): no recorrer el resto en cada pasada
+    const walker = doc.createTreeWalker(doc.querySelector('.account-analysis-event-list') ?? doc.body, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const value = node.nodeValue ?? '';
       if (value.length > 40 || !value.includes('[c')) continue;
