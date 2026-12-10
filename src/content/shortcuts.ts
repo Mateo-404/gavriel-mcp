@@ -66,7 +66,6 @@ import { createObservationTip } from './observation-tip';
 import { createInterventionNotes } from './intervention-notes';
 import { onlyActiveAccounts } from '../shared/event-alerts';
 import { copyText, createWhatsappPicker } from './whatsapp-picker';
-import { formatAddress } from '../shared/gavriel-data';
 import { createApiRequester } from './account-index';
 import { installPanelHide } from './panel-hide';
 import { guard, watchDom } from './runtime';
@@ -219,13 +218,14 @@ function main(): void {
   });
   // Cartelito con el motivo de observación al pasar el mouse por una tarjeta de «En observación»: ver observation-tip.ts
   const observationTip = createObservationTip({ call: createActionCaller(), byNumber: indexFeature.byNumber });
-  const interventionNotes = createInterventionNotes({ request: createApiRequester(10_000) });
+  const interventionNotes = createInterventionNotes({ request: createApiRequester(10_000), interventionOf: (eventId) => dataStore.interventionOf(eventId) });
   // Mensajes de WhatsApp («,» en la cuenta): ver whatsapp-picker.ts
   const whatsapp = createWhatsappPicker({
     accountId: currentAccountId,
     account: (id) => {
       const a = dataStore.account(id);
-      return a ? { name: a.name, address: formatAddress(a) } : null;
+      // «Alarma de»: calle y ciudad (la provincia sobra en el mensaje)
+      return a ? { name: a.name, address: [a.address, a.city].filter(Boolean).join(', ') } : null;
     },
     events: (id) => dataStore.events(id),
     copy: (text) => copyText(text),

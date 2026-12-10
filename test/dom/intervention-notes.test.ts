@@ -104,4 +104,45 @@ describe('resolución en los eventos de la cuenta', () => {
     expect(asked).toBe(1);
     notes.setEnabled(false);
   });
+
+  test('en la lista (tarjeta sin desplegar, como la real): la resolución va al final de su columna; abiertas no muestran nada', async () => {
+    history.replaceState(null, '', '/monitoring-panel/account-analysis?accountId=acc1');
+    const card = (eventId: string): string => `
+      <div class="account-analysis-event-item rounded-[10px] p-3" data-event-id="${eventId}">
+        <div class="flex cursor-pointer justify-between gap-2">
+          <div class="flex min-w-0 flex-1 flex-col gap-1"><span>Tamper</span><span>Cerrada · Apertura: Operadora Uno</span></div>
+          <div><span>Procesado</span></div>
+        </div>
+      </div>`;
+    document.body.innerHTML = `<div class="account-analysis-event-list">${card('ev-1')}${card('ev-2')}${card('ev-3')}${card('ev-sin')}</div>`;
+    const map: Record<string, string> = { 'ev-1': ID_A, 'ev-2': ID_A, 'ev-3': ID_B };
+    const asked: string[] = [];
+    const notes = createInterventionNotes({
+      interventionOf: (eventId) => map[eventId] ?? null,
+      request: async (path) => {
+        asked.push(path);
+        if (path.endsWith(ID_B)) return { status: 200, body: { closed: false, resolution: '', closedBy: '', category: '', color: null } };
+        return { status: 200, body: trimIntervention(full(ID_A)) };
+      },
+    });
+    notes.setEnabled(true);
+    notes.scan();
+    await until(() => document.querySelectorAll(`.${NOTE_CLASS}`).length === 2);
+    await new Promise((r) => setTimeout(r, 20));
+
+    const col = (eventId: string): Element => document.querySelector(`[data-event-id="${eventId}"] .flex-col`)!;
+    expect(col('ev-1').lastElementChild?.className).toBe(NOTE_CLASS);
+    expect(col('ev-1').lastElementChild?.textContent).toContain('nsr por apagado');
+    expect(col('ev-2').lastElementChild?.textContent).toContain('nsr por apagado');
+    expect(col('ev-3').querySelector(`.${NOTE_CLASS}`)).toBeNull(); // todavía abierta: en la lista no se muestra
+    expect(col('ev-sin').querySelector(`.${NOTE_CLASS}`)).toBeNull(); // sin intervención conocida: nada
+    expect(asked.filter((p) => p.endsWith(ID_A))).toHaveLength(1);
+
+    // Al desplegar la tarjeta aparece «Intervención [id]»: no se repite la resolución
+    document.querySelector('[data-event-id="ev-1"]')!.insertAdjacentHTML('beforeend', `<div class="det"><span>Intervención</span> <span>[${ID_A}]</span></div>`);
+    notes.scan();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(document.querySelectorAll(`[data-event-id="ev-1"] .${NOTE_CLASS}`)).toHaveLength(1);
+    notes.setEnabled(false);
+  });
 });

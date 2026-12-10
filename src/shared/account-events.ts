@@ -6,6 +6,9 @@
 import { isRecord } from './schema';
 
 export interface AccountEvent {
+  /** Id del evento (la tarjeta de Gavriel lo lleva en `data-event-id`) y de su intervención, si tiene. */
+  id: string;
+  interventionId: string;
   /** Tipo de Gavriel (`eventsType.name`): BUR, NSR, APG… */
   type: string;
   /** Código (`eventsCode.code`): E130, R130, NSR… */
@@ -54,6 +57,8 @@ export function parseAccountEvents(body: unknown): AccountEvent[] {
     const zone = isRecord(raw.zone) ? { code: text(raw.zone.code, 10), name: text(raw.zone.name, 80) } : null;
     const at = Date.parse(text(raw.dateOccurrence, 40) || text(raw.createdAt, 40));
     out.push({
+      id: text(raw.id, 64),
+      interventionId: /^c[a-z0-9]{20,32}$/.test(text(raw.interventionId, 40)) ? text(raw.interventionId, 40) : '',
       type,
       code: text(code.code, 40) || text(raw.eventCode, 40),
       status: text(raw.currentStatus, 20),
@@ -71,6 +76,6 @@ export function parseTappedEvents(value: unknown): AccountEvent[] {
   return value.slice(0, MAX_EVENTS).flatMap((e): AccountEvent[] => {
     if (!isRecord(e)) return [];
     const zone = isRecord(e.zone) ? { code: text(e.zone.code, 10), name: text(e.zone.name, 80) } : null;
-    return [{ type: text(e.type, 40), code: text(e.code, 40), status: text(e.status, 20), zone, ref: text(e.ref, 10), at: typeof e.at === 'number' ? e.at : 0 }];
+    return [{ id: text(e.id, 64), interventionId: /^c[a-z0-9]{20,32}$/.test(text(e.interventionId, 40)) ? text(e.interventionId, 40) : '', type: text(e.type, 40), code: text(e.code, 40), status: text(e.status, 20), zone, ref: text(e.ref, 10), at: typeof e.at === 'number' ? e.at : 0 }];
   });
 }
