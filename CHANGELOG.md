@@ -8,6 +8,16 @@ tag `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-10
+
+### Changed
+- Tools: 89 tools migradas al registry declarativo (`defineRead`/`defineWrite`); contrato `tools/list` idéntico (verificado con dump completo).
+- Las lecturas migradas respetan la cancelación MCP y los errores HTTP nombran la tool.
+
+### Fixed
+- Instalador: tolera un `.exe.old` bloqueado en Windows y limpia restos previos.
+- Tests: se corrige la fuga de estado de aprobación destructiva entre archivos.
+
 ## [1.3.1] - 2026-12-06
 
 ### Fixed
