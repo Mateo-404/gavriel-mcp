@@ -81,10 +81,10 @@ describe('rueda de cierre con plantillas', () => {
     expect(t.wheel.onKey(key('5'))).toBe(false);
   });
 
-  test('el 7: cierra con la categoría 21, «NOMBRE → texto», y vuelve al panel sin recargar', async () => {
+  test('el 3: cierra con la categoría 21, «NOMBRE → texto», y vuelve al panel sin recargar', async () => {
     const t = setup();
     t.wheel.open();
-    t.wheel.onKey(key('7'));
+    t.wheel.onKey(key('3'));
     await until(() => t.navigated.length > 0);
     expect(t.gavriel.writes()).toEqual([
       { method: 'PATCH', path: '/api/interventions/int-1', body: { currentStatus: 'closed', categoryId: 'c21', resolution: 'JUAN PÉREZ → Cliente va a Corroborar. Otorga la Clave Bien.' } },
@@ -94,11 +94,11 @@ describe('rueda de cierre con plantillas', () => {
     expect(t.wheel.isOpen()).toBe(false);
   });
 
-  test('el 4 (sin nombre) usa la 90 aunque no haya nombre', async () => {
+  test('el 7 (sin nombre) usa la 90 aunque no haya nombre', async () => {
     const t = setup({ known: null });
     t.wheel.open();
     await until(() => document.querySelector('.gv-wheel-name')?.textContent === 'sin contacto');
-    t.wheel.onKey(key('4'));
+    t.wheel.onKey(key('7'));
     await until(() => t.navigated.length > 0);
     expect(t.gavriel.writes()[0]).toMatchObject({ body: { categoryId: 'c90', resolution: 'Se encuentra Todo en Orden en Receptora.' } });
   });
@@ -118,7 +118,7 @@ describe('rueda de cierre con plantillas', () => {
   test('si el nombre sale de la pantalla (respaldo), la plantilla espera y cierra con él', async () => {
     const t = setup({ known: null, found: 'MARÍA GÓMEZ' });
     t.wheel.open();
-    t.wheel.onKey(key('3'));
+    t.wheel.onKey(key('4'));
     await until(() => t.navigated.length > 0);
     expect(t.gavriel.writes()[0]).toMatchObject({ body: { categoryId: 'c22', resolution: expect.stringContaining('MARÍA GÓMEZ → Error de cliente') } });
   });
@@ -145,7 +145,7 @@ describe('rueda de cierre con plantillas', () => {
   test('sin una categoría única no cierra nada', async () => {
     const t = setup({ gavriel: fakeGavriel({ categories: [...CATEGORIES, { id: 'otra', name: '21. Repetida' }] }) });
     t.wheel.open();
-    t.wheel.onKey(key('5'));
+    t.wheel.onKey(key('2'));
     await until(() => t.toasts.length > 0);
     expect(t.toasts[0]).toContain('No encontré una única categoría «21»');
     expect(t.gavriel.writes()).toEqual([]);
@@ -154,8 +154,8 @@ describe('rueda de cierre con plantillas', () => {
   test('dos teclas seguidas cierran una sola vez', async () => {
     const t = setup();
     t.wheel.open();
-    t.wheel.onKey(key('7'));
-    t.wheel.onKey(key('7'));
+    t.wheel.onKey(key('3'));
+    t.wheel.onKey(key('3'));
     t.wheel.onKey(key('1'));
     await until(() => t.navigated.length > 0);
     await new Promise((r) => setTimeout(r, 30));
@@ -175,7 +175,7 @@ describe('rueda de cierre con plantillas', () => {
   test('un clic en una porción cierra igual que el número', async () => {
     const t = setup();
     t.wheel.open();
-    (document.querySelectorAll('.gv-wheel-slice')[3] as HTMLButtonElement).click();
+    (document.querySelectorAll('.gv-wheel-slice')[6] as HTMLButtonElement).click();
     await until(() => t.navigated.length > 0);
     expect(t.gavriel.writes()[0]).toMatchObject({ body: { categoryId: 'c90' } });
   });
@@ -194,7 +194,7 @@ describe('rueda de cierre con plantillas', () => {
     const t = setup();
     t.wheel.open();
     const slices = [...document.querySelectorAll('.gv-wheel-slice')];
-    expect(slices[3]!.querySelector('.gv-wheel-cat')?.textContent).toBe('90 · Falla técnica');
+    expect(slices[6]!.querySelector('.gv-wheel-cat')?.textContent).toBe('90 · Falla técnica');
     const help = document.querySelector('.gv-wheel-help')!;
     expect(help.textContent).toBe('1–8 · Esc');
     slices[0]!.dispatchEvent(new MouseEvent('mouseenter'));
