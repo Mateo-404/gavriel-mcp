@@ -19,6 +19,7 @@ import { type LiveEntry, LiveVersions, canReuse, liveAccountOf, parseFrame } fro
 import { fixEmptySort } from '../shared/request-fixes';
 import { parsePending } from '../shared/event-alerts';
 import { classifyUrl, parseAccount, parseCalls } from '../shared/gavriel-data';
+import { accountEventsOf, parseAccountEvents } from '../shared/account-events';
 import { SERVED_PROPS, serveFromCache } from './xhr-dedupe';
 import { BURST_PATHS, BurstTable, burstMode, burstPath } from '../shared/burst-cache';
 
@@ -127,6 +128,10 @@ export function installNetTap(): void {
       } else if (kind === 'account') {
         const account = parseAccount(body);
         if (account) emit(`account:${account.id}`, JSON.stringify({ kind, account }));
+      } else {
+        // Eventos de la cuenta (pantalla de la cuenta): solo lo que usan los mensajes de WhatsApp, ya recortado (shared/account-events.ts)
+        const accountId = accountEventsOf(url);
+        if (accountId) emit(`events:${accountId}`, JSON.stringify({ kind: 'events', accountId, events: parseAccountEvents(body) }));
       }
     } catch (error) {
       fault('net-tap', error); // una respuesta inesperada nunca debe afectar a la página
@@ -146,7 +151,7 @@ export function installNetTap(): void {
         dropAll();
         void result.finally(dropAll).catch(() => {});
       }
-      if (classifyUrl(url)) {
+      if (classifyUrl(url) || accountEventsOf(url)) {
         void result.then((response) => (response.ok ? response.clone().json().then((b) => handle(url, b)) : undefined)).catch(() => {});
       }
     } catch (error) {
@@ -195,6 +200,18 @@ export function installNetTap(): void {
       this.addEventListener('loadend', () => dropAll(), { once: true }); // y otra vez al terminar (ver el fetch de arriba)
     }
     this.__gvAborted = false;
+    // Leer la respuesta (también la servida de memoria, que dispara los mismos eventos): antes de cualquier atajo de la caché
+    if (url && (classifyUrl(url) || accountEventsOf(url))) {
+      this.addEventListener('load', () => {
+        try {
+          if (this.status < 200 || this.status >= 300) return;
+          const body = this.responseType === '' || this.responseType === 'text' ? JSON.parse(this.responseText) : this.response;
+          handle(url, body);
+        } catch (error) {
+          fault('net-tap', error);
+        }
+      });
+    }
     // Pantalla de la cuenta: eventos e intervención abierta se reutilizan mientras no llegue un aviso que pueda tocar esta cuenta
     const liveAccount = url && method.toUpperCase() === 'GET' && dedupeOn() ? liveAccountOf(url) : null;
     if (url && liveAccount) {
@@ -314,17 +331,6 @@ export function installNetTap(): void {
         } catch (error) {
           fault('net-burst', error);
           settle?.(null, Date.now());
-        }
-      });
-    }
-    if (url && classifyUrl(url)) {
-      this.addEventListener('load', () => {
-        try {
-          if (this.status < 200 || this.status >= 300) return;
-          const body = this.responseType === '' || this.responseType === 'text' ? JSON.parse(this.responseText) : this.response;
-          handle(url, body);
-        } catch (error) {
-          fault('net-tap', error);
         }
       });
     }

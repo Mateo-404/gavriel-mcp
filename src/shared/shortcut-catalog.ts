@@ -28,6 +28,12 @@ export const SHORTCUTS: readonly Shortcut[] = [
     description: 'Rueda de cierre con plantillas: 1 a 7 cierra la intervención al instante con su categoría y resolución («NOMBRE → texto») y vuelve al panel. Esc o «.» la cierra sin hacer nada.',
   },
   {
+    scope: 'cuenta',
+    keys: [','],
+    chord: false,
+    description: 'Mensajes de WhatsApp para el cliente, completos con el nombre de la cuenta, la dirección y las zonas de los eventos: arriba los que corresponden a los eventos de la cuenta. 1 a 0, Enter o un clic lo copia para pegar en WhatsApp. Esc o «,» cierra.',
+  },
+  {
     scope: 'panel',
     keys: ['↑', '↓', '←', '→'],
     chord: false,

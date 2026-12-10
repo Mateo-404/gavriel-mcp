@@ -1,0 +1,142 @@
+import { describe, expect, test } from 'bun:test';
+import { type AccountEvent, accountEventsOf, parseAccountEvents, parseTappedEvents } from '../src/shared/account-events';
+import { type TemplateId, WA_TEMPLATES, fillTemplate, sensorOf, suggest, templateForEvent, zonesOf } from '../src/shared/whatsapp-templates';
+import { classifyKey } from '../src/shared/key-map';
+
+const NOW = Date.parse('2026-12-10T12:00:00Z');
+const ev = (type: string, code: string, extra: Partial<AccountEvent> = {}): AccountEvent => ({ type, code, status: 'attending', zone: null, ref: '', at: NOW - 60_000, ...extra });
+const data = (events: AccountEvent[]) => ({ name: 'PEREZ JUAN', address: 'LUGONES 155, RAFAELA', events });
+
+describe('eventos de la cuenta (lo que cruza desde la página)', () => {
+  test('solo la lista de eventos de una cuenta de Gavriel', () => {
+    expect(accountEventsOf('/api/events?page=1&limit=20&accountId=abc123')).toBe('abc123');
+    expect(accountEventsOf('https://app.gavriel.com.ar/api/events?accountId=abc')).toBe('abc');
+    expect(accountEventsOf('/api/events?page=1')).toBeNull();
+    expect(accountEventsOf('/api/events/accounts-with-pending-events')).toBeNull();
+    expect(accountEventsOf('https://otro.com/api/events?accountId=abc')).toBeNull();
+    expect(accountEventsOf('/api/events?accountId=a%22b')).toBeNull();
+  });
+
+  test('recorta: tipo, código, estado, zona y el número del final del mensaje SIA; nada más', () => {
+    const body = {
+      data: [
+        { eventCode: 'E130', message: '599E 181657E13001006', currentStatus: 'attending', dateOccurrence: '2026-12-10T11:00:00Z', zone: { id: 'x', code: '6', name: 'Escalera (1 NV500)' }, connection: { name: 'Receptora' }, eventsCode: { code: 'E130', eventsType: { name: 'BUR', title: 'Robo' } } },
+        { eventCode: 'E384', message: '599E 181657E38401003', currentStatus: 'pending', zone: null, eventsCode: { code: 'E384', eventsType: { name: 'BBZ' } } },
+        { eventCode: 'NSR', message: 'No Signal Received', currentStatus: 'processed', eventsCode: { code: 'NSR', eventsType: { name: 'NSR' } } },
+        'basura',
+      ],
+    };
+    const parsed = parseAccountEvents(body);
+    expect(parsed).toHaveLength(3);
+    expect(parsed[0]).toEqual({ type: 'BUR', code: 'E130', status: 'attending', zone: { code: '6', name: 'Escalera (1 NV500)' }, ref: '6', at: Date.parse('2026-12-10T11:00:00Z') });
+    expect(parsed[1]!.ref).toBe('3');
+    expect(JSON.stringify(parsed)).not.toContain('Receptora');
+    expect(JSON.stringify(parsed)).not.toContain('599E');
+    expect(parseTappedEvents(JSON.parse(JSON.stringify(parsed)))).toEqual(parsed);
+    expect(parseTappedEvents('nada')).toEqual([]);
+  });
+});
+
+describe('qué mensaje corresponde a cada evento', () => {
+  test('tipos de Gavriel → plantilla', () => {
+    const cases: [string, string, Partial<AccountEvent>, TemplateId | null][] = [
+      ['BUR', 'E130', {}, 'bur'],
+      ['NSR', 'NSR', {}, 'nsr'],
+      ['FDV', 'E700', {}, 'nsr'],
+      ['POW', 'E301', {}, 'pow'],
+      ['APG', 'E308', {}, 'powoff'],
+      ['APG', 'EPFA', {}, null], // apagado de equipo GPS: no es este mensaje
+      ['FSZ', 'E381', { zone: { code: '2', name: 'Cocina' } }, 'fsz'],
+      ['BBZ', 'E384', { zone: { code: '2', name: 'Cocina' } }, 'bbz'],
+      ['BBZ', 'E384', {}, 'lowcontrol'], // sin zona: es el control de un usuario
+      ['LOW', 'XT', {}, 'lowcontrol'],
+      ['LOW', 'E302', {}, 'low'],
+      ['BLT', 'E321', {}, 'siren'],
+      ['RSR', 'R130', {}, null], // restauraciones: nunca
+      ['PAN', 'E120', {}, null],
+    ];
+    for (const [type, code, extra, want] of cases) expect([type, code, templateForEvent(ev(type, code, extra))]).toEqual([type, code, want]);
+  });
+
+  test('sugiere por los eventos en atención; si no hay, los de las últimas 24 h; el más nuevo primero', () => {
+    const events = [
+      ev('POW', 'E301', { at: NOW - 5 * 60_000 }),
+      ev('BUR', 'E130', { at: NOW - 60_000, zone: { code: '1', name: 'Ingreso' } }),
+      ev('LOW', 'E302', { status: 'processed', at: NOW - 3_600_000 }),
+    ];
+    expect(suggest(events, NOW).ids).toEqual(['bur', 'pow']); // hay activos: el procesado no cuenta
+    const none = events.map((e) => ({ ...e, status: 'processed' }));
+    expect(suggest(none, NOW).ids).toEqual(['bur', 'pow', 'low']);
+    expect(suggest(none.map((e) => ({ ...e, at: NOW - 2 * 86_400_000 })), NOW).ids).toEqual([]); // viejos: nada
+  });
+
+  test('zonas sin repetir y por número', () => {
+    const z = zonesOf([ev('BUR', 'E130', { zone: { code: '10', name: 'Patio' } }), ev('BUR', 'E130', { zone: { code: '2', name: 'Cocina' } }), ev('BUR', 'E130', { zone: { code: '2', name: 'Cocina' } })]);
+    expect(z.map((x) => x.code)).toEqual(['2', '10']);
+  });
+
+  test('sensor y pilas desde el nombre de la zona', () => {
+    expect(sensorOf('Cocina (PMD85)')).toEqual({ model: 'PMD85', batteries: '3 Pilas AA' });
+    expect(sensorOf('Puerta DCT10')).toEqual({ model: 'DCT10', batteries: '3 Pilas AAA' });
+    expect(sensorOf('Escalera (1 NV500)')).toEqual({ model: 'NV500', batteries: null });
+    expect(sensorOf('Escalera')).toBeNull();
+    expect(sensorOf('Living (NV35MR)')!.batteries).toBe('2 Pilas AA');
+  });
+});
+
+describe('mensaje completo', () => {
+  test('todas las plantillas llevan el nombre de la cuenta y (si corresponde) la dirección, sin «**» si hay datos', () => {
+    const events = [ev('BUR', 'E130', { zone: { code: '1', name: 'Ingreso (PMD85)' }, ref: '4' })];
+    for (const t of WA_TEMPLATES) {
+      const { text, missing } = fillTemplate(t.id, data(events));
+      expect(text).toContain('*PEREZ JUAN*');
+      if (t.id !== 'off' && t.id !== 'lowcontrol') expect(text).toContain('Alarma de: *LUGONES 155, RAFAELA*');
+      expect([t.id, missing]).toEqual([t.id, []]);
+      expect([t.id, text.includes('**')]).toEqual([t.id, false]);
+      expect(text).toContain('Queda usted notificado');
+    }
+  });
+
+  test('bur lista las zonas; supervisión y bbz también; bbz con sus pilas', () => {
+    const events = [ev('BUR', 'E130', { zone: { code: '6', name: 'Escalera (1 NV500)' } }), ev('BUR', 'E130', { zone: { code: '1', name: 'Ingreso (PMD85)' } })];
+    const bur = fillTemplate('bur', data(events)).text;
+    expect(bur).toContain('zona/s:\n\n* *Zona 1: Ingreso (PMD85)*\n\n* *Zona 6: Escalera (1 NV500)*\n\n* 🔐 Estado: *Desactivación inmediata*');
+    expect(fillTemplate('fsz', data(events)).text).toContain('- *Zona 1: Ingreso (PMD85)* - U Pilas TT\n- *Zona 6: Escalera (1 NV500)* - U Pilas TT');
+    const bbz = fillTemplate('bbz', data(events));
+    expect(bbz.text).toContain('* *Zona 1: Ingreso* (PMD85) - (3 Pilas AA)');
+    expect(bbz.text).toContain('* *Zona 6: Escalera* (NV500) - (PILAS)');
+    expect(bbz.missing).toEqual(['pilas de algún sensor (no está en la tabla)']);
+    expect(bbz.text).toContain('5. *NV35MR* → *2 Pilas AA*'); // la tabla, con el asterisco de más corregido
+  });
+
+  test('lowcontrol pone el número de usuario', () => {
+    expect(fillTemplate('lowcontrol', data([ev('BBZ', 'E384', { ref: '3' })])).text).toContain('control del Usuario N° *3*.');
+  });
+
+  test('lo que falta queda como «**» y se avisa (nunca un dato inventado)', () => {
+    const r = fillTemplate('bur', { name: '', address: '', events: [] });
+    expect(r.text.startsWith('Estimado/a cliente: **\nAlarma de: **')).toBe(true);
+    expect(r.missing).toEqual(['nombre de la cuenta', 'dirección', 'zonas']);
+    expect(fillTemplate('lowcontrol', data([])).missing).toEqual(['número de usuario del control']);
+  });
+
+  test('el texto de cada plantilla es el del usuario (fragmentos clave)', () => {
+    const d = data([ev('BUR', 'E130', { zone: { code: '1', name: 'Ingreso' } })]);
+    expect(fillTemplate('nsr', d).text).toContain('• 🔥 *Incendio:* Botones [7] y [9]');
+    expect(fillTemplate('pow', d).text).toContain('(*térmica o disyuntor*) ⚡');
+    expect(fillTemplate('low', d).text).toContain('$80.000 + IVA 💰');
+    expect(fillTemplate('fsz', d).text).toContain('$35.000 + IVA');
+    expect(fillTemplate('siren', d).text).toContain('Estamos disponibles 24 hs');
+    expect(fillTemplate('powoff', d).text).toContain('Equipo de Monitoreo 🛡️');
+  });
+});
+
+describe('tecla', () => {
+  const k = (key: string, code: string, mods: Partial<{ altKey: boolean; ctrlKey: boolean; shiftKey: boolean }> = {}) =>
+    classifyKey({ key, code, altKey: false, ctrlKey: false, shiftKey: false, metaKey: false, isComposing: false, altGraph: false, ...mods });
+  test('«,» abre los mensajes; la coma del teclado numérico sigue siendo la rueda; con modificadores no', () => {
+    expect(k(',', 'Comma')?.kind).toBe('whatsapp');
+    expect(k(',', 'NumpadDecimal')?.kind).toBe('closeWheel');
+    expect(k(',', 'Comma', { ctrlKey: true })).toBeNull();
+  });
+});

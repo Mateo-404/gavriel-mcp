@@ -124,6 +124,19 @@ self.addEventListener('message', (e) => e.source.postMessage({ seen }));`);
     res.writeHead(200, { 'content-type': 'application/json' });
     return res.end(JSON.stringify({ data: [{ id: 'c21', name: '21.No confirmada (SIN AVISO A 911)', color: '#5297ff' }, { id: 'c22', name: '22.Falsa Alerta - Cancelada-Desactivada (SIN AVISO A 911)', color: '#5297ff' }, { id: 'c90', name: '90.No confirmada Falla Tecnica-usar con cautela-No Abusar', color: '#ffdd00' }] }));
   }
+  if (path === '/api/events' && new URL(req.url ?? '/', 'https://x').searchParams.get('accountId') === 'acc1') {
+    hits['/api/events?acc1'] = (hits['/api/events?acc1'] ?? 0) + 1;
+    res.writeHead(200, { 'content-type': 'application/json' });
+    return res.end(JSON.stringify({ data: [
+      { eventCode: 'E130', message: '599E 181657E13001006', currentStatus: 'attending', dateOccurrence: new Date().toISOString(), zone: { code: '6', name: 'Escalera (PMD85)' }, eventsCode: { code: 'E130', eventsType: { name: 'BUR', title: 'Robo' } } },
+      { eventCode: 'E301', message: '599E 181657E30101000', currentStatus: 'pending', dateOccurrence: new Date(Date.now() - 60000).toISOString(), zone: null, eventsCode: { code: 'E301', eventsType: { name: 'POW' } } },
+    ], meta: {} }));
+  }
+  if (path === '/api/interventions/cmxc1ww2rwu85qk5oh0ql7jap' && req.method === 'GET') {
+    hits['/api/interventions/cmxc'] = (hits['/api/interventions/cmxc'] ?? 0) + 1;
+    res.writeHead(200, { 'content-type': 'application/json' });
+    return res.end(JSON.stringify({ id: 'cmxc1ww2rwu85qk5oh0ql7jap', currentStatus: 'closed', resolution: 'nsr por apagado', closedUser: { username: 'Operadora Uno', email: 'op@x.com' }, category: { name: '99. No confirmada Resolución masiva', color: 'a020f0' }, account: { address: 'CALLE SECRETA 1' } }));
+  }
   if (path === '/api/interventions/account/acc1/open') {
     res.writeHead(200, { 'content-type': 'application/json' });
     return res.end(JSON.stringify({ openIntervention: { id: 'int-acc1', closedAt: null, currentStatus: 'in_progress' }, pendingEventsCount: 1 }));
@@ -474,6 +487,28 @@ try {
   out.mic.trasColgar = await micView();
   out.sipClicks = await evalJs('window.__sipClicks');
   out.sipToast = await toast();
+  // --- Mensajes de WhatsApp: la página pide sus eventos (dos veces: la segunda puede salir de memoria) y «,» los usa
+  await evalJs("document.activeElement?.blur?.()");
+  await evalJs("axios.get('/api/events?page=1&limit=20&accountId=acc1', { headers: { Authorization: 'Bearer prueba' } }).then(() => axios.get('/api/events?page=1&limit=20&accountId=acc1', { headers: { Authorization: 'Bearer prueba' } })).then(() => 1)");
+  await sleep(400);
+  out.waAntes = await evalJs("({ modal: document.body.style.pointerEvents, dialogos: document.querySelectorAll('[data-slot=\"dialog-content\"], [role=\"alertdialog\"]').length, foco: document.activeElement?.tagName, ruta: location.pathname + location.search })");
+  await key('keyDown', ',', 'Comma', 188, 0, ','); await key('keyUp', ',', 'Comma', 188, 0);
+  await sleep(300);
+  out.whatsapp = await evalJs(`(() => ({
+    items: [...document.querySelectorAll('.gv-wa-item .gv-wa-label')].map((e) => e.textContent),
+    preview: document.querySelector('.gv-wa-preview')?.textContent ?? '',
+  }))()`);
+  await key('keyDown', 'Escape', 'Escape', 27, 0); await key('keyUp', 'Escape', 'Escape', 27, 0);
+  await sleep(200);
+  out.whatsapp.cerrada = await evalJs("document.querySelectorAll('.gv-wa').length");
+  // --- Resolución en los eventos: una tarjeta con «Intervención [id]» recibe la línea con la resolución (un solo GET, recortado)
+  await evalJs(`document.body.insertAdjacentHTML('beforeend', '<div id="evcard"><div class="r1"><span>Intervención</span> <span>[cmxc1ww2rwu85qk5oh0ql7jap]</span></div><div class="r2"><span>Intervención</span> <span>[cmxc1ww2rwu85qk5oh0ql7jap]</span></div></div>')`);
+  await sleep(1500);
+  out.ivnotes = await evalJs(`(() => ({
+    lineas: [...document.querySelectorAll('#evcard .gv-ivres')].map((e) => e.textContent),
+    debajo: document.querySelector('#evcard .r1')?.nextElementSibling?.className ?? '',
+  }))()`);
+  out.ivnotes.pedidos = hits['/api/interventions/cmxc'] ?? 0;
   // --- Rueda de cierre con plantillas: «.» y un número cierran la intervención contra la API y vuelven al panel sin recargar
   await evalJs("document.activeElement?.blur?.()");
   await evalJs("axios.get('/api/accounts/acc1', { headers: { Authorization: 'Bearer prueba' } }).then(() => 1)"); // la página manda su sesión (el puente la usa en memoria)
@@ -572,6 +607,16 @@ assert.equal(out.dial.marcadorTrasOtro, '347');
 assert.equal(out.sipClicks.hangup, 1, 'Ctrl+Enter debía llamar una vez a hangup() del softphone');
 assert.equal(out.sipClicks.panel, 0, 'no debía abrir el panel del softphone');
 assert.equal(out.sipToast, 'Llamada cortada');
+assert.deepEqual(out.whatsapp.items.slice(0, 2), ['bur', 'pow'], '«,» debía sugerir primero bur y pow por los eventos de la cuenta');
+assert.equal(out.whatsapp.items.length, 10, 'debían estar las 10 plantillas');
+assert.ok(out.whatsapp.preview.includes('* *Zona 6: Escalera (PMD85)*'), 'el mensaje debía traer la zona del evento');
+assert.equal(out.whatsapp.cerrada, 0, 'Esc debía cerrar los mensajes');
+assert.equal(out.ivnotes.lineas.length, 2, 'cada fila de intervención debía tener su resolución');
+assert.match(out.ivnotes.lineas[0], /nsr por apagado/);
+assert.match(out.ivnotes.lineas[0], /Operadora Uno/);
+assert.doesNotMatch(out.ivnotes.lineas[0], /CALLE SECRETA|op@x.com/, 'no debe cruzar nada más que lo que se muestra');
+assert.equal(out.ivnotes.debajo, 'gv-ivres', 'la resolución va justo debajo de la fila de la intervención');
+assert.equal(out.ivnotes.pedidos, 1, 'dos filas de la misma intervención: un solo pedido');
 assert.equal(out.wheel.abierta, 8, '«.» dentro de una cuenta debía abrir la rueda con ocho plantillas');
 assert.deepEqual(out.wheel.patches, [{ path: '/api/interventions/int-acc1', body: { currentStatus: 'closed', categoryId: 'c90', resolution: 'Dispositivo Restaura la Comunicación Correctamente.' } }], 'el 8 debía cerrar con la categoría 90 y su resolución');
 assert.equal(out.wheel.ruta, '/monitoring-panel', 'tras cerrar debía volver al panel');

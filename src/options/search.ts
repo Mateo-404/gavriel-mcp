@@ -57,6 +57,7 @@ export const SYNONYMS: Readonly<Record<string, readonly string[]>> = {
 /** Palabras clave de cada ajuste (por el id de su control), para que se encuentren aunque el texto no las diga. */
 export const KEYWORDS: Readonly<Record<string, string>> = {
   'opt-comfort': 'comodidad letra fuente tipografia tamano blanco suave contraste ojos vista cansancio horas turno',
+  'opt-whatsapp': 'whatsapp mensaje cliente plantilla copiar pegar coma bur nsr pow low bbz sirena apagado supervision pilas',
   'opt-ivnotes': 'resolucion intervencion eventos otros operadores categoria cerro quien historial',
   'opt-closewheel': 'rueda cierre plantillas resolucion categoria punto cerrar intervencion rapido numero whatsapp corroborar',
   'opt-closesel': 'cierre rapido cerrar cuentas seleccionadas masivo procesar eventos pendientes categoria 90 resolucion ctrl enter intervencion',

@@ -68,6 +68,8 @@ export const SWITCH_DEFAULTS = {
   observationTip: true,
   /** Resolución, categoría y quién cerró cada intervención, debajo de los eventos de la cuenta (ver intervention-notes.ts). Solo lectura. */
   interventionNotes: true,
+  /** «,» en la cuenta: mensajes de WhatsApp para el cliente, completos y listos para copiar (ver whatsapp-picker.ts). Solo copia. */
+  whatsappPicker: true,
   /**
    * Las alarmas del panel suenan solo cuando llega un evento nuevo (40 s después), no con cada refresco de Gavriel. Apagado por
    * defecto: si algo falla podría tapar una alarma (ver shared/alarm-gate.ts; sin datos, suena siempre).

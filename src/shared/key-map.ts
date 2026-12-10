@@ -31,7 +31,8 @@ export type KeyCommand =
   | { kind: 'enter' }
   | { kind: 'escape' }
   | { kind: 'ctrlEnter' }
-  | { kind: 'closeWheel' };
+  | { kind: 'closeWheel' }
+  | { kind: 'whatsapp' };
 
 /** Convierte un KeyboardEvent en lo único que la tabla mira. */
 export const keyOf = (e: KeyboardEvent): KeyLike => ({
@@ -73,5 +74,7 @@ export function classifyKey(k: KeyLike): KeyCommand | null {
   if (ctrl && !alt && key === 'Enter') return { kind: 'ctrlEnter' };
   // «.» solo (también el del teclado numérico): la rueda de cierre con plantillas
   if (!alt && !ctrl && (key === '.' || code === 'Period' || (code === 'NumpadDecimal' && key === ','))) return { kind: 'closeWheel' };
+  // «,» solo (la tecla de la coma, no la del teclado numérico, que es la rueda): mensajes de WhatsApp para el cliente
+  if (!alt && !ctrl && key === ',' && code === 'Comma') return { kind: 'whatsapp' };
   return null;
 }
