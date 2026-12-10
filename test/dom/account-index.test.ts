@@ -4,6 +4,7 @@ import { ALLOWED_PATH, installGavrielApi } from '../../src/content/gavriel-api';
 import { type IndexStore, STALE_MS, createAccountIndex, packAccounts, unpackAccounts } from '../../src/content/account-index';
 import { createIncomingBanner, createSearchUi } from '../../src/content/account-search-ui';
 import { callerNumber } from '../../src/content/sip-bridge';
+import { until } from '../until';
 
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
@@ -30,14 +31,14 @@ describe('puente de lectura (gavriel-api)', () => {
     const ask = (id: number, path: string): void => void document.dispatchEvent(new CustomEvent(GAPI_REQUEST_EVENT, { detail: JSON.stringify({ id, path }) }));
 
     ask(1, '/api/accounts?page=1&limit=100'); // todavía sin sesión
-    await wait(5);
+    await until(() => replies.length === 1);
     expect(JSON.parse(replies[0]!)).toEqual({ id: 1, status: 0, error: 'sin-sesion' });
     expect(calls).toHaveLength(0);
 
     auth = 'Bearer secreto';
     ask(2, '/api/accounts?page=1&limit=100');
     ask(3, '/api/interventions'); // ruta no permitida: ni se pide ni se contesta
-    await wait(10);
+    await until(() => replies.length === 2); // sondea: en una máquina lenta (GitHub Actions) 10 ms fijos no alcanzaban
     expect(calls).toHaveLength(1);
     expect(calls[0]!.init.method).toBe('GET');
     expect((calls[0]!.init.headers as Record<string, string>).Authorization).toBe('Bearer secreto');
