@@ -196,11 +196,36 @@ describe('rueda de cierre con plantillas', () => {
     const slices = [...document.querySelectorAll('.gv-wheel-slice')];
     expect(slices[6]!.querySelector('.gv-wheel-cat')?.textContent).toBe('90 · Falla técnica');
     const help = document.querySelector('.gv-wheel-help')!;
-    expect(help.textContent).toBe('1–8 · Esc');
+    expect(help.textContent).toBe('1–8 o letra · Esc');
     slices[0]!.dispatchEvent(new MouseEvent('mouseenter'));
     expect(help.textContent).toBe('JUAN PÉREZ → Cliente indica que se encuentra Todo en Orden, otorgó la Clave de manera Correcta.');
     slices[0]!.dispatchEvent(new MouseEvent('mouseleave'));
-    expect(help.textContent).toBe('1–8 · Esc');
+    expect(help.textContent).toBe('1–8 o letra · Esc');
+    expect(slices[3]!.querySelector('.gv-wheel-key')?.textContent).toBe('E');
+    expect(slices[0]!.querySelector('.gv-wheel-key')).toBeNull();
+  });
+
+  test('la letra de su atajo de Text Blaze cierra igual que el número: «r» es la 7 (Receptora ok), «E» la 4', async () => {
+    const t = setup();
+    t.wheel.open();
+    t.wheel.onKey(key('r'));
+    await until(() => t.navigated.length > 0);
+    expect(t.gavriel.writes()[0]).toMatchObject({ body: { categoryId: 'c90', resolution: 'Se encuentra Todo en Orden en Receptora.' } });
+    const u = setup();
+    u.wheel.open();
+    u.wheel.onKey(key('E', { shiftKey: true }));
+    await until(() => u.navigated.length > 0);
+    expect(u.gavriel.writes()[0]).toMatchObject({ body: { categoryId: 'c22', resolution: expect.stringContaining('→ Error de cliente') } });
+  });
+
+  test('una letra que no es de ninguna plantilla no hace nada, pero se consume', async () => {
+    const t = setup();
+    t.wheel.open();
+    const z = key('z');
+    expect(t.wheel.onKey(z)).toBe(true);
+    expect(z.defaultPrevented).toBe(true);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(t.gavriel.writes()).toEqual([]);
   });
 
   test('apagado el ajuste, no se abre', () => {

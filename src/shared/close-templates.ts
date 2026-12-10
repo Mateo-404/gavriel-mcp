@@ -18,8 +18,10 @@ export interface CloseTemplate {
   text: string;
   /** Código de la categoría de Gavriel («21», «22», «90»). */
   code: CategoryCode;
-  /** Color de la categoría en Gavriel (pastilla de la rueda). */
+  /** Color de su categoría (CATEGORY_COLOR): lo que se ve de la rueda de un vistazo. */
   color: string;
+  /** Letra alternativa al número: la de su atajo de Text Blaze (.e, .r, .w, .b…). */
+  key?: string;
   /** ¿Antepone el nombre del último contacto llamado? */
   withName: boolean;
 }
@@ -29,20 +31,35 @@ export type CategoryCode = '21' | '22' | '90';
 /** Nombre corto de cada categoría, para la porción (el código solo no dice nada de un vistazo). */
 export const CATEGORY_SHORT: Readonly<Record<CategoryCode, string>> = { '21': 'No confirmada', '22': 'Falsa alerta', '90': 'Falla técnica' };
 
-const BLUE = '#5297ff';
-const YELLOW = '#ffdd00';
+/**
+ * Un color por categoría, de la paleta Okabe-Ito (2008), pensada para que se distingan también con daltonismo
+ * (deuteranopia y protanopia, el 8 % de los hombres): verde azulado, celeste y naranja. Sin rojo contra verde y sin dos azules
+ * parecidos (antes 21 y 22 eran el mismo azul). Sobre el fondo oscuro de la tarjeta (#171717) los tres pasan el contraste 4,5:1 de
+ * WCAG. El color no va solo: cada porción también dice el código y el nombre de la categoría. Un test lo comprueba.
+ */
+export const CATEGORY_COLOR: Readonly<Record<CategoryCode, string>> = { '22': '#009e73', '21': '#56b4e9', '90': '#e69f00' };
+const G = CATEGORY_COLOR['22'];
+const B = CATEGORY_COLOR['21'];
+const O = CATEGORY_COLOR['90'];
 
 export const CLOSE_TEMPLATES: readonly CloseTemplate[] = [
-  // 1 a 3: los números de sus atajos de Text Blaze (.1 .2 .3); el resto, agrupado por categoría (la 22 junta, la 21, la 90)
-  { n: 1, label: 'Cliente todo ok', text: 'Cliente indica que se encuentra Todo en Orden, otorgó la Clave de manera Correcta.', code: '22', color: BLUE, withName: true },
-  { n: 2, label: '2 rondas de llamados', text: 'Ante 2 Rondas de Llamados. Notifiqué al cliente mediante Whatsapp.', code: '21', color: BLUE, withName: false },
-  { n: 3, label: 'Va a corroborar', text: 'Cliente va a Corroborar. Otorga la Clave Bien.', code: '21', color: BLUE, withName: true },
-  { n: 4, label: 'Error de cliente', text: 'Error de cliente, Cliente indica que se encuentra Todo en Orden, otorgó la Clave de manera Correcta.', code: '22', color: BLUE, withName: true },
-  { n: 5, label: 'Todo ok por WhatsApp', text: 'Cliente indica mediante Whatsapp que se encuentra todo en orden.', code: '22', color: BLUE, withName: true },
-  { n: 6, label: 'Llama al titular', text: 'Cliente va a comunicarse con el Titular de la Cuenta. Otorga la clave bien.', code: '21', color: BLUE, withName: true },
-  { n: 7, label: 'Receptora ok', text: 'Se encuentra Todo en Orden en Receptora.', code: '90', color: YELLOW, withName: false },
-  { n: 8, label: 'Restaura comunicación', text: 'Dispositivo Restaura la Comunicación Correctamente.', code: '90', color: YELLOW, withName: false },
+  // 1 a 3: los números de sus atajos de Text Blaze (.1 .2 .3); el resto, agrupado por categoría (la 22 junta, la 21, la 90).
+  // `key`: la letra de su atajo de Text Blaze (.e error, .w whatsapp, .b titular, .r receptora, rst restaura: como «r» ya es de receptora, «s»)
+  { n: 1, label: 'Cliente todo ok', text: 'Cliente indica que se encuentra Todo en Orden, otorgó la Clave de manera Correcta.', code: '22', color: G, withName: true },
+  { n: 2, label: '2 rondas de llamados', text: 'Ante 2 Rondas de Llamados. Notifiqué al cliente mediante Whatsapp.', code: '21', color: B, withName: false },
+  { n: 3, label: 'Va a corroborar', text: 'Cliente va a Corroborar. Otorga la Clave Bien.', code: '21', color: B, withName: true },
+  { n: 4, label: 'Error de cliente', text: 'Error de cliente, Cliente indica que se encuentra Todo en Orden, otorgó la Clave de manera Correcta.', code: '22', color: G, withName: true, key: 'e' },
+  { n: 5, label: 'Todo ok por WhatsApp', text: 'Cliente indica mediante Whatsapp que se encuentra todo en orden.', code: '22', color: G, withName: true, key: 'w' },
+  { n: 6, label: 'Llama al titular', text: 'Cliente va a comunicarse con el Titular de la Cuenta. Otorga la clave bien.', code: '21', color: B, withName: true, key: 'b' },
+  { n: 7, label: 'Receptora ok', text: 'Se encuentra Todo en Orden en Receptora.', code: '90', color: O, withName: false, key: 'r' },
+  { n: 8, label: 'Restaura comunicación', text: 'Dispositivo Restaura la Comunicación Correctamente.', code: '90', color: O, withName: false, key: 's' },
 ];
+
+/** Por su número o por la letra de su atajo (sin distinguir mayúsculas). */
+export const templateByKey = (key: string): CloseTemplate | null => {
+  const k = key.toLowerCase();
+  return CLOSE_TEMPLATES.find((t) => String(t.n) === k || t.key === k) ?? null;
+};
 
 export const templateByNumber = (n: number): CloseTemplate | null => CLOSE_TEMPLATES.find((t) => t.n === n) ?? null;
 

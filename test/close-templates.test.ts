@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { CLOSE_TEMPLATES, buildResolution, templateByNumber } from '../src/shared/close-templates';
+import { CATEGORY_COLOR, CLOSE_TEMPLATES, buildResolution, templateByKey, templateByNumber } from '../src/shared/close-templates';
 import { MAX_RESOLUTION, parseCategories, pickCategoryByCode } from '../src/shared/intervention-actions';
 
 /** Las categorías activas de Gavriel leídas el 6/12/2026 (id y nombre). */
@@ -16,7 +16,52 @@ const REAL = parseCategories([
   { id: 'c99', name: '99. No confirmada Resolución masiva' },
 ]);
 
+/** Luminancia relativa y contraste según WCAG 2.x. */
+const channel = (v: number): number => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const luminance = (hex: string): number => {
+  const [r, g, b] = [1, 3, 5].map((i) => channel(Number.parseInt(hex.slice(i, i + 2), 16) / 255)) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a: string, b: string): number => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+describe('colores de las categorías', () => {
+  test('cada categoría tiene su propio color (antes 21 y 22 eran el mismo azul)', () => {
+    expect(new Set(Object.values(CATEGORY_COLOR)).size).toBe(3);
+  });
+
+  test('sobre la tarjeta oscura (#171717) pasan el contraste 4,5:1 de WCAG, y con texto negro encima (porción elegida) también', () => {
+    for (const color of Object.values(CATEGORY_COLOR)) {
+      expect(contrast(color, '#171717')).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(color, '#000000')).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  test('cada plantilla lleva el color de su categoría', () => {
+    for (const t of CLOSE_TEMPLATES) expect(t.color).toBe(CATEGORY_COLOR[t.code]);
+  });
+});
+
 describe('plantillas de cierre', () => {
+  test('las letras de los atajos de Text Blaze (e, w, b, r, s) y los números abren la misma plantilla, sin importar mayúsculas', () => {
+    expect(templateByKey('e')?.label).toBe('Error de cliente');
+    expect(templateByKey('E')?.label).toBe('Error de cliente');
+    expect(templateByKey('w')?.n).toBe(5);
+    expect(templateByKey('b')?.n).toBe(6);
+    expect(templateByKey('r')?.n).toBe(7);
+    expect(templateByKey('s')?.n).toBe(8);
+    expect(templateByKey('2')?.label).toBe('2 rondas de llamados');
+    expect(templateByKey('z')).toBeNull();
+  });
+
+  test('no hay dos plantillas con la misma letra, y ninguna letra es un número', () => {
+    const keys = CLOSE_TEMPLATES.map((t) => t.key).filter(Boolean);
+    expect(new Set(keys).size).toBe(keys.length);
+    for (const k of keys) expect(k).toMatch(/^[a-z]$/);
+  });
+
   test('son ocho, numeradas de 1 a 8, y la 1 es «Cliente todo ok»', () => {
     expect(CLOSE_TEMPLATES.map((t) => t.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(templateByNumber(1)).toMatchObject({ label: 'Cliente todo ok', code: '22', withName: true, text: 'Cliente indica que se encuentra Todo en Orden, otorgó la Clave de manera Correcta.' });
