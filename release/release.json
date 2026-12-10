@@ -1,11 +1,11 @@
 {
-  "version": "0.78.1",
-  "notes": "Rueda de cierre más rápida y protegida contra cierres dobles o en otra cuenta; actualizador más seguro",
+  "version": "0.79.0",
+  "notes": "Aviso de versión nueva dentro de Gavriel con botón Actualizar; publicación automática",
   "files": [
     {
       "path": "background.js",
-      "size": 29242,
-      "sha256": "567b53bfc3f2970b6d73c64e75537174247573f2679679b58f7ebd9794fcc287"
+      "size": 29429,
+      "sha256": "64f3e37e89edadf59d68257bd7e8992c9410ad2c08cbdf50eb3c175b61962bbe"
     },
     {
       "path": "content/bridge.js",
@@ -14,8 +14,8 @@
     },
     {
       "path": "content/main.js",
-      "size": 145086,
-      "sha256": "b26734018b80091fab25248dc435825e2b165c33d19e7742f8c3fc456e49f478"
+      "size": 149345,
+      "sha256": "33bbfc40bf91116481cb2a855be892a53b54f582334715fe3452e1fbcefeda59"
     },
     {
       "path": "content/music.js",
@@ -29,8 +29,8 @@
     },
     {
       "path": "content/shortcuts.css",
-      "size": 39526,
-      "sha256": "ef293bd9f0f07e16bcea53d9e16eba71bf7aa8cbe6ec97e59e3ec14f03c5d445"
+      "size": 40378,
+      "sha256": "a25f1ad284327c95946229539df0045c617a475fea777968e6446c945055bf1f"
     },
     {
       "path": "fonts/Atkinson-LICENSE.txt",
@@ -134,8 +134,8 @@
     },
     {
       "path": "manifest.json",
-      "size": 2619,
-      "sha256": "54ff61003ced537640386c76969e663c7f6e30ff11552aff03e384fb2bcbf40a"
+      "size": 2611,
+      "sha256": "bd0d217ca2990a1cd6551511bc5641448746a6061877ce004ef8fb18b42d1056"
     },
     {
       "path": "options/options.css",
@@ -149,8 +149,8 @@
     },
     {
       "path": "options/options.js",
-      "size": 44802,
-      "sha256": "3fb912ec844537764861e3f1b6dfe9d55c3b268553aac8b4bde84ef52fe5c193"
+      "size": 44944,
+      "sha256": "16269561858e908ef9bd0bf11aa3815380b37af36bc18b27c16a160741c6c404"
     },
     {
       "path": "popup/popup.css",
@@ -164,8 +164,8 @@
     },
     {
       "path": "popup/popup.js",
-      "size": 22583,
-      "sha256": "0d30743a723479c86d5023d87e39f09ce9c90a8672e9f277e554a3f16052f445"
+      "size": 22575,
+      "sha256": "7e72cf759f27755a78ccb19367a86668c5bdd26cb78acc753b0202ad28b40274"
     },
     {
       "path": "rules/cache.json",

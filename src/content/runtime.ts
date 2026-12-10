@@ -23,6 +23,7 @@ import { ATTR } from '../shared/html-attrs';
  * la mascota, por ejemplo, se redibuja varias veces por segundo y no debe disparar una pasada de indicadores en cada cuadro.
  */
 const OWN = [
+  '.gv-upd',
   '[data-gv-hint]',
   '.gv-toast',
   '.gv-callcard',
