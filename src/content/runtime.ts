@@ -24,6 +24,7 @@ import { ATTR } from '../shared/html-attrs';
  */
 const OWN = [
   '.gv-upd',
+  '.gv-ivres',
   '[data-gv-hint]',
   '.gv-toast',
   '.gv-callcard',
