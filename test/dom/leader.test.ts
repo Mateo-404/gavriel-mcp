@@ -61,3 +61,12 @@ describe('G + letra en la página', () => {
     expect(setup(false, false).leader.onKey(press('KeyG', 'g'))).toBe(false);
   });
 });
+
+describe('buscador para «/»', () => {
+  test('encuentra el de Gavriel aunque esté dentro de un contenedor con clase gv-scope, y no los de la extensión', async () => {
+    const { findSearchBox } = await import('../../src/content/page');
+    document.body.innerHTML = '<div class="gv-wa"><input placeholder="Buscar mensaje"></div><div class="gv-scope monitoring-panel"><input id="s" placeholder="Buscar por cuenta o evento"></div>';
+    for (const el of document.querySelectorAll<HTMLElement>('input')) Object.defineProperty(el, 'offsetParent', { get: () => document.body });
+    expect(findSearchBox()?.id).toBe('s');
+  });
+});

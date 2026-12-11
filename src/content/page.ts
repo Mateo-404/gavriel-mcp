@@ -262,7 +262,8 @@ export type Page = ReturnType<typeof createPage>;
  */
 export function findSearchBox(doc: Document = document): HTMLInputElement | null {
   const inputs = [...doc.querySelectorAll<HTMLInputElement>('input:not([type="hidden"]):not([disabled])')].filter(
-    (i) => i.offsetParent !== null && !i.closest('[role="dialog"], [role="alertdialog"], [class^="gv-"], [class*=" gv-"]'),
+    // Gavriel también usa clases «gv-…» (p. ej. gv-scope en el panel): se excluyen solo las ventanas de la extensión
+    (i) => i.offsetParent !== null && !i.closest('[role="dialog"], [role="alertdialog"], .gv-asearch, .gv-closesel, .gv-wa, .gv-wheel, .gv-media, .gv-leader'),
   );
   const label = (i: HTMLInputElement): string => `${i.placeholder} ${i.getAttribute('aria-label') ?? ''} ${i.type}`;
   return inputs.find((i) => /busc|búsq|search/i.test(label(i))) ?? null;

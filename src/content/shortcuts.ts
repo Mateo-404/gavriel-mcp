@@ -761,8 +761,8 @@ function main(): void {
       case 'focusSearch': {
         if (isEditable(event.target) || dialogOpen()) return;
         const box = findSearchBox();
-        if (!box) return;
         consume(event);
+        if (!box) return toast('No hay buscador en esta pantalla');
         box.focus();
         box.select();
         return;
