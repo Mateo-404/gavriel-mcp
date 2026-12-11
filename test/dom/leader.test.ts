@@ -61,14 +61,27 @@ describe('tecla líder en la página', () => {
     expect(leader.active()).toBe(false);
   });
 
-  test('no roba Espacio: escribiendo, sobre un botón, con modificadores, con un diálogo o fuera de cuenta y panel', () => {
-    document.body.innerHTML = '<input id="i"><button id="b">x</button>';
+  test('con el foco en un botón o en la tarjeta marcada del panel (role=button) Espacio sí es la tecla líder', () => {
+    document.body.innerHTML = '<button id="b">Llamar</button><div id="c" role="button" tabindex="0">tarjeta</div>';
+    for (const id of ['b', 'c']) {
+      const { leader, ran } = setup();
+      (document.getElementById(id) as HTMLElement).focus();
+      const space = press('Space', ' ');
+      expect(leader.onKey(space)).toBe(true);
+      expect(space.defaultPrevented).toBe(true); // no vuelve a apretar el botón ni arrastra la tarjeta
+      leader.onKey(press('Digit2', '2'));
+      expect(ran).toEqual([{ kind: 'altDigit', position: 2 }]);
+    }
+  });
+
+  test('no roba Espacio: escribiendo, en una casilla, con modificadores, con un diálogo o fuera de cuenta y panel', () => {
+    document.body.innerHTML = '<input id="i"><div id="b" role="checkbox" tabindex="0">x</div>';
     const { leader } = setup();
     (document.getElementById('i') as HTMLInputElement).focus();
     expect(leader.onKey(press('Space', ' '))).toBe(false);
-    (document.getElementById('b') as HTMLButtonElement).focus();
+    (document.getElementById('b') as HTMLElement).focus();
     expect(leader.onKey(press('Space', ' '))).toBe(false);
-    (document.getElementById('b') as HTMLButtonElement).blur();
+    (document.getElementById('b') as HTMLElement).blur();
     expect(leader.onKey(press('Space', ' ', { ctrlKey: true }))).toBe(false); // Ctrl+Espacio es la música
     expect(leader.onKey(press('Space', ' ', { shiftKey: true }))).toBe(false);
     expect(setup('cuenta', true).leader.onKey(press('Space', ' '))).toBe(false);

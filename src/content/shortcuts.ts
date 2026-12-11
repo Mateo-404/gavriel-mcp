@@ -386,17 +386,17 @@ function main(): void {
       if (events.active()) {
         // Lista de eventos del panel: Alt+N abre el evento N (columna por columna)
         events.numbered().forEach((card, index) => {
-          wanted.set(card.el, { text: `Alt+${index + 1}`, place: 'inside', altOnly: true, corner: true });
+          wanted.set(card.el, { text: `Alt+${index + 1}`, lead: String(index + 1), place: 'inside', altOnly: true, corner: true });
         });
         panel.filters().forEach((chip, index) => {
-          wanted.set(chip, { text: `Alt+⇧${index + 1} · Alt+${FILTER_KEYS[index]}`, place: 'inside', altOnly: true });
+          wanted.set(chip, { text: `Alt+⇧${index + 1} · Alt+${FILTER_KEYS[index]}`, lead: `F${index + 1}`, place: 'inside', altOnly: true });
         });
         const clear = panel.clearButton();
         if (clear && !modalOpen()) wanted.set(clear, { text: 'Esc', place: 'inside', altOnly: false });
       } else {
         for (const contact of visibleContacts()) {
           if (contact.position > MAX_SHORTCUT_DIGIT) continue;
-          wanted.set(contact.badgeHost, { text: `Alt+${contact.position}`, place: 'before', altOnly: true });
+          wanted.set(contact.badgeHost, { text: `Alt+${contact.position}`, lead: String(contact.position), place: 'before', altOnly: true });
         }
       }
       const back = currentAccountId() ? backButton() : null;

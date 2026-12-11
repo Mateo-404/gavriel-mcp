@@ -30,6 +30,8 @@ export const ATTR = {
   // ---- Dibujado de la extensión ----
   alt: 'data-gv-alt',
   altOnly: 'data-gv-altonly',
+  /** Texto del indicador mientras dura la tecla líder (Espacio …): solo el número. */
+  lead: 'data-gv-lead',
   hint: 'data-gv-hint',
   text: 'data-gv-text',
   focus: 'data-gv-focus',
