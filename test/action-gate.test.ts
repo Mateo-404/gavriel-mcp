@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { ACTIVE_HOSTS, buildGateRules, installActionGate } from '../src/action-gate';
+import { ACTIVE_HOSTS, GATE_RULE_ID, buildGateRules, installActionGate } from '../src/action-gate';
 import { forChrome, forFirefox, type Manifest } from '../manifest-targets';
 
 const base = (await Bun.file('static/manifest.json').json()) as Manifest;
@@ -39,8 +39,12 @@ describe('botón activo solo donde la extensión trabaja', () => {
         },
       },
     } as never;
-    installActionGate(api);
+    // con onInstalled (instalar o recargar la extensión): igual una sola pasada (dos cruzadas daban «Duplicate rule ID: _0_»)
+    let installed: (() => void) | null = null;
+    installActionGate({ ...(api as object), runtime: { onInstalled: { addListener: (fn: () => void) => (installed = fn) } } } as never);
+    (installed as (() => void) | null)?.();
     expect(calls).toEqual(['disable', 'remove', 'add']);
+    expect(buildGateRules(dc)[0]!.id).toBe(GATE_RULE_ID);
     const none: string[] = [];
     installActionGate({ action: { disable: () => none.push('x') } } as never);
     expect(none).toEqual([]);
