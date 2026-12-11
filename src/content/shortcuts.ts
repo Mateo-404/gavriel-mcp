@@ -55,6 +55,7 @@ import {
   MENU_TOGGLE,
   createPage,
   dialogOpen,
+  findPagePrimary,
   findSearchBox,
   isEditable,
   modalOpen,
@@ -330,6 +331,7 @@ function main(): void {
       hasSelection: () => closeSelected.hasSelection(),
       bulkButton: () => !!panel.bulkButton(),
       closeButton: () => !!findCloseIntervention(),
+      pageButton: () => !!findPagePrimary(),
     });
     return action;
   };
@@ -358,6 +360,8 @@ function main(): void {
         return panel.bulkButton();
       case 'close':
         return findCloseIntervention();
+      case 'page':
+        return findPagePrimary();
       default:
         return null;
     }
@@ -739,6 +743,11 @@ function main(): void {
         return;
       case 'ctrlEnter': {
         const action = plan();
+        if (action === 'page') {
+          consume(event);
+          findPagePrimary()?.click();
+          return;
+        }
         if (action === 'hangupHint') {
           consume(event); // no corta: solo recuerda la tecla
           toast('Ctrl+Enter ya no corta: para cortar, Alt+Q');

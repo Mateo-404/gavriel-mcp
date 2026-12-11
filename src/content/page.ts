@@ -268,3 +268,28 @@ export function findSearchBox(doc: Document = document): HTMLInputElement | null
   const label = (i: HTMLInputElement): string => `${i.placeholder} ${i.getAttribute('aria-label') ?? ''} ${i.type}`;
   return inputs.find((i) => /busc|búsq|search/i.test(label(i))) ?? null;
 }
+
+/**
+ * Botón principal de la pantalla para Ctrl+Enter cuando no hay otra cosa que hacer (p. ej. «Nuevo Ticket» en Tickets):
+ *  1. Escribiendo en un campo con un botón «Buscar/Filtrar/Aplicar» cerca (hasta 4 niveles arriba): ese.
+ *  2. Si no, el único botón primario visible (verde, `bg-primary`) fuera de diálogos. Si hay más de uno, ninguno (no se adivina).
+ * Nunca en la cuenta ni en el panel (ahí Ctrl+Enter ya tiene sus acciones).
+ */
+export function findPagePrimary(doc: Document = document): HTMLButtonElement | null {
+  const path = doc.defaultView?.location.pathname ?? '';
+  if (path.startsWith('/monitoring-panel')) return null;
+  const usable = (b: HTMLButtonElement): boolean => !b.disabled && b.getClientRects().length > 0 && !b.closest('[role="dialog"], [role="alertdialog"], [role="menu"]');
+  const focus = doc.activeElement;
+  if (isEditable(focus)) {
+    let box: Element | null = focus;
+    for (let i = 0; i < 4 && box; i++, box = box.parentElement) {
+      const hit = [...box.querySelectorAll<HTMLButtonElement>('button')].find((b) => usable(b) && /^(buscar|filtrar|aplicar)\b/i.test(ownText(b)));
+      if (hit) return hit;
+    }
+  }
+  // Sin el botón flotante del teléfono (también es bg-primary, en todas las pantallas) ni los de solo ícono
+  const primaries = [...doc.querySelectorAll<HTMLButtonElement>('button')].filter(
+    (b) => usable(b) && b.className.split(/\s+/).includes('bg-primary') && ownText(b) !== '' && !b.closest('.fixed') && !/softphone|tel[eé]fono/i.test(`${b.getAttribute('aria-label') ?? ''} ${ownText(b)}`),
+  );
+  return primaries.length === 1 ? primaries[0]! : null;
+}
