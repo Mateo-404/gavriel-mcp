@@ -8,14 +8,14 @@
  * no hay ninguna escritura nueva. La categoría se busca por código y, si no hay exactamente una, no se cierra nada.
  */
 import { type Category, pickCategoryByCode } from '../shared/intervention-actions';
-import { CATEGORY_SHORT, CLOSE_TEMPLATES, type CloseTemplate, buildResolution, templateByKey, templateByNumber } from '../shared/close-templates';
+import { CATEGORY_SHORT, CLOSE_TEMPLATES, type CloseTemplate, buildResolution, keyOf, templateByKey, templateByNumber } from '../shared/close-templates';
 import { type AccountStatus, type ActionCall, closeAccounts, inspectAccounts, loadCategories } from './close-selected';
 
 const CATEGORIES_TTL_MS = 10 * 60_000;
 /** La intervención abierta se lee al abrir la rueda; si elegís dentro de este tiempo, se usa esa lectura (sino se vuelve a leer). */
 const INSPECT_FRESH_MS = 15_000;
 const PANEL_URL = '/monitoring-panel';
-const HELP = `1–${CLOSE_TEMPLATES.length} o letra · Esc`;
+const HELP = `1–${keyOf(CLOSE_TEMPLATES[CLOSE_TEMPLATES.length - 1]!)} o letra · Esc`;
 
 export interface CloseWheelDeps {
   call: ActionCall;
@@ -157,7 +157,7 @@ export function createCloseWheel(deps: CloseWheelDeps): CloseWheel {
       slice.type = 'button';
       slice.style.setProperty('--a', `${(i * 360) / CLOSE_TEMPLATES.length}deg`);
       slice.style.setProperty('--c', t.color);
-      slice.append(el(doc, 'span', 'gv-wheel-n', String(t.n)), el(doc, 'span', 'gv-wheel-label', t.label), el(doc, 'span', 'gv-wheel-cat', `${t.code} · ${CATEGORY_SHORT[t.code]}`));
+      slice.append(el(doc, 'span', 'gv-wheel-n', keyOf(t)), el(doc, 'span', 'gv-wheel-label', t.label), el(doc, 'span', 'gv-wheel-cat', `${t.code} · ${CATEGORY_SHORT[t.code]}`));
       if (t.key) slice.append(el(doc, 'kbd', 'gv-wheel-key', t.key.toUpperCase()));
       for (const on of ['mouseenter', 'focus'] as const) slice.addEventListener(on, () => showText(t));
       for (const off of ['mouseleave', 'blur'] as const) slice.addEventListener(off, () => showText(null));

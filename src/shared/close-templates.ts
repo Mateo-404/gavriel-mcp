@@ -10,7 +10,7 @@
 import { MAX_RESOLUTION } from './intervention-actions';
 
 export interface CloseTemplate {
-  /** Número que se aprieta (1 a 8). */
+  /** Número (1 a 10; la 10 se aprieta con 0). */
   n: number;
   /** Etiqueta corta de la porción de la rueda. */
   label: string;
@@ -49,19 +49,25 @@ export const CLOSE_TEMPLATES: readonly CloseTemplate[] = [
   { n: 2, label: '2 rondas de llamados', text: 'Ante 2 Rondas de Llamados. Notifiqué al cliente mediante Whatsapp.', code: '21', color: B, withName: false },
   { n: 3, label: 'Va a corroborar', text: 'Cliente va a Corroborar. Otorga la Clave Bien.', code: '21', color: B, withName: true },
   { n: 4, label: 'Error de cliente', text: 'Error de cliente, Cliente indica que se encuentra Todo en Orden, otorgó la Clave de manera Correcta.', code: '22', color: G, withName: true, key: 'e' },
-  { n: 5, label: 'Todo ok por WhatsApp', text: 'Cliente indica mediante Whatsapp que se encuentra todo en orden.', code: '22', color: G, withName: true, key: 'w' },
+  { n: 5, label: 'Todo ok por WhatsApp', text: 'Cliente indica mediante Whatsapp que se encuentra todo en orden.', code: '22', color: G, withName: true, key: 'm' }, // «sms» (la w pasó a «Notificado», su .w de Text Blaze)
   { n: 6, label: 'Llama al titular', text: 'Cliente va a comunicarse con el Titular de la Cuenta. Otorga la clave bien.', code: '21', color: B, withName: true, key: 'b' },
   { n: 7, label: 'Receptora ok', text: 'Se encuentra Todo en Orden en Receptora.', code: '90', color: O, withName: false, key: 'r' },
   { n: 8, label: 'Restaura comunicación', text: 'Dispositivo Restaura la Comunicación Correctamente.', code: '90', color: O, withName: false, key: 's' },
+  // 9 y 0 (11/12/2026): sus atajos .v1 y .w de Text Blaze; «0» es la décima
+  { n: 9, label: 'Video sin anomalías', text: 'No se detectaron anomalías durante el proceso de verificación de video.', code: '22', color: G, withName: false, key: 'v' },
+  { n: 10, label: 'Notificado por WhatsApp', text: 'Cliente Notificado mediante WhatsApp.', code: '21', color: B, withName: false, key: 'w' },
 ];
+
+/** Tecla que se ve y se aprieta: 1 a 9, y 0 para la décima. */
+export const keyOf = (t: CloseTemplate): string => String(t.n % 10);
 
 /** Por su número o por la letra de su atajo (sin distinguir mayúsculas). */
 export const templateByKey = (key: string): CloseTemplate | null => {
   const k = key.toLowerCase();
-  return CLOSE_TEMPLATES.find((t) => String(t.n) === k || t.key === k) ?? null;
+  return CLOSE_TEMPLATES.find((t) => keyOf(t) === k || t.key === k) ?? null;
 };
 
-export const templateByNumber = (n: number): CloseTemplate | null => CLOSE_TEMPLATES.find((t) => t.n === n) ?? null;
+export const templateByNumber = (n: number): CloseTemplate | null => CLOSE_TEMPLATES.find((t) => t.n === (n === 0 ? 10 : n)) ?? null;
 
 /** «NOMBRE → texto» (o solo el texto). null si lleva nombre y no hay, o si pasa del tope de Gavriel. */
 export function buildResolution(template: CloseTemplate, name: string | null): string | null {

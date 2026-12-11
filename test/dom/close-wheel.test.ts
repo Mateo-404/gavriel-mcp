@@ -60,7 +60,7 @@ describe('rueda de cierre con plantillas', () => {
     const t = setup();
     t.wheel.open();
     expect(t.wheel.isOpen()).toBe(true);
-    expect(document.querySelectorAll('.gv-wheel-slice').length).toBe(8);
+    expect(document.querySelectorAll('.gv-wheel-slice').length).toBe(10);
     expect(document.querySelector('.gv-wheel-name')?.textContent).toBe('JUAN PÉREZ');
     expect(t.wheel.onKey(key('.'))).toBe(true);
     expect(t.wheel.isOpen()).toBe(false);
@@ -196,11 +196,11 @@ describe('rueda de cierre con plantillas', () => {
     const slices = [...document.querySelectorAll('.gv-wheel-slice')];
     expect(slices[6]!.querySelector('.gv-wheel-cat')?.textContent).toBe('90 · Falla técnica');
     const help = document.querySelector('.gv-wheel-help')!;
-    expect(help.textContent).toBe('1–8 o letra · Esc');
+    expect(help.textContent).toBe('1–0 o letra · Esc');
     slices[0]!.dispatchEvent(new MouseEvent('mouseenter'));
     expect(help.textContent).toBe('JUAN PÉREZ → Cliente indica que se encuentra Todo en Orden, otorgó la Clave de manera Correcta.');
     slices[0]!.dispatchEvent(new MouseEvent('mouseleave'));
-    expect(help.textContent).toBe('1–8 o letra · Esc');
+    expect(help.textContent).toBe('1–0 o letra · Esc');
     expect(slices[3]!.querySelector('.gv-wheel-key')?.textContent).toBe('E');
     expect(slices[0]!.querySelector('.gv-wheel-key')).toBeNull();
   });
