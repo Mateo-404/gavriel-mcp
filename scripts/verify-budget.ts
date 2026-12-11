@@ -11,7 +11,7 @@ import { gzipSync } from 'node:zlib';
 const KB = 1024;
 /** Tope de gzip por archivo, en bytes (ruta relativa a `dist/`). */
 export const FILE_BUDGET: Record<string, number> = {
-  'content/main.js': 64 * KB, // medido 45,4 KB; 51,8 KB en v0.75.0 (rueda de cierre); 53,8 KB en v0.79.0 (aviso de versión nueva); 55,1 KB en v0.80.0 (resolución en los eventos); 61,0 KB con los 10 mensajes de WhatsApp (≈7 KB son el texto de los mensajes)
+  'content/main.js': 66 * KB, // 64,3 KB en v0.89.0 (Alt+Q, tecla líder, «?», uso de atajos); medido 45,4 KB; 51,8 KB en v0.75.0 (rueda de cierre); 53,8 KB en v0.79.0 (aviso de versión nueva); 55,1 KB en v0.80.0 (resolución en los eventos); 61,0 KB con los 10 mensajes de WhatsApp (≈7 KB son el texto de los mensajes)
   'content/mute.js': 19.5 * KB, // 11,9 KB en v0.58; 14,4 KB en v0.68 (ronda: voz por llamada) + llamada de la ronda desde cualquier pantalla; 18,4 KB en v0.80.0 (recorte de eventos e intervenciones)
   'content/bridge.js': 9 * KB, // 6,9 KB; 8,0 KB en v0.70.7 (tipografías por FontFace: el service worker de Gavriel ya no ve URL chrome-extension://)
   'content/music.js': 4 * KB, // 3,1 KB

@@ -67,6 +67,7 @@ import { createInterventionNotes } from './intervention-notes';
 import { onlyActiveAccounts } from '../shared/event-alerts';
 import { copyText, createWhatsappPicker } from './whatsapp-picker';
 import { createLeader } from './leader';
+import { USAGE_KEY, type Usage, mergeUsage } from '../shared/shortcut-usage';
 
 /** Hasta cuándo se recuerda «Espacio N» al usar Alt+Shift (dos semanas desde v0.87.0). */
 const ALT_SHIFT_HINT_UNTIL = Date.parse('2026-12-25T23:59:59-03:00');
@@ -100,6 +101,30 @@ function main(): void {
   // Ajustes que se leen en el momento (la foto la mantiene settings-sync.ts)
   const keysOn = (): boolean => settingsNow().shortcutsEnabled;
   const leaderOn = (): boolean => settingsNow().leaderKey;
+  // Uso de cada atajo (solo números, en esta PC; ver shared/shortcut-usage.ts): se junta en memoria y se guarda cada 60 s
+  let usageDelta: Usage = {};
+  let usageTimer = 0;
+  const flushUsage = (): void => {
+    window.clearTimeout(usageTimer);
+    usageTimer = 0;
+    const delta = usageDelta;
+    usageDelta = {};
+    if (Object.keys(delta).length === 0) return;
+    chrome.storage.local
+      .get(USAGE_KEY)
+      .then((saved) => chrome.storage.local.set({ [USAGE_KEY]: mergeUsage(saved[USAGE_KEY], delta) }))
+      .catch(() => {
+        /* contexto invalidado */
+      });
+  };
+  const countUse = (name: string): void => {
+    usageDelta[name] = (usageDelta[name] ?? 0) + 1;
+    if (!usageTimer) usageTimer = window.setTimeout(flushUsage, 60_000);
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) flushUsage();
+  });
+  window.addEventListener('pagehide', flushUsage);
   let altShiftHinted = false;
   const roundOn = (): boolean => settingsNow().callRound;
   const autoOn = (): boolean => settingsNow().autoRound;
@@ -241,7 +266,10 @@ function main(): void {
   const leader = createLeader({
     scope: () => (!leaderOn() ? null : currentAccountId() ? 'cuenta' : events.active() ? 'panel' : null),
     blocked: () => modalOpen() || dialogOpen(),
-    run: (command, event) => runCommand(command, event),
+    run: (command, event) => {
+      runCommand(command, event);
+      countUse(`leader:${command.kind}`);
+    },
     toast,
   });
   const round = createCallRound({
@@ -561,7 +589,12 @@ function main(): void {
     if (whatsapp.onKey(event)) return;
     if (leader.onKey(event)) return;
     const command = classifyKey(keyOf(event));
-    if (command) runCommand(command, event);
+    if (!command) return;
+    runCommand(command, event);
+    // Se cuenta solo si el atajo actuó (consumió la tecla); copiar el nombre y mantener Alt no la consumen a propósito
+    if (event.defaultPrevented || ((command.kind === 'copyLastContact' || command.kind === 'altHold') && currentAccountId())) {
+      countUse(command.kind === 'arrow' && command.letter ? 'arrow:letter' : command.kind);
+    }
   });
 
   const filterBy = (position: number | null): void => {
