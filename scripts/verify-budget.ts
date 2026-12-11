@@ -16,7 +16,7 @@ export const FILE_BUDGET: Record<string, number> = {
   'content/bridge.js': 9 * KB, // 6,9 KB; 8,0 KB en v0.70.7 (tipografías por FontFace: el service worker de Gavriel ya no ve URL chrome-extension://)
   'content/music.js': 4 * KB, // 3,1 KB
   'background.js': 12 * KB, // 8,7 KB; 11,1 KB en v0.78.0 (comprobación de versión nueva: updater + update-check)
-  'options/options.js': 18 * KB, // 17,1 KB en v0.86.0 (catálogo de atajos más largo); 12,0 KB; 16,5 KB en v0.78.0 (actualizador: updater + fs-dir + update-ui)
+  'options/options.js': 19 * KB, // 18,2 KB en v0.90.0 (Espacio G, «/», pestañas); 17,1 KB en v0.86.0 (catálogo de atajos más largo); 12,0 KB; 16,5 KB en v0.78.0 (actualizador: updater + fs-dir + update-ui)
   'content/shortcuts.css': 9.5 * KB, // 8,0 KB (con la rueda de cierre); 8,8 KB en v0.80.0 (WhatsApp y resoluciones)
 };
 /** Tope del total de JS (todo `dist/`), en bytes. Medido ≈ 97 KB; 117,3 KB en v0.78.0. */

@@ -55,6 +55,7 @@ import {
   MENU_TOGGLE,
   createPage,
   dialogOpen,
+  findSearchBox,
   isEditable,
   modalOpen,
   ownText,
@@ -264,7 +265,7 @@ function main(): void {
   });
   // Espacio + tecla (tecla líder, ver shared/leader.ts): reutiliza los mismos comandos y sus mismas condiciones
   const leader = createLeader({
-    scope: () => (!leaderOn() ? null : currentAccountId() ? 'cuenta' : events.active() ? 'panel' : null),
+    scope: () => (!leaderOn() ? null : currentAccountId() ? 'cuenta' : events.active() ? 'panel' : 'global'),
     blocked: () => modalOpen() || dialogOpen(),
     run: (command, event) => {
       runCommand(command, event);
@@ -728,6 +729,34 @@ function main(): void {
           void chrome.runtime.sendMessage({ type: 'gv-open-shortcuts' }).catch(() => toast('Recargá la página para abrir los atajos'));
         }
         return;
+      // «/» o Espacio /: foco en el buscador de la pantalla (el de Gavriel; en la lista de cuentas, «Búsqueda general»)
+      case 'focusSearch': {
+        if (isEditable(event.target) || dialogOpen()) return;
+        const box = findSearchBox();
+        if (!box) return;
+        consume(event);
+        box.focus();
+        box.select();
+        return;
+      }
+      // Espacio G + letra: otra pantalla sin recargar (la página no se recarga: no corta llamadas ni rondas)
+      case 'goto':
+        consume(event);
+        if (location.pathname !== command.path) spaNavigate(command.path);
+        return;
+      // Espacio T + N: la pestaña N de la cuenta (Eventos, Contactos…), con foco en ella para seguir con las flechas
+      case 'accountTab': {
+        const tabs = [...document.querySelectorAll<HTMLElement>('[role="tablist"] [role="tab"]')].filter((t) => t.offsetParent !== null);
+        const tab = tabs[command.position - 1];
+        consume(event);
+        if (!tab) {
+          toast(`No hay pestaña ${command.position}`);
+          return;
+        }
+        tab.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+        tab.focus({ preventScroll: true });
+        return;
+      }
       case 'hangup': {
         // Alt+Q corta siempre que haya llamada, aunque estés escribiendo (es la única tecla que corta)
         if (!isCalling()) return;

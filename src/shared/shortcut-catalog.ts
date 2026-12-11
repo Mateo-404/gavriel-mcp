@@ -140,6 +140,24 @@ export const SHORTCUTS: readonly Shortcut[] = [
   },
   {
     scope: 'llamadas',
+    keys: ['Espacio', 'G', 'P · C · E · M · T · V · S · D · I · O'],
+    chord: false,
+    description: 'Ir a otra pantalla sin el mouse ni recargar (no corta llamadas ni la ronda): P panel, C cuentas, E monitor de eventos, M mapa, T tickets, V video, S servicios técnicos, D dashboard, I inicio, O monitoreo. Funciona en todas las pantallas.',
+  },
+  {
+    scope: 'llamadas',
+    keys: ['/'],
+    chord: false,
+    description: 'Fuera de un campo: lleva el cursor al buscador de la pantalla (panel, cuentas…) y selecciona lo escrito. Esc sale del campo.',
+  },
+  {
+    scope: 'cuenta',
+    keys: ['Espacio', 'T', '1…9'],
+    chord: false,
+    description: 'Va a la pestaña N de la cuenta (de izquierda a derecha) y deja el foco en ella: después ← → cambian de pestaña.',
+  },
+  {
+    scope: 'llamadas',
     keys: ['?'],
     chord: false,
     description: 'Fuera de un campo: abre esta lista de atajos en otra pestaña (la de Gavriel queda como está).',

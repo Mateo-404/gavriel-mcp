@@ -136,7 +136,7 @@ export function createLeader({ scope, blocked, run, toast, doc = document }: Dep
         return true;
       }
       const s = current;
-      const step = leaderStep(s, path, event.code);
+      const step = leaderStep(s, path, event.code, event.key);
       if ('done' in step) {
         cancel();
         run(step.done, event);
