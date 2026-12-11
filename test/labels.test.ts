@@ -46,8 +46,9 @@ describe('digitFromKeyCode', () => {
 import { filterFromLetterCode, shiftedDigit } from '../src/shared/labels';
 
 describe('filtros por letra y Shift+dígito', () => {
-  test('Alt+Q… elige el filtro N y se saltea E, D y F', () => {
-    expect(filterFromLetterCode('KeyQ')).toBe(1);
+  test('Alt+W… elige el filtro N y se saltea E, D y F (la Q es cortar)', () => {
+    expect(filterFromLetterCode('KeyQ')).toBeNull();
+    expect(filterFromLetterCode('')).toBeNull();
     expect(filterFromLetterCode('KeyW')).toBe(2);
     expect(filterFromLetterCode('KeyR')).toBe(3);
     expect(filterFromLetterCode('KeyP')).toBe(9);

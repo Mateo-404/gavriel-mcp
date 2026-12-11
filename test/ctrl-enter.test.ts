@@ -23,8 +23,18 @@ describe('Ctrl+Enter: qué hace según la pantalla', () => {
     expect(plan({ dialogPrimary: true, calling: true, answer: true, dialReady: true, panelActive: true, hasSelection: true, bulkButton: true, closeButton: true })).toBe('confirm');
   });
 
-  test('prioridad entre llamadas: cortar, después atender, después marcar', () => {
-    expect(plan({ calling: true, answer: true, dialReady: true })).toBe('hangup');
+  test('Ctrl+Enter nunca corta: en llamada cierra lo que haya (selección, masivo, intervención) y si no, solo avisa', () => {
+    expect(plan({ calling: true, panelActive: true, hasSelection: true })).toBe('closeSelected');
+    expect(plan({ calling: true, panelActive: true, bulkButton: true })).toBe('bulk');
+    expect(plan({ calling: true, closeButton: true })).toBe('close');
+    expect(plan({ calling: true, dialogPrimary: true })).toBe('confirm');
+    // en llamada no atiende otra ni marca (dejaría la actual en espera)
+    expect(plan({ calling: true, answer: true, dialReady: true })).toBe('hangupHint');
+    expect(plan({ calling: true })).toBe('hangupHint');
+    for (const on of [{}, { answer: true }, { closeButton: true }, { panelActive: true, hasSelection: true }, { editing: true }]) expect(plan({ calling: true, ...on })).not.toBe('hangup');
+  });
+
+  test('sin llamada: atender, después marcar', () => {
     expect(plan({ answer: true, dialReady: true, closeButton: true })).toBe('answer');
     expect(plan({ dialReady: true, closeButton: true })).toBe('dial');
   });
@@ -41,8 +51,8 @@ describe('Ctrl+Enter: qué hace según la pantalla', () => {
       expect(plan({ panelActive: true, bulkButton: true, ...block })).toBeNull();
       expect(plan({ closeButton: true, ...block })).toBeNull();
     }
-    // pero cortar, atender y confirmar un diálogo valen aunque estés escribiendo
-    expect(plan({ calling: true, editing: true })).toBe('hangup');
+    // confirmar un diálogo vale aunque estés escribiendo; en llamada, escribiendo, solo el aviso
+    expect(plan({ calling: true, editing: true })).toBe('hangupHint');
     expect(plan({ dialogPrimary: true, editing: true, modal: true })).toBe('confirm');
   });
 
@@ -58,9 +68,9 @@ describe('Ctrl+Enter: qué hace según la pantalla', () => {
     planPrimary(confirm.probe);
     expect(confirm.asked).toEqual(['dialogPrimary']);
 
-    const hangup = screen({ calling: true });
-    planPrimary(hangup.probe);
-    expect(hangup.asked).toEqual(['dialogPrimary', 'calling']);
+    const answer = screen({ answer: true });
+    planPrimary(answer.probe);
+    expect(answer.asked).toEqual(['dialogPrimary', 'calling', 'answer']);
 
     // sin nada que hacer sí se consultan todas, una vez cada una como mucho en el camino del panel
     const idle = screen({});

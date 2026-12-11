@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { SCOPE_TITLES, SHORTCUTS, shortcutsFor, type ShortcutScope } from '../src/shared/shortcut-catalog';
+import { CLOSE_TEMPLATES, keyOf } from '../src/shared/close-templates';
+import { classifyKey } from '../src/shared/key-map';
 
 const SCOPES = Object.keys(SCOPE_TITLES) as ShortcutScope[];
 
@@ -26,5 +28,16 @@ describe('catálogo de atajos', () => {
       expect(SCOPE_TITLES[scope].title).not.toBe('');
     }
     expect(SHORTCUTS.some((s) => /911/.test(s.description))).toBe(true);
+  });
+
+  test('la ayuda no queda vieja: la rueda dice sus teclas reales y Ctrl+Enter no promete cortar', () => {
+    const wheel = SHORTCUTS.find((x) => x.keys.join() === '.')!.description;
+    const last = keyOf(CLOSE_TEMPLATES[CLOSE_TEMPLATES.length - 1]!);
+    expect(wheel).toContain(last === '0' ? '1 a 9 y 0' : `1 a ${last}`);
+    for (const ce of SHORTCUTS.filter((x) => x.keys.join('+') === 'Ctrl+Enter')) expect(ce.description).not.toMatch(/corta la llamada/);
+    // Alt+Q está en la ayuda y en la tabla de teclas es «cortar»
+    expect(SHORTCUTS.some((x) => x.keys.join('+') === 'Alt+Q')).toBe(true);
+    const k = { key: 'q', code: 'KeyQ', altKey: true, ctrlKey: false, shiftKey: false, metaKey: false, isComposing: false, altGraph: false };
+    expect(classifyKey(k)?.kind).toBe('hangup');
   });
 });

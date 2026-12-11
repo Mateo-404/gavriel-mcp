@@ -50,7 +50,7 @@ export interface CallActions {
   runPrimary: (action: PrimaryAction) => void;
   /** La ronda ya cortó la anterior: el bloqueo de llamadas dobles no aplica. */
   resetCallLock: () => void;
-  /** Ctrl+Enter significa «cortar» ahora (ver ANSWER_GUARD_MS). */
+  /** Se acaba de cortar con Alt+Q (ver ANSWER_GUARD_MS). */
   markHangupShown: () => void;
 }
 
@@ -78,7 +78,7 @@ export function createCallActions(deps: CallActionsDeps): CallActions {
       toast(message);
       return false;
     };
-    if (isCalling()) return refuse('Ya hay una llamada en curso (Ctrl+Enter para cortar)');
+    if (isCalling()) return refuse('Ya hay una llamada en curso (Alt+Q para cortar)');
     if (deps.modalOpen()) return refuse('Cerrá el menú o diálogo abierto para llamar');
     if (callingFromMenu || now() - lastCallAt < LOCK_MS) return false; // evita llamadas dobles
 

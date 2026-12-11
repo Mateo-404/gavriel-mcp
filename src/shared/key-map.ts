@@ -32,7 +32,8 @@ export type KeyCommand =
   | { kind: 'escape' }
   | { kind: 'ctrlEnter' }
   | { kind: 'closeWheel' }
-  | { kind: 'whatsapp' };
+  | { kind: 'whatsapp' }
+  | { kind: 'hangup' };
 
 /** Convierte un KeyboardEvent en lo único que la tabla mira. */
 export const keyOf = (e: KeyboardEvent): KeyLike => ({
@@ -57,6 +58,8 @@ export function classifyKey(k: KeyLike): KeyCommand | null {
   if (!alt && !ctrl && isArrowKey(key)) return { kind: 'arrow', key };
   if (altOnly && shift) return { kind: 'filter', position: shiftedDigit(code, key), letter: false };
   if (shift) return null;
+  // Alt+Q: cortar la llamada (la única tecla que corta; antes de los filtros: en el panel Alt+Q era el filtro 1)
+  if (altOnly && code === 'KeyQ') return { kind: 'hangup' };
   if (altOnly) {
     const letter = filterFromLetterCode(code);
     if (letter) return { kind: 'filter', position: letter, letter: true };

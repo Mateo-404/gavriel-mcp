@@ -83,7 +83,7 @@ declare global {
 type Action = PrimaryAction;
 
 /** Letra de cada filtro (ver FILTER_LETTER_CODES): la etiqueta que se muestra. */
-const FILTER_KEYS = ['Q', 'W', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'];
+const FILTER_KEYS = ['', 'W', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'];
 /** Atributo de <html> mientras se mantiene Alt: el CSS muestra solo entonces los indicadores Alt+N. */
 const ALT_ATTR = ATTR.alt;
 /** Pausa entre cortar una llamada y marcar al siguiente de la ronda. */
@@ -289,7 +289,6 @@ function main(): void {
       bulkButton: () => !!panel.bulkButton(),
       closeButton: () => !!findCloseIntervention(),
     });
-    if (action === 'hangup') calls.markHangupShown(); // para no atender una entrante justo después de «cortar» (ver ANSWER_GUARD_MS)
     return action;
   };
 
@@ -363,6 +362,9 @@ function main(): void {
       if (back && !modalOpen()) wanted.set(back, { text: 'Esc', place: 'inside', altOnly: false });
       const target = primaryTarget(plan());
       if (target) wanted.set(target, { text: 'Ctrl+Enter', place: 'inside', altOnly: false });
+      // El botón de colgar muestra su tecla propia (Ctrl+Enter ya no corta)
+      const hang = isCalling() ? findHangup() : null;
+      if (hang && hang !== target) wanted.set(hang, { text: 'Alt+Q', place: 'inside', altOnly: false });
     }
     badges.sync(wanted);
     events.refresh();
@@ -652,10 +654,23 @@ function main(): void {
         return;
       case 'ctrlEnter': {
         const action = plan();
+        if (action === 'hangupHint') {
+          consume(event); // no corta: solo recuerda la tecla
+          toast('Ctrl+Enter ya no corta: para cortar, Alt+Q');
+          return;
+        }
         if (action) {
           consume(event);
           runPrimary(action);
         }
+        return;
+      }
+      case 'hangup': {
+        // Alt+Q corta siempre que haya llamada, aunque estés escribiendo (es la única tecla que corta)
+        if (!isCalling()) return;
+        consume(event);
+        calls.markHangupShown();
+        runPrimary('hangup');
         return;
       }
     }
