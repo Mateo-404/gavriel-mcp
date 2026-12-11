@@ -17,6 +17,8 @@ export interface BadgeSpec {
   altOnly: boolean;
   /** Se muestra en la esquina de abajo a la derecha del anfitrión (tarjetas de eventos). */
   corner?: boolean;
+  /** Lo que muestra durante la tecla líder (p. ej. «2» en lugar de «Alt+2»). */
+  lead?: string;
 }
 
 export function createBadges() {
@@ -30,6 +32,7 @@ export function createBadges() {
     badge.setAttribute('aria-hidden', 'true');
     if (spec.altOnly) badge.setAttribute(ATTR.altOnly, '');
     badge.setAttribute(TEXT_ATTR, spec.text);
+    if (spec.lead) badge.setAttribute(ATTR.lead, spec.lead);
     return badge;
   };
 
@@ -73,6 +76,8 @@ export function createBadges() {
           shown.set(host, badge);
         } else if (badge.getAttribute(TEXT_ATTR) !== spec.text) {
           badge.setAttribute(TEXT_ATTR, spec.text);
+          if (spec.lead) badge.setAttribute(ATTR.lead, spec.lead);
+          else badge.removeAttribute(ATTR.lead);
         }
         if (!badge.isConnected) place(host, badge, spec.place); // React pudo haberlo descartado al re-renderizar
       }

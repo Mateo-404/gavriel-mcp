@@ -3,7 +3,7 @@
  * una secuencia; la tecla siguiente elige. Si no apretás nada en 400 ms aparece el menú con las opciones (which-key.nvim);
  * Esc o una tecla que no está en el menú la cancelan sin hacer nada. Mientras dura, ninguna tecla llega a la página.
  *
- * No toma Espacio cuando el foco está en un botón, enlace, casilla o campo (ahí Espacio es «apretar» o «escribir»), ni con
+ * No toma Espacio cuando el foco está en una casilla, lista o campo (ahí Espacio es «marcar» o «escribir»), ni con
  * Ctrl/Alt/Shift (Ctrl+Espacio es la música).
  */
 import { ATTR } from '../shared/html-attrs';
@@ -17,7 +17,12 @@ export const LEADER_MENU_MS = 400;
 /** Sin tecla en este tiempo, la secuencia se cancela sola. */
 export const LEADER_IDLE_MS = 6000;
 
-const INTERACTIVE = 'button, a[href], input, select, textarea, summary, [role="button"], [role="checkbox"], [role="switch"], [role="tab"], [role="menuitem"], [role="option"], [contenteditable=""], [contenteditable="true"]';
+/**
+ * Donde Espacio tiene un significado propio que hay que respetar (marcar una casilla, elegir en una lista o menú). Los botones
+ * NO están: después de un clic el foco queda en el botón (o en la tarjeta marcada del panel, que es role=button) y Espacio
+ * lo volvía a apretar o empezaba a arrastrar la tarjeta; para eso está Enter.
+ */
+const INTERACTIVE = 'input, select, textarea, [role="checkbox"], [role="switch"], [role="radio"], [role="tab"], [role="menuitem"], [role="option"], [role="combobox"], [role="slider"], [contenteditable=""], [contenteditable="true"]';
 
 export interface Leader {
   /** Devuelve true si la tecla fue de la secuencia (ya consumida). */

@@ -49,8 +49,13 @@ html[data-gv-socket-down] body::after {
 .gv-kbd[data-gv-altonly] {
   display: none;
 }
-html[data-gv-alt] .gv-kbd[data-gv-altonly] {
+html[data-gv-alt] .gv-kbd[data-gv-altonly],
+html[data-gv-leader] .gv-kbd[data-gv-altonly] {
   display: inline-flex;
+}
+/* Durante Espacio … se ve solo lo que hay que apretar después (el número, o F y el número en los filtros) */
+html[data-gv-leader] .gv-kbd[data-gv-lead]::after {
+  content: attr(data-gv-lead);
 }
 
 /* En las tarjetas de eventos el indicador va como una pestañita sobre el borde superior izquierdo:
