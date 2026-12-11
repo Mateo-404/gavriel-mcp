@@ -240,6 +240,14 @@ html[data-gv-alt] .gv-kbd[data-gv-altonly] {
 .gv-wheel-slice.is-chosen .gv-wheel-n, .gv-wheel-slice.is-chosen .gv-wheel-cat { color: #000; }
 .gv-wheel.is-busy .gv-wheel-slice:not(.is-chosen) { opacity: 0.3; pointer-events: none; }
 /* Mensajes de WhatsApp («,» en la cuenta, whatsapp-picker.ts): lista a la izquierda, el texto tal cual se pega a la derecha */
+/* Tecla líder (Espacio …, ver leader.ts): menú chico abajo al centro, como which-key; no tapa la pantalla */
+.gv-leader { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 2147483000; min-width: 300px; max-width: min(560px, 92vw); padding: 10px 14px; border: 1px solid var(--border, rgba(255, 255, 255, 0.12)); border-radius: var(--radius, 10px); background: var(--card, #171717); color: var(--card-foreground, var(--foreground, #fafafa)); box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.7); font: 13px/1.35 system-ui, sans-serif; animation: gv-wheel-fade 0.12s ease-out; }
+.gv-leader-title { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-foreground, #a1a1a1); margin-bottom: 6px; }
+.gv-leader-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 4px 16px; }
+.gv-leader-row { display: flex; align-items: center; gap: 8px; }
+.gv-leader-row kbd { min-width: 30px; padding: 1px 6px; border: 1px solid var(--border, rgba(255, 255, 255, 0.2)); border-radius: 5px; text-align: center; font: 600 12px ui-monospace, monospace; color: var(--primary, #a7f3d0); }
+.gv-leader-foot { margin-top: 6px; font-size: 11px; color: var(--muted-foreground, #a1a1a1); }
+@media (prefers-reduced-motion: reduce) { .gv-leader { animation: none; } }
 .gv-wa { position: fixed; inset: 0; z-index: 2147482500; display: grid; place-items: center; background: rgba(0, 0, 0, 0.45); animation: gv-wheel-fade 0.15s ease-out; }
 .gv-wa-box {
   width: min(980px, calc(100vw - 32px)); height: min(640px, calc(100vh - 48px)); display: flex; flex-direction: column;
@@ -865,10 +873,11 @@ html[data-gv-keys] .account-analysis-contacts-grid > div > span {
 }
 html[data-gv-keys]::highlight(gv-key-value) { color: #fff; }
 
-/* ===== Estilo «Comodidad» (Opciones › Panel de monitoreo): para muchas horas seguidas =====
-   Se apaga con el interruptor: el atributo data-gv-comfort deja de estar y todo vuelve a como era. */
 /* Tipografía Atkinson Hyperlegible Next (o Inter o IBM Plex Sans, a elección; la hoja @font-face se inyecta solo con el ajuste prendido; ver fonts.ts) y blanco suave:
    #e6e6e6 en vez de #f7f7f7 baja el contraste de 15:1 a ≈13:1 sin perder legibilidad ni dejar de pasar AAA */
+
+/* ===== Estilo «Comodidad» (Opciones › Panel de monitoreo): para muchas horas seguidas =====
+   Se apaga con el interruptor: el atributo data-gv-comfort deja de estar y todo vuelve a como era. */
 html.dark[data-gv-comfort] {
   --foreground: #e6e6e6;
   --card-foreground: #e6e6e6;

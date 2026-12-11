@@ -66,6 +66,10 @@ import { createObservationTip } from './observation-tip';
 import { createInterventionNotes } from './intervention-notes';
 import { onlyActiveAccounts } from '../shared/event-alerts';
 import { copyText, createWhatsappPicker } from './whatsapp-picker';
+import { createLeader } from './leader';
+
+/** Hasta cuándo se recuerda «Espacio N» al usar Alt+Shift (dos semanas desde v0.87.0). */
+const ALT_SHIFT_HINT_UNTIL = Date.parse('2026-12-25T23:59:59-03:00');
 import { createApiRequester } from './account-index';
 import { installPanelHide } from './panel-hide';
 import { guard, watchDom } from './runtime';
@@ -95,6 +99,8 @@ const MAX_SHORTCUT_DIGIT = 9;
 function main(): void {
   // Ajustes que se leen en el momento (la foto la mantiene settings-sync.ts)
   const keysOn = (): boolean => settingsNow().shortcutsEnabled;
+  const leaderOn = (): boolean => settingsNow().leaderKey;
+  let altShiftHinted = false;
   const roundOn = (): boolean => settingsNow().callRound;
   const autoOn = (): boolean => settingsNow().autoRound;
   const autoMode = (): AutoMode => settingsNow().autoRoundMode;
@@ -229,6 +235,13 @@ function main(): void {
     },
     events: (id) => dataStore.events(id),
     copy: (text) => copyText(text),
+    toast,
+  });
+  // Espacio + tecla (tecla líder, ver shared/leader.ts): reutiliza los mismos comandos y sus mismas condiciones
+  const leader = createLeader({
+    scope: () => (!leaderOn() ? null : currentAccountId() ? 'cuenta' : events.active() ? 'panel' : null),
+    blocked: () => modalOpen() || dialogOpen(),
+    run: (command, event) => runCommand(command, event),
     toast,
   });
   const round = createCallRound({
@@ -546,6 +559,7 @@ function main(): void {
     if (closeSelected.onKey(event)) return;
     if (closeWheel.onKey(event)) return;
     if (whatsapp.onKey(event)) return;
+    if (leader.onKey(event)) return;
     const command = classifyKey(keyOf(event));
     if (command) runCommand(command, event);
   });
@@ -574,7 +588,14 @@ function main(): void {
       }
       // Alt + Shift solos, en una cuenta: copia el nombre del último contacto. Sin consumir: el sistema la usa para el idioma
       case 'copyLastContact':
-        if (currentAccountId()) void copyLastContact();
+        if (currentAccountId()) {
+          void copyLastContact();
+          // Alt+Shift cambia el idioma del teclado en Windows: el atajo nuevo es Espacio N (Alt+Shift sigue andando)
+          if ((event.key === 'Shift' || event.key === 'Alt') && !altShiftHinted && Date.now() < ALT_SHIFT_HINT_UNTIL) {
+            altShiftHinted = true;
+            window.setTimeout(() => toast('Nuevo: Espacio N copia el nombre (Alt+Shift cambia el idioma en Windows)'), 1600);
+          }
+        }
         return;
       // Flechas sobre los eventos del panel (escribiendo en un campo o dentro de un menú no son nuestras)
       case 'arrow':
@@ -690,6 +711,7 @@ function main(): void {
   window.addEventListener('blur', () => {
     // Alt+Tab: se pierde el keyup
     root.removeAttribute(ALT_ATTR);
+    leader.cancel();
     void closePeek();
   });
   // Si usás el mouse, la marca del teclado ya no tiene sentido

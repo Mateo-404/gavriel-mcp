@@ -509,6 +509,17 @@ try {
   await key('keyDown', 'Escape', 'Escape', 27, 0); await key('keyUp', 'Escape', 'Escape', 27, 0);
   await sleep(200);
   out.whatsapp.cerrada = await evalJs("document.querySelectorAll('.gv-wa').length");
+  // --- Tecla líder: Espacio, esperar (aparece el menú) y W abre los mismos mensajes; la página no se desplaza
+  await evalJs("document.activeElement?.blur?.(); window.scrollTo(0, 0)");
+  await key('keyDown', ' ', 'Space', 32, 0, ' '); await key('keyUp', ' ', 'Space', 32, 0);
+  await sleep(650);
+  out.leader = { menu: await evalJs("document.querySelector('.gv-leader')?.textContent ?? ''"), scroll: await evalJs('window.scrollY') };
+  await key('keyDown', 'w', 'KeyW', 87, 0, 'w'); await key('keyUp', 'w', 'KeyW', 87, 0);
+  await sleep(300);
+  out.leader.wa = await evalJs("document.querySelectorAll('.gv-wa').length");
+  out.leader.menuDespues = await evalJs("document.querySelectorAll('.gv-leader').length");
+  await key('keyDown', 'Escape', 'Escape', 27, 0); await key('keyUp', 'Escape', 'Escape', 27, 0);
+  await sleep(200);
   // --- Resolución en los eventos: una tarjeta con «Intervención [id]» recibe la línea con la resolución (un solo GET, recortado)
   await evalJs(`document.body.insertAdjacentHTML('beforeend', '<div id="evcard"><div class="r1"><span>Intervención</span> <span>[cmxc1ww2rwu85qk5oh0ql7jap]</span></div><div class="r2"><span>Intervención</span> <span>[cmxc1ww2rwu85qk5oh0ql7jap]</span></div></div>')`);
   await sleep(1500);
@@ -621,6 +632,10 @@ assert.deepEqual(out.whatsapp.items.slice(0, 2), ['bur', 'pow'], '«,» debía s
 assert.equal(out.whatsapp.items.length, 10, 'debían estar las 10 plantillas');
 assert.ok(out.whatsapp.preview.includes('* Zona 6: Escalera (PMD85)'), 'el mensaje debía traer la zona del evento');
 assert.equal(out.whatsapp.cerrada, 0, 'Esc debía cerrar los mensajes');
+assert.match(out.leader.menu, /Mensajes de WhatsApp/, 'Espacio y esperar: aparece el menú de la tecla líder');
+assert.equal(out.leader.scroll, 0, 'Espacio no debe desplazar la página');
+assert.equal(out.leader.wa, 1, 'Espacio W debía abrir los mensajes de WhatsApp');
+assert.equal(out.leader.menuDespues, 0, 'el menú se cierra al elegir');
 assert.equal(out.ivnotes.lineas.length, 2, 'cada fila de intervención debía tener su resolución');
 assert.match(out.ivnotes.lineas[0], /nsr por apagado/);
 assert.match(out.ivnotes.lineas[0], /Operadora Uno/);

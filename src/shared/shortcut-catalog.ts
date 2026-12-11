@@ -39,6 +39,18 @@ export const SHORTCUTS: readonly Shortcut[] = [
     chord: false,
     description: 'Recorren los eventos. La primera flecha marca el primer evento de la columna de la izquierda. También funcionan con Shift. Sin mover la mano de la fila base: J abajo, K arriba, H y L cambian de columna (como en Vim; escribiendo en un campo son letras).',
   },
+  {
+    scope: 'panel',
+    keys: ['Espacio', '1…9 · F 1…9'],
+    chord: false,
+    description: 'Tecla líder (como en Neovim): Espacio y después 1 a 9 abre el evento N; Espacio F y un número activa o quita el filtro N. Si dudás aparece el menú. Esc cancela.',
+  },
+  {
+    scope: 'cuenta',
+    keys: ['Espacio', '1…9 · C · N · W · X'],
+    chord: false,
+    description: 'Tecla líder, fuera de un campo: Espacio y 1 a 9 llama al contacto N, C copia «Estimado/a cliente», N copia el nombre del último llamado, W abre WhatsApp y X la rueda de cierre. Si dudás un instante aparece el menú con las opciones. Se apaga en Ajustes.',
+  },
   { scope: 'panel', keys: ['Enter'], chord: false, description: 'Abre el evento marcado.' },
   {
     scope: 'panel',

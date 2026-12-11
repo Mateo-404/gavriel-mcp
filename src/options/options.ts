@@ -44,6 +44,7 @@ const SWITCH_IDS: Record<Exclude<SwitchKey, 'muteEnabled'>, string> = {
   closeWheel: 'opt-closewheel',
   interventionNotes: 'opt-ivnotes',
   whatsappPicker: 'opt-whatsapp',
+  leaderKey: 'opt-leader',
   observationTip: 'opt-obstip',
   alarmOnlyNew: 'opt-alarmnew',
 };
