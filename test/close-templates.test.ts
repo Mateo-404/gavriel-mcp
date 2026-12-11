@@ -48,7 +48,10 @@ describe('plantillas de cierre', () => {
   test('las letras de los atajos de Text Blaze (e, w, b, r, s) y los números abren la misma plantilla, sin importar mayúsculas', () => {
     expect(templateByKey('e')?.label).toBe('Error de cliente');
     expect(templateByKey('E')?.label).toBe('Error de cliente');
-    expect(templateByKey('w')?.n).toBe(5);
+    expect(templateByKey('w')?.n).toBe(10); // .w de Text Blaze = «Notificado»
+    expect(templateByKey('m')?.n).toBe(5);
+    expect(templateByKey('v')?.n).toBe(9);
+    expect(templateByKey('0')?.n).toBe(10);
     expect(templateByKey('b')?.n).toBe(6);
     expect(templateByKey('r')?.n).toBe(7);
     expect(templateByKey('s')?.n).toBe(8);
@@ -62,12 +65,13 @@ describe('plantillas de cierre', () => {
     for (const k of keys) expect(k).toMatch(/^[a-z]$/);
   });
 
-  test('son ocho, numeradas de 1 a 8, y la 1 es «Cliente todo ok»', () => {
-    expect(CLOSE_TEMPLATES.map((t) => t.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  test('son diez, numeradas de 1 a 10 (la 10 con 0), y la 1 es «Cliente todo ok»', () => {
+    expect(CLOSE_TEMPLATES.map((t) => t.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(templateByNumber(1)).toMatchObject({ label: 'Cliente todo ok', code: '22', withName: true, text: 'Cliente indica que se encuentra Todo en Orden, otorgó la Clave de manera Correcta.' });
     expect(templateByNumber(6)?.label).toBe('Llama al titular');
-    expect(templateByNumber(9)).toBeNull();
-    expect(templateByNumber(0)).toBeNull();
+    expect(templateByNumber(9)).toMatchObject({ code: '22', withName: false, text: 'No se detectaron anomalías durante el proceso de verificación de video.' });
+    expect(templateByNumber(0)).toMatchObject({ n: 10, code: '21', withName: false, text: 'Cliente Notificado mediante WhatsApp.' });
+    expect(templateByNumber(11)).toBeNull();
   });
 
   test('los números de los atajos de Text Blaze se respetan: 1 todo ok, 2 «2 rondas», 3 «corroborar»', () => {
@@ -76,7 +80,7 @@ describe('plantillas de cierre', () => {
   });
 
   test('cada plantilla encuentra exactamente una categoría real', () => {
-    const expected: Record<number, string> = { 1: 'c22', 2: 'c21', 3: 'c21', 4: 'c22', 5: 'c22', 6: 'c21', 7: 'c90', 8: 'c90' };
+    const expected: Record<number, string> = { 1: 'c22', 2: 'c21', 3: 'c21', 4: 'c22', 5: 'c22', 6: 'c21', 7: 'c90', 8: 'c90', 9: 'c22', 10: 'c21' };
     for (const t of CLOSE_TEMPLATES) expect(pickCategoryByCode(REAL, t.code)?.id).toBe(expected[t.n]!);
   });
 
