@@ -26,6 +26,7 @@ const OWN = [
   '.gv-upd',
   '.gv-ivres',
   '.gv-wa',
+  '.gv-leader',
   '[data-gv-hint]',
   '.gv-toast',
   '.gv-callcard',
