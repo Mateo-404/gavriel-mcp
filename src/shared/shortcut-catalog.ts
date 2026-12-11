@@ -25,7 +25,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
     scope: 'cuenta',
     keys: ['.'],
     chord: false,
-    description: 'Rueda de cierre con plantillas: 1 a 7 cierra la intervención al instante con su categoría y resolución («NOMBRE → texto») y vuelve al panel. Esc o «.» la cierra sin hacer nada.',
+    description: 'Rueda de cierre con plantillas: 1 a 9 y 0 (o la letra de su atajo de Text Blaze) cierran la intervención al instante con su categoría y resolución («NOMBRE → texto») y vuelve al panel. Esc o «.» la cierra sin hacer nada.',
   },
   {
     scope: 'cuenta',
@@ -50,7 +50,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
     scope: 'panel',
     keys: ['Alt', 'Shift', '1…9'],
     chord: true,
-    description: 'Activa o desactiva el filtro N por tipo de evento (los botones de colores bajo el buscador), de izquierda a derecha. Alternativa sin Shift: Alt+Q, W, R, T, Y, U, I, O, P.',
+    description: 'Activa o desactiva el filtro N por tipo de evento (los botones de colores bajo el buscador), de izquierda a derecha. Alternativa sin Shift, desde el 2: Alt+W, R, T, Y, U, I, O, P (Alt+Q es cortar).',
   },
   {
     scope: 'panel',
@@ -124,7 +124,13 @@ export const SHORTCUTS: readonly Shortcut[] = [
     keys: ['Ctrl', 'Enter'],
     chord: true,
     description:
-      'Con un diálogo abierto (Cerrar intervención, Dejar en observación, Procesar masivo…) aprieta su botón principal, incluso escribiendo en un campo; si falta completar algo, avisa. Sin diálogo: corta la llamada en curso al instante (llama a la función de colgar del softphone, sin abrir el panel), atiende una entrante o llama desde el marcador. Sin llamada, en una cuenta intervenida, abre «Cerrar intervención» con el cursor en Resolución.',
+      'Con un diálogo abierto (Cerrar intervención, Dejar en observación, Procesar masivo…) aprieta su botón principal, incluso escribiendo en un campo; si falta completar algo, avisa. Sin diálogo y sin llamada: atiende una entrante o llama desde el marcador. En una cuenta intervenida abre «Cerrar intervención» con el cursor en Resolución, también durante una llamada. Nunca corta una llamada (para eso, Alt+Q).',
+  },
+  {
+    scope: 'llamadas',
+    keys: ['Alt', 'Q'],
+    chord: true,
+    description: 'Corta la llamada en curso al instante, desde cualquier pantalla y aunque estés escribiendo. Es la única tecla que corta (Alt+Enter corta y llama al siguiente de la ronda).',
   },
 ];
 

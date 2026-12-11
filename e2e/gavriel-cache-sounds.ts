@@ -483,8 +483,14 @@ try {
   out.mic.conClic = await micView();
   await altM(); // silenciado otra vez: debe quedar así al colgar y reactivarse solo
   out.mic.silenciado = await micView();
+  // Ctrl+Enter en llamada ya no corta: solo recuerda Alt+Q (11/12/2026)
   await key('keyDown', 'Control', 'ControlLeft', 17, 2); await key('keyDown', 'Enter', 'Enter', 13, 2);
   await key('keyUp', 'Enter', 'Enter', 13, 2); await key('keyUp', 'Control', 'ControlLeft', 17, 0);
+  await sleep(500);
+  out.mic.ctrlEnterEnLlamada = { clicks: await evalJs('window.__sipClicks'), aviso: await toast() };
+  // Alt+Q corta
+  await key('keyDown', 'Alt', 'AltLeft', 18, 1); await key('keyDown', 'q', 'KeyQ', 81, 1);
+  await key('keyUp', 'q', 'KeyQ', 81, 1); await key('keyUp', 'Alt', 'AltLeft', 18, 0);
   await sleep(500);
   out.mic.trasColgar = await micView();
   out.sipClicks = await evalJs('window.__sipClicks');
@@ -601,7 +607,9 @@ assert.equal(out.mic.conAltM.enabled, false, 'Alt+M debía silenciar la pista de
 assert.equal(out.mic.conAltM.pressed, 'true');
 assert.equal(out.mic.conClic.enabled, true, 'el clic en el botón debía reactivarlo');
 assert.equal(out.mic.silenciado.enabled, false);
-assert.equal(out.mic.trasColgar.enabled, true, 'al colgar el micrófono debe volver a quedar activo');
+assert.equal(out.mic.ctrlEnterEnLlamada.clicks.hangup, 0, 'Ctrl+Enter en llamada NO debe cortar');
+assert.match(out.mic.ctrlEnterEnLlamada.aviso, /Alt\+Q/, 'Ctrl+Enter en llamada debe recordar Alt+Q');
+assert.equal(out.mic.trasColgar.enabled, true, 'al colgar (Alt+Q) el micrófono debe volver a quedar activo');
 assert.equal(out.mic.trasColgar.button, false, 'sin llamada no hay botón');
 assert.equal(out.dial.escrito, '347', 'los dígitos debían escribirse solos en el marcador (y la letra no)');
 assert.equal(out.dial.otro, '9', 'con otro campo enfocado, el número va a ese campo');

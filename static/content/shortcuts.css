@@ -194,7 +194,7 @@ html[data-gv-alt] .gv-kbd[data-gv-altonly] {
 
 @media (max-width: 760px) { .gv-rr-label { display: none; } .gv-rr-name { max-width: 140px; } }
 
-/* Rueda de cierre con plantillas («.» en la cuenta, ver close-wheel.ts): ocho plantillas en círculo, con los colores del tema de
+/* Rueda de cierre con plantillas («.» en la cuenta, ver close-wheel.ts): diez plantillas en elipse, con los colores del tema de
    Gavriel y la pastilla del color de la categoría. */
 .gv-wheel {
   position: fixed; inset: 0; z-index: 2147483000;

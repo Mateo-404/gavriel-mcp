@@ -19,11 +19,12 @@ export function parseContactName(cardText: string): string {
  * (Alt+Q = filtro 1, Alt+W = 2, Alt+R = 3…). Se saltea la E, la D y la F: Chrome las usa con Alt.
  * Sirven donde Alt+Shift choca con el cambio de idioma del teclado de Windows.
  */
-export const FILTER_LETTER_CODES: readonly string[] = ['KeyQ', 'KeyW', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP'];
+export const FILTER_LETTER_CODES: readonly string[] = ['', 'KeyW', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO', 'KeyP'];
 
 /** Número de filtro (1–9) de una tecla de letra Alt+Q…; null si no corresponde. */
 export function filterFromLetterCode(code: string): number | null {
-  const index = FILTER_LETTER_CODES.indexOf(code);
+  // la Q es Alt+Q (cortar): su lugar queda vacío y el filtro 1 sigue con Alt+Shift+1
+  const index = code ? FILTER_LETTER_CODES.indexOf(code) : -1;
   return index === -1 ? null : index + 1;
 }
 

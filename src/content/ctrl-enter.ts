@@ -4,13 +4,15 @@
  * de prioridad:
  *
  *  1. un diálogo abierto → confirmarlo (tiene prioridad sobre todo lo demás);
- *  2. llamada en curso → cortarla;
- *  3. llamada entrante → atenderla;
- *  4. número escrito en el marcador (con el foco ahí) → marcar;
+ *  2. sin llamada en curso: llamada entrante → atenderla; número escrito en el marcador (con el foco ahí) → marcar;
  *  5. en el panel, sin escribir ni menú abierto: tarjetas seleccionadas → cierre rápido; si no, filtro activo → «Procesar masivo»;
- *  6. sin escribir ni diálogo abierto, en una cuenta intervenida → abrir «Cerrar intervención».
+ *  6. sin escribir ni diálogo abierto, en una cuenta intervenida → abrir «Cerrar intervención»;
+ *  7. en llamada y nada de lo anterior → solo avisar «Para cortar: Alt+Q».
+ *
+ * Ctrl+Enter NUNCA corta una llamada (11/12/2026, pedido del usuario): «cortar» tenía prioridad sobre «cerrar» y en llamada
+ * cerrar una intervención o un cierre masivo cortaba la llamada (error de modo). Cortar es irreversible: tiene su tecla, Alt+Q.
  */
-export type PrimaryAction = 'confirm' | 'hangup' | 'answer' | 'dial' | 'closeSelected' | 'bulk' | 'close';
+export type PrimaryAction = 'confirm' | 'hangup' | 'answer' | 'dial' | 'closeSelected' | 'bulk' | 'close' | 'hangupHint';
 
 export interface PlanProbe {
   /** Hay un diálogo con botón principal. */
@@ -36,14 +38,15 @@ export interface PlanProbe {
 
 export function planPrimary(probe: PlanProbe): PrimaryAction | null {
   if (probe.dialogPrimary()) return 'confirm';
-  if (probe.calling()) return 'hangup';
-  if (probe.answer()) return 'answer';
-  if (probe.dialReady()) return 'dial';
+  const calling = probe.calling();
+  // En llamada no se atiende otra ni se marca con la misma tecla (dejaría la actual en espera)
+  if (!calling && probe.answer()) return 'answer';
+  if (!calling && probe.dialReady()) return 'dial';
   if (probe.panelActive() && !probe.editing() && !probe.modal()) {
     if (probe.hasSelection()) return 'closeSelected';
     if (probe.bulkButton()) return 'bulk';
   }
   // Nunca mientras escribís en un campo ni con un diálogo abierto (podría ser el Ctrl+Enter de otro formulario)
   if (!probe.editing() && !probe.modal() && probe.closeButton()) return 'close';
-  return null;
+  return calling ? 'hangupHint' : null;
 }
