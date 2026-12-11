@@ -5,6 +5,8 @@
  */
 import { DEFAULT_SETTINGS, FRIENDLY_SOUND_NAMES, SWITCH_DEFAULTS, type Settings, type SwitchKey } from '../shared/constants';
 import { SCOPE_TITLES, shortcutsFor, type Shortcut, type ShortcutScope } from '../shared/shortcut-catalog';
+import { USAGE_KEY, sanitizeUsage } from '../shared/shortcut-usage';
+import { usageRows } from '../shared/shortcut-usage-labels';
 import { ALERT_LABELS, ALERT_TYPES } from '../shared/event-alerts';
 import { readSettings, touches, writeSettings } from '../shared/storage';
 import { installSearch } from './search';
@@ -109,6 +111,17 @@ function renderCatalog(): void {
     catalog.append(group);
   }
 }
+
+/** Uso de cada atajo (solo números; ver shared/shortcut-usage.ts). */
+async function renderUsage(): Promise<void> {
+  const list = $('usage-list');
+  const rows = usageRows(sanitizeUsage((await chrome.storage.local.get(USAGE_KEY))[USAGE_KEY]));
+  list.replaceChildren(
+    ...(rows.length ? rows.map((r) => element('li', undefined, `${r.label}: ${r.count}`)) : [element('li', undefined, 'Todavía no hay datos (se guardan cada minuto).')]),
+  );
+}
+$('usage').addEventListener('toggle', () => void renderUsage());
+$('usage-reset').addEventListener('click', () => void chrome.storage.local.remove(USAGE_KEY).then(renderUsage));
 
 // ---------- Interruptores ----------
 

@@ -50,7 +50,13 @@
         </label>
 
         <div class="catalog" id="catalog" aria-label="Lista de atajos"></div>
-        <p class="note">En Windows, <kbd>Alt</kbd>+<kbd>Shift</kbd> también cambia el idioma del teclado si tenés más de uno instalado. Se desactiva en Configuración, Hora e idioma, Teclado.</p>
+        <p class="note">En Windows, <kbd>Alt</kbd>+<kbd>Shift</kbd> también cambia el idioma del teclado si tenés más de uno instalado: para copiar el nombre usá <kbd>Espacio</kbd> <kbd>N</kbd>.</p>
+        <details class="usage" id="usage">
+          <summary>Cuánto usás cada atajo</summary>
+          <p class="note">Solo la cantidad de veces, guardada en esta PC (nada de cuentas ni horarios). Sirve para decidir qué atajos quedan.</p>
+          <ol id="usage-list"></ol>
+          <button type="button" class="btn btn-quiet" id="usage-reset">Poner en cero</button>
+        </details>
       </section>
 
       <section id="cuenta" class="block" aria-labelledby="h-cuenta">
