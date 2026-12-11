@@ -155,7 +155,10 @@ export function createCloseWheel(deps: CloseWheelDeps): CloseWheel {
     CLOSE_TEMPLATES.forEach((t, i) => {
       const slice = el(doc, 'button', 'gv-wheel-slice');
       slice.type = 'button';
-      slice.style.setProperty('--a', `${(i * 360) / CLOSE_TEMPLATES.length}deg`);
+      // En elipse (más ancha que alta): con 10 porciones de 190 px, en círculo se tocaban las de arriba y abajo
+      const angle = (i * 2 * Math.PI) / CLOSE_TEMPLATES.length;
+      slice.style.setProperty('--x', `${Math.round(Math.sin(angle) * 340)}px`);
+      slice.style.setProperty('--y', `${Math.round(-Math.cos(angle) * 272)}px`);
       slice.style.setProperty('--c', t.color);
       slice.append(el(doc, 'span', 'gv-wheel-n', keyOf(t)), el(doc, 'span', 'gv-wheel-label', t.label), el(doc, 'span', 'gv-wheel-cat', `${t.code} · ${CATEGORY_SHORT[t.code]}`));
       if (t.key) slice.append(el(doc, 'kbd', 'gv-wheel-key', t.key.toUpperCase()));

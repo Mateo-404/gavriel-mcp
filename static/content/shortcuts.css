@@ -220,8 +220,8 @@ html[data-gv-alt] .gv-kbd[data-gv-altonly] {
 .gv-wheel-help { margin-top: 4px; font-size: 10px; color: var(--muted-foreground, #a1a1a1); opacity: 0.8; }
 .gv-wheel-help.is-preview { font-size: 12px; line-height: 1.35; opacity: 1; color: var(--card-foreground, var(--foreground, #fafafa)); text-wrap: balance; }
 .gv-wheel-slice {
-  position: absolute; left: 50%; top: 50%; width: 206px; min-height: 52px; margin: 0; padding: 7px 10px 7px 12px; box-sizing: border-box;
-  transform: translate(-50%, -50%) rotate(var(--a)) translateY(-264px) rotate(calc(var(--a) * -1));
+  position: absolute; left: 50%; top: 50%; width: 190px; min-height: 48px; margin: 0; padding: 6px 9px 6px 11px; box-sizing: border-box;
+  transform: translate(calc(-50% + var(--x, 0px)), calc(-50% + var(--y, 0px)));
   display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "n label label" "n cat key"; column-gap: 9px; align-items: center; text-align: left;
   border: 1px solid var(--border, rgba(255, 255, 255, 0.12)); border-left: 3px solid var(--c, #5297ff); border-radius: var(--radius, 8px);
   background: var(--card, #171717); color: var(--card-foreground, var(--foreground, #fafafa));
