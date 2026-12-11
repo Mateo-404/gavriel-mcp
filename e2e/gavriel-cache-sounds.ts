@@ -619,7 +619,7 @@ assert.match(out.ivnotes.lineas[0], /Operadora Uno/);
 assert.doesNotMatch(out.ivnotes.lineas[0], /CALLE SECRETA|op@x.com/, 'no debe cruzar nada más que lo que se muestra');
 assert.equal(out.ivnotes.debajo, 'gv-ivres', 'la resolución va justo debajo de la fila de la intervención');
 assert.equal(out.ivnotes.pedidos, 1, 'dos filas de la misma intervención: un solo pedido');
-assert.equal(out.wheel.abierta, 8, '«.» dentro de una cuenta debía abrir la rueda con ocho plantillas');
+assert.equal(out.wheel.abierta, 10, '«.» dentro de una cuenta debía abrir la rueda con diez plantillas');
 assert.deepEqual(out.wheel.patches, [{ path: '/api/interventions/int-acc1', body: { currentStatus: 'closed', categoryId: 'c90', resolution: 'Dispositivo Restaura la Comunicación Correctamente.' } }], 'el 8 debía cerrar con la categoría 90 y su resolución');
 assert.equal(out.wheel.ruta, '/monitoring-panel', 'tras cerrar debía volver al panel');
 assert.equal(out.wheel.misma, 'misma-pagina', 'volver al panel no debe recargar la página');
