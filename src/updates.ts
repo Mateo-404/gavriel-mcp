@@ -5,6 +5,8 @@ import { isRecord } from './shared/schema';
 
 /** Ajustes › Actualizaciones en modo «instalar ya» (lo pide el aviso de Gavriel). */
 export const UPDATE_PAGE = 'options/options.html#actualizar-auto';
+/** Ajustes › Atajos (lo pide «?» en Gavriel). */
+export const SHORTCUTS_PAGE = 'options/options.html#atajos';
 
 export function installUpdateCheck(): void {
   const run = (): void => void checkUpdate(false);
@@ -13,6 +15,7 @@ export function installUpdateCheck(): void {
   // El aviso dentro de Gavriel no puede escribir archivos: pide abrir la página que sí puede
   chrome.runtime.onMessage.addListener((message: unknown, sender) => {
     if (isRecord(message) && message.type === 'gv-open-update' && fromGavriel(sender)) void chrome.tabs.create({ url: chrome.runtime.getURL(UPDATE_PAGE) });
+    if (isRecord(message) && message.type === 'gv-open-shortcuts' && fromGavriel(sender)) void chrome.tabs.create({ url: chrome.runtime.getURL(SHORTCUTS_PAGE) });
     return false;
   });
 }

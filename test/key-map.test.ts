@@ -66,3 +66,11 @@ describe('H J K L como flechas (Vim)', () => {
     expect(classifyKey(k('j', 'KeyJ', { altKey: true }))?.kind).not.toBe('arrow');
   });
 });
+
+describe('«?» abre la hoja de atajos', () => {
+  test('con o sin Shift (según el teclado), pero no con Ctrl o Alt', () => {
+    expect(classifyKey(k('?', 'Minus', { shiftKey: true }))?.kind).toBe('help');
+    expect(classifyKey(k('?', 'Slash', { shiftKey: true }))?.kind).toBe('help');
+    expect(classifyKey(k('?', 'Slash', { ctrlKey: true, shiftKey: true }))).toBeNull();
+  });
+});
