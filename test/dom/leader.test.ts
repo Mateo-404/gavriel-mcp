@@ -70,3 +70,35 @@ describe('buscador para «/»', () => {
     expect(findSearchBox()?.id).toBe('s');
   });
 });
+
+describe('botón principal para Ctrl+Enter', () => {
+  const rects = () => {
+    for (const el of document.querySelectorAll<HTMLElement>('button')) el.getClientRects = () => [{}] as unknown as DOMRectList;
+  };
+  test('el único verde con texto, sin contar el teléfono flotante; con dos, ninguno', async () => {
+    const { findPagePrimary } = await import('../../src/content/page');
+    history.pushState(null, '', '/tickets');
+    document.body.innerHTML = '<button class="bg-primary" id="n">Nuevo Ticket</button><div class="fixed"><button class="bg-primary">Teléfono</button></div><button class="bg-primary" aria-label="x"></button>';
+    rects();
+    expect(findPagePrimary()?.id).toBe('n');
+    document.body.insertAdjacentHTML('beforeend', '<button class="bg-primary">Otro</button>');
+    rects();
+    expect(findPagePrimary()).toBeNull();
+  });
+  test('escribiendo en un buscador, el «Buscar» de al lado', async () => {
+    const { findPagePrimary } = await import('../../src/content/page');
+    history.pushState(null, '', '/tickets');
+    document.body.innerHTML = '<div><input id="q"><button id="b">Buscar</button></div><button class="bg-primary">Nuevo</button>';
+    rects();
+    (document.getElementById('q') as HTMLInputElement).focus();
+    expect(findPagePrimary()?.id).toBe('b');
+  });
+});
+
+test('en el panel y en la cuenta no hay botón principal (Ctrl+Enter ya tiene lo suyo)', async () => {
+  const { findPagePrimary } = await import('../../src/content/page');
+  history.pushState(null, '', '/monitoring-panel/account-analysis?accountId=x');
+  document.body.innerHTML = '<button class="bg-primary">Nuevo</button>';
+  expect(findPagePrimary()).toBeNull();
+  history.pushState(null, '', '/monitoring-panel');
+});

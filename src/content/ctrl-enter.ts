@@ -12,7 +12,7 @@
  * Ctrl+Enter NUNCA corta una llamada (11/12/2026, pedido del usuario): «cortar» tenía prioridad sobre «cerrar» y en llamada
  * cerrar una intervención o un cierre masivo cortaba la llamada (error de modo). Cortar es irreversible: tiene su tecla, Alt+Q.
  */
-export type PrimaryAction = 'confirm' | 'hangup' | 'answer' | 'dial' | 'closeSelected' | 'bulk' | 'close' | 'hangupHint';
+export type PrimaryAction = 'confirm' | 'hangup' | 'answer' | 'dial' | 'closeSelected' | 'bulk' | 'close' | 'page' | 'hangupHint';
 
 export interface PlanProbe {
   /** Hay un diálogo con botón principal. */
@@ -34,6 +34,8 @@ export interface PlanProbe {
   bulkButton: () => boolean;
   /** Hay botón «Cerrar intervención» (cuenta intervenida). */
   closeButton: () => boolean;
+  /** Botón principal de la pantalla (Nuevo Ticket, Buscar…; ver page.ts findPagePrimary). Opcional. */
+  pageButton?: () => boolean;
 }
 
 export function planPrimary(probe: PlanProbe): PrimaryAction | null {
@@ -42,11 +44,14 @@ export function planPrimary(probe: PlanProbe): PrimaryAction | null {
   // En llamada no se atiende otra ni se marca con la misma tecla (dejaría la actual en espera)
   if (!calling && probe.answer()) return 'answer';
   if (!calling && probe.dialReady()) return 'dial';
-  if (probe.panelActive() && !probe.editing() && !probe.modal()) {
+  let modalSeen: boolean | undefined;
+  const modal = (): boolean => (modalSeen ??= probe.modal());
+  if (probe.panelActive() && !probe.editing() && !modal()) {
     if (probe.hasSelection()) return 'closeSelected';
     if (probe.bulkButton()) return 'bulk';
   }
   // Nunca mientras escribís en un campo ni con un diálogo abierto (podría ser el Ctrl+Enter de otro formulario)
-  if (!probe.editing() && !probe.modal() && probe.closeButton()) return 'close';
+  if (!probe.editing() && !modal() && probe.closeButton()) return 'close';
+  if (!modal() && probe.pageButton?.()) return 'page';
   return calling ? 'hangupHint' : null;
 }

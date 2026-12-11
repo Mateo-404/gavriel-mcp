@@ -5,7 +5,7 @@ import { type PlanProbe, type PrimaryAction, planPrimary } from '../src/content/
 function screen(on: Partial<Record<keyof PlanProbe, boolean>> = {}) {
   const asked: string[] = [];
   const probe = Object.fromEntries(
-    (['dialogPrimary', 'calling', 'answer', 'dialReady', 'panelActive', 'editing', 'modal', 'hasSelection', 'bulkButton', 'closeButton'] as const).map((key) => [
+    (['dialogPrimary', 'calling', 'answer', 'dialReady', 'panelActive', 'editing', 'modal', 'hasSelection', 'bulkButton', 'closeButton', 'pageButton'] as const).map((key) => [
       key,
       () => (asked.push(key), on[key] === true),
     ]),
@@ -75,6 +75,20 @@ describe('Ctrl+Enter: qué hace según la pantalla', () => {
     // sin nada que hacer sí se consultan todas, una vez cada una como mucho en el camino del panel
     const idle = screen({});
     planPrimary(idle.probe);
-    expect(idle.asked).toEqual(['dialogPrimary', 'calling', 'answer', 'dialReady', 'panelActive', 'editing', 'modal', 'closeButton']);
+    expect(idle.asked).toEqual(['dialogPrimary', 'calling', 'answer', 'dialReady', 'panelActive', 'editing', 'modal', 'closeButton', 'pageButton']);
+  });
+});
+
+describe('Ctrl+Enter: botón principal de la pantalla', () => {
+  const base = { dialogPrimary: () => false, calling: () => false, answer: () => false, dialReady: () => false, panelActive: () => false, editing: () => false, modal: () => false, hasSelection: () => false, bulkButton: () => false, closeButton: () => false };
+  test('sin nada más, aprieta el botón principal (Nuevo Ticket, Buscar); en llamada también, sin cortar', () => {
+    expect(planPrimary({ ...base, pageButton: () => true })).toBe('page');
+    expect(planPrimary({ ...base, calling: () => true, pageButton: () => true })).toBe('page');
+    expect(planPrimary({ ...base, pageButton: () => false })).toBeNull();
+  });
+  test('lo de siempre gana: diálogo, cerrar intervención; con un menú abierto, nada', () => {
+    expect(planPrimary({ ...base, dialogPrimary: () => true, pageButton: () => true })).toBe('confirm');
+    expect(planPrimary({ ...base, closeButton: () => true, pageButton: () => true })).toBe('close');
+    expect(planPrimary({ ...base, modal: () => true, pageButton: () => true })).toBeNull();
   });
 });
