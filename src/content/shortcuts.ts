@@ -70,7 +70,7 @@ import { copyText, createWhatsappPicker } from './whatsapp-picker';
 import { createLeader } from './leader';
 import { USAGE_KEY, type Usage, mergeUsage } from '../shared/shortcut-usage';
 
-/** Hasta cuándo se recuerda «Espacio N» al usar Alt+Shift (dos semanas desde v0.87.0). */
+/** Hasta cuándo se recuerda «N» al usar Alt+Shift (dos semanas desde v0.87.0). */
 const ALT_SHIFT_HINT_UNTIL = Date.parse('2026-12-25T23:59:59-03:00');
 import { createApiRequester } from './account-index';
 import { installPanelHide } from './panel-hide';
@@ -263,9 +263,9 @@ function main(): void {
     copy: (text) => copyText(text),
     toast,
   });
-  // Espacio + tecla (tecla líder, ver shared/leader.ts): reutiliza los mismos comandos y sus mismas condiciones
+  // G + letra: ir a otra pantalla (ver shared/leader.ts)
   const leader = createLeader({
-    scope: () => (!leaderOn() ? null : currentAccountId() ? 'cuenta' : events.active() ? 'panel' : 'global'),
+    enabled: leaderOn,
     blocked: () => modalOpen() || dialogOpen(),
     run: (command, event) => {
       runCommand(command, event);
@@ -387,17 +387,17 @@ function main(): void {
       if (events.active()) {
         // Lista de eventos del panel: Alt+N abre el evento N (columna por columna)
         events.numbered().forEach((card, index) => {
-          wanted.set(card.el, { text: `Alt+${index + 1}`, lead: String(index + 1), place: 'inside', altOnly: true, corner: true });
+          wanted.set(card.el, { text: String(index + 1), place: 'inside', altOnly: false, corner: true });
         });
         panel.filters().forEach((chip, index) => {
-          wanted.set(chip, { text: `Alt+⇧${index + 1} · Alt+${FILTER_KEYS[index]}`, lead: `F${index + 1}`, place: 'inside', altOnly: true });
+          wanted.set(chip, { text: `Alt+⇧${index + 1} · Alt+${FILTER_KEYS[index]}`, place: 'inside', altOnly: true });
         });
         const clear = panel.clearButton();
         if (clear && !modalOpen()) wanted.set(clear, { text: 'Esc', place: 'inside', altOnly: false });
       } else {
         for (const contact of visibleContacts()) {
           if (contact.position > MAX_SHORTCUT_DIGIT) continue;
-          wanted.set(contact.badgeHost, { text: `Alt+${contact.position}`, lead: String(contact.position), place: 'before', altOnly: true });
+          wanted.set(contact.badgeHost, { text: String(contact.position), place: 'before', altOnly: false });
         }
       }
       const back = currentAccountId() ? backButton() : null;
@@ -574,6 +574,10 @@ function main(): void {
 
   // ---------- Teclado ----------
 
+  /** Escribiendo (campo con foco), o con un menú o diálogo abierto: las teclas solas son de la página. */
+  const typing = (event: KeyboardEvent): boolean =>
+    isEditable(event.target) || isEditable(document.activeElement) || modalOpen() || dialogOpen();
+
   const consume = (event: KeyboardEvent): void => {
     event.preventDefault();
     event.stopPropagation();
@@ -594,7 +598,13 @@ function main(): void {
     runCommand(command, event);
     // Se cuenta solo si el atajo actuó (consumió la tecla); copiar el nombre y mantener Alt no la consumen a propósito
     if (event.defaultPrevented || ((command.kind === 'copyLastContact' || command.kind === 'altHold') && currentAccountId())) {
-      countUse(command.kind === 'arrow' && command.letter ? 'arrow:letter' : command.kind);
+      countUse(
+        command.kind === 'arrow' && command.letter
+          ? 'arrow:letter'
+          : ('bare' in command && command.bare) || (command.kind === 'dialDigit' && !dialInput())
+            ? `${command.kind}:key`
+            : command.kind,
+      );
     }
   });
 
@@ -617,17 +627,34 @@ function main(): void {
         if (input && visible(input) && !isEditable(event.target) && !modalOpen() && document.activeElement !== input) {
           consume(event);
           typeDigit(input, command.digit);
+          return;
+        }
+        // Número solo, fuera de un campo y sin el marcador a la vista: en el panel abre el evento N, en la cuenta llama al contacto N
+        const n = Number(command.digit);
+        if (n < 1 || typing(event)) return;
+        if (events.active()) {
+          consume(event);
+          openEvent(n);
+        } else if (currentAccountId()) {
+          consume(event);
+          void callContact(n);
         }
         return;
       }
       // Alt + Shift solos, en una cuenta: copia el nombre del último contacto. Sin consumir: el sistema la usa para el idioma
       case 'copyLastContact':
+        if (command.bare) {
+          if (!currentAccountId() || typing(event)) return;
+          consume(event);
+          void copyLastContact();
+          return;
+        }
         if (currentAccountId()) {
           void copyLastContact();
-          // Alt+Shift cambia el idioma del teclado en Windows: el atajo nuevo es Espacio N (Alt+Shift sigue andando)
+          // Alt+Shift cambia el idioma del teclado en Windows: el atajo nuevo es N (Alt+Shift sigue andando)
           if ((event.key === 'Shift' || event.key === 'Alt') && !altShiftHinted && Date.now() < ALT_SHIFT_HINT_UNTIL) {
             altShiftHinted = true;
-            window.setTimeout(() => toast('Nuevo: Espacio N copia el nombre (Alt+Shift cambia el idioma en Windows)'), 1600);
+            window.setTimeout(() => toast('Nuevo: N copia el nombre (Alt+Shift cambia el idioma en Windows)'), 1600);
           }
         }
         return;
@@ -650,6 +677,7 @@ function main(): void {
         return;
       // Alt + C en una cuenta: «Estimado/a cliente» + nombre y dirección
       case 'copyClient':
+        if (command.bare && typing(event)) return;
         if (currentAccountId()) {
           consume(event);
           void copyClientMessage();
@@ -729,7 +757,7 @@ function main(): void {
           void chrome.runtime.sendMessage({ type: 'gv-open-shortcuts' }).catch(() => toast('Recargá la página para abrir los atajos'));
         }
         return;
-      // «/» o Espacio /: foco en el buscador de la pantalla (el de Gavriel; en la lista de cuentas, «Búsqueda general»)
+      // «/»: foco en el buscador de la pantalla (el de Gavriel; en la lista de cuentas, «Búsqueda general»)
       case 'focusSearch': {
         if (isEditable(event.target) || dialogOpen()) return;
         const box = findSearchBox();
@@ -739,12 +767,24 @@ function main(): void {
         box.select();
         return;
       }
-      // Espacio G + letra: otra pantalla sin recargar (la página no se recarga: no corta llamadas ni rondas)
+      // G + letra: otra pantalla sin recargar (la página no se recarga: no corta llamadas ni rondas)
       case 'goto':
         consume(event);
         if (location.pathname !== command.path) spaNavigate(command.path);
         return;
-      // Espacio T + N: la pestaña N de la cuenta (Eventos, Contactos…), con foco en ella para seguir con las flechas
+      // (sin tecla propia desde v0.91: queda para el futuro) la pestaña N de la cuenta (Eventos, Contactos…), con foco en ella para seguir con las flechas
+      // «T» / Shift+T: pestaña siguiente / anterior de la cuenta
+      case 'nextTab': {
+        if (!currentAccountId() || typing(event)) return;
+        const tabs = [...document.querySelectorAll<HTMLElement>('[role="tablist"] [role="tab"]')].filter((t) => t.offsetParent !== null);
+        if (tabs.length === 0) return;
+        consume(event);
+        const at = tabs.findIndex((t) => t.getAttribute('aria-selected') === 'true');
+        const tab = tabs[(at + (command.back ? -1 : 1) + tabs.length) % tabs.length]!;
+        tab.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+        tab.focus({ preventScroll: true });
+        return;
+      }
       case 'accountTab': {
         const tabs = [...document.querySelectorAll<HTMLElement>('[role="tablist"] [role="tab"]')].filter((t) => t.offsetParent !== null);
         const tab = tabs[command.position - 1];

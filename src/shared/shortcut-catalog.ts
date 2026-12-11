@@ -41,15 +41,21 @@ export const SHORTCUTS: readonly Shortcut[] = [
   },
   {
     scope: 'panel',
-    keys: ['Espacio', '1…9 · F 1…9'],
+    keys: ['1…9'],
     chord: false,
-    description: 'Tecla líder (como en Neovim): Espacio y después 1 a 9 abre el evento N; Espacio F y un número activa o quita el filtro N. Si dudás aparece el menú. Esc cancela.',
+    description: 'Una sola tecla, fuera de un campo: abre el evento N (el número se ve en la esquina de cada tarjeta). Escribiendo en el buscador son números.',
   },
   {
     scope: 'cuenta',
-    keys: ['Espacio', '1…9 · C · N · W · X'],
+    keys: ['1…9'],
     chord: false,
-    description: 'Tecla líder, fuera de un campo: Espacio y 1 a 9 llama al contacto N, C copia «Estimado/a cliente», N copia el nombre del último llamado, W abre WhatsApp y X la rueda de cierre. Si dudás un instante aparece el menú con las opciones. Se apaga en Ajustes.',
+    description: 'Una sola tecla, fuera de un campo: llama al contacto N (el número se ve al lado de cada contacto). Con el marcador abierto, los números van al marcador. Escribiendo son números.',
+  },
+  {
+    scope: 'cuenta',
+    keys: ['C · N · W · X · T'],
+    chord: false,
+    description: 'Teclas solas, fuera de un campo: C copia «Estimado/a cliente», N copia el nombre del último llamado, W abre WhatsApp (también «,»), X la rueda de cierre (también «.»), T pasa a la pestaña siguiente (Shift+T, la anterior). Escribiendo son letras.',
   },
   { scope: 'panel', keys: ['Enter'], chord: false, description: 'Abre el evento marcado.' },
   {
@@ -140,7 +146,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   },
   {
     scope: 'llamadas',
-    keys: ['Espacio', 'G', 'P · C · E · M · T · V · S · D · I · O'],
+    keys: ['G', 'P · C · E · M · T · V · S · D · O · I'],
     chord: false,
     description: 'Ir a otra pantalla sin el mouse ni recargar (no corta llamadas ni la ronda): P panel, C cuentas, E monitor de eventos, M mapa, T tickets, V video, S servicios técnicos, D dashboard, I inicio, O monitoreo. Funciona en todas las pantallas.',
   },
@@ -149,12 +155,6 @@ export const SHORTCUTS: readonly Shortcut[] = [
     keys: ['/'],
     chord: false,
     description: 'Fuera de un campo: lleva el cursor al buscador de la pantalla (panel, cuentas…) y selecciona lo escrito. Esc sale del campo.',
-  },
-  {
-    scope: 'cuenta',
-    keys: ['Espacio', 'T', '1…9'],
-    chord: false,
-    description: 'Va a la pestaña N de la cuenta (de izquierda a derecha) y deja el foco en ella: después ← → cambian de pestaña.',
   },
   {
     scope: 'llamadas',

@@ -20,11 +20,11 @@ export interface KeyLike {
 export type KeyCommand =
   | { kind: 'media' }
   | { kind: 'dialDigit'; digit: string }
-  | { kind: 'copyLastContact' }
+  | { kind: 'copyLastContact'; bare?: boolean }
   | { kind: 'arrow'; key: ArrowKey; letter?: boolean }
   | { kind: 'filter'; position: number | null; letter: boolean }
   | { kind: 'altHold' }
-  | { kind: 'copyClient' }
+  | { kind: 'copyClient'; bare?: boolean }
   | { kind: 'mute' }
   | { kind: 'roundNext' }
   | { kind: 'altDigit'; position: number }
@@ -37,7 +37,9 @@ export type KeyCommand =
   | { kind: 'help' }
   | { kind: 'focusSearch' }
   | { kind: 'goto'; path: string }
-  | { kind: 'accountTab'; position: number };
+  | { kind: 'accountTab'; position: number }
+  /** «T»: la pestaña siguiente de la cuenta (Shift+T, la anterior). */
+  | { kind: 'nextTab'; back: boolean };
 
 /** Convierte un KeyboardEvent en lo único que la tabla mira. */
 export const keyOf = (e: KeyboardEvent): KeyLike => ({
@@ -50,6 +52,14 @@ export const keyOf = (e: KeyboardEvent): KeyLike => ({
   isComposing: e.isComposing,
   altGraph: e.getModifierState('AltGraph'),
 });
+
+/** Letras solas (fila de arriba e izquierda, lejos de H J K L). G (ir a…) la maneja leader.ts. */
+const SINGLE: Readonly<Record<string, KeyCommand>> = {
+  KeyC: { kind: 'copyClient', bare: true },
+  KeyN: { kind: 'copyLastContact', bare: true },
+  KeyW: { kind: 'whatsapp' },
+  KeyX: { kind: 'closeWheel' },
+};
 
 /** Fila base de Vim: H izquierda, J abajo, K arriba, L derecha. */
 const VIM_ARROWS: Readonly<Record<string, ArrowKey>> = { KeyH: 'ArrowLeft', KeyJ: 'ArrowDown', KeyK: 'ArrowUp', KeyL: 'ArrowRight' };
@@ -65,6 +75,12 @@ export function classifyKey(k: KeyLike): KeyCommand | null {
   if (!alt && !ctrl && isArrowKey(key)) return { kind: 'arrow', key };
   // H J K L como en Vim (fila base, sin mover la mano a las flechas): solo letras solas, por posición física
   if (!alt && !ctrl && !shift && VIM_ARROWS[code]) return { kind: 'arrow', key: VIM_ARROWS[code]!, letter: true };
+  // Una sola letra, sin modificadores (como en Gmail): solo actúan fuera de los campos (lo decide shortcuts.ts)
+  if (!alt && !ctrl && !shift) {
+    const single = SINGLE[code];
+    if (single) return single;
+  }
+  if (!alt && !ctrl && code === 'KeyT') return { kind: 'nextTab', back: shift };
   if (altOnly && shift) return { kind: 'filter', position: shiftedDigit(code, key), letter: false };
   if (shift && key === '?' && !alt && !ctrl) return { kind: 'help' };
   if (shift && key === '/' && !alt && !ctrl) return { kind: 'focusSearch' };
