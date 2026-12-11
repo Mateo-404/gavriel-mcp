@@ -20,7 +20,7 @@ export const FILE_BUDGET: Record<string, number> = {
   'content/shortcuts.css': 9.5 * KB, // 8,0 KB (con la rueda de cierre); 8,8 KB en v0.80.0 (WhatsApp y resoluciones)
 };
 /** Tope del total de JS (todo `dist/`), en bytes. Medido ≈ 97 KB; 117,3 KB en v0.78.0. */
-export const TOTAL_JS_BUDGET = 131 * KB; // 127,4 KB en v0.80.0
+export const TOTAL_JS_BUDGET = 134 * KB; // 127,4 KB en v0.80.0; 131,1 KB en v0.88.0 (Alt+Q, tecla líder, «?»)
 
 const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {

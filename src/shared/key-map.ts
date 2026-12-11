@@ -33,7 +33,8 @@ export type KeyCommand =
   | { kind: 'ctrlEnter' }
   | { kind: 'closeWheel' }
   | { kind: 'whatsapp' }
-  | { kind: 'hangup' };
+  | { kind: 'hangup' }
+  | { kind: 'help' };
 
 /** Convierte un KeyboardEvent en lo único que la tabla mira. */
 export const keyOf = (e: KeyboardEvent): KeyLike => ({
@@ -62,6 +63,7 @@ export function classifyKey(k: KeyLike): KeyCommand | null {
   // H J K L como en Vim (fila base, sin mover la mano a las flechas): solo letras solas, por posición física
   if (!alt && !ctrl && !shift && VIM_ARROWS[code]) return { kind: 'arrow', key: VIM_ARROWS[code]!, letter: true };
   if (altOnly && shift) return { kind: 'filter', position: shiftedDigit(code, key), letter: false };
+  if (shift && key === '?' && !alt && !ctrl) return { kind: 'help' };
   if (shift) return null;
   // Alt+Q: cortar la llamada (la única tecla que corta; antes de los filtros: en el panel Alt+Q era el filtro 1)
   if (altOnly && code === 'KeyQ') return { kind: 'hangup' };
@@ -82,6 +84,8 @@ export function classifyKey(k: KeyLike): KeyCommand | null {
   if (ctrl && !alt && key === 'Enter') return { kind: 'ctrlEnter' };
   // «.» solo (también el del teclado numérico): la rueda de cierre con plantillas
   if (!alt && !ctrl && (key === '.' || code === 'Period' || (code === 'NumpadDecimal' && key === ','))) return { kind: 'closeWheel' };
+  // «?» (Shift+la tecla que sea, según el teclado): la hoja de atajos
+  if (!alt && !ctrl && key === '?') return { kind: 'help' };
   // «,» solo (la tecla de la coma, no la del teclado numérico, que es la rueda): mensajes de WhatsApp para el cliente
   if (!alt && !ctrl && key === ',' && code === 'Comma') return { kind: 'whatsapp' };
   return null;

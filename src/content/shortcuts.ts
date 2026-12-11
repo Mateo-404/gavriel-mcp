@@ -688,6 +688,13 @@ function main(): void {
         }
         return;
       }
+      // «?» fuera de un campo: Ajustes › Atajos en otra pestaña (la de Gavriel no se toca)
+      case 'help':
+        if (!isEditable(event.target) && !dialogOpen()) {
+          consume(event);
+          void chrome.runtime.sendMessage({ type: 'gv-open-shortcuts' }).catch(() => toast('Recargá la página para abrir los atajos'));
+        }
+        return;
       case 'hangup': {
         // Alt+Q corta siempre que haya llamada, aunque estés escribiendo (es la única tecla que corta)
         if (!isCalling()) return;

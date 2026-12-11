@@ -140,6 +140,12 @@ export const SHORTCUTS: readonly Shortcut[] = [
   },
   {
     scope: 'llamadas',
+    keys: ['?'],
+    chord: false,
+    description: 'Fuera de un campo: abre esta lista de atajos en otra pestaña (la de Gavriel queda como está).',
+  },
+  {
+    scope: 'llamadas',
     keys: ['Alt', 'Q'],
     chord: true,
     description: 'Corta la llamada en curso al instante, desde cualquier pantalla y aunque estés escribiendo. Es la única tecla que corta (Alt+Enter corta y llama al siguiente de la ronda).',
