@@ -255,3 +255,15 @@ export function createPage() {
 }
 
 export type Page = ReturnType<typeof createPage>;
+
+/**
+ * Buscador de la pantalla actual (para «/»): el campo visible cuyo texto de ayuda dice «Buscar…» o «Búsqueda…»
+ * («Buscar por cuenta o evento» en el panel, «Búsqueda general» en Cuentas). Fuera de diálogos y de lo nuestro.
+ */
+export function findSearchBox(doc: Document = document): HTMLInputElement | null {
+  const inputs = [...doc.querySelectorAll<HTMLInputElement>('input:not([type="hidden"]):not([disabled])')].filter(
+    (i) => i.offsetParent !== null && !i.closest('[role="dialog"], [role="alertdialog"], [class^="gv-"], [class*=" gv-"]'),
+  );
+  const label = (i: HTMLInputElement): string => `${i.placeholder} ${i.getAttribute('aria-label') ?? ''} ${i.type}`;
+  return inputs.find((i) => /busc|búsq|search/i.test(label(i))) ?? null;
+}

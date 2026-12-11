@@ -29,13 +29,31 @@ describe('tecla líder (Espacio + tecla)', () => {
   });
 
   test('cada entrada del menú lleva a un comando (el menú no promete nada que no exista)', () => {
-    for (const scope of ['cuenta', 'panel'] as const) {
+    const codeOf = (k: string): [string, string] => (k === '1…9' ? ['Digit5', '5'] : k === '/' ? ['Digit7', '/'] : [`Key${k.toUpperCase()}`, k]);
+    for (const scope of ['cuenta', 'panel', 'global'] as const) {
       for (const entry of LEADER_MAP[scope]) {
-        const code = entry.key === '1…9' ? 'Digit5' : `Key${entry.key.toUpperCase()}`;
-        const step = leaderStep(scope, '', code);
+        const step = leaderStep(scope, '', ...codeOf(entry.key));
         expect('miss' in step).toBe(false);
-        for (const sub of entry.next ?? []) expect('done' in leaderStep(scope, entry.key, sub.key === '1…9' ? 'Digit5' : `Key${sub.key.toUpperCase()}`)).toBe(true);
+        for (const sub of entry.next ?? []) expect('done' in leaderStep(scope, entry.key, ...codeOf(sub.key))).toBe(true);
       }
     }
+  });
+});
+
+describe('tecla líder: ir a, pestañas y buscador', () => {
+  test('Espacio G + letra va a la pantalla, en cualquier pantalla', () => {
+    for (const scope of ['cuenta', 'panel', 'global'] as const) {
+      expect('group' in leaderStep(scope, '', 'KeyG')).toBe(true);
+      expect(leaderStep(scope, 'g', 'KeyP')).toEqual({ done: { kind: 'goto', path: '/monitoring-panel' } });
+      expect(leaderStep(scope, 'g', 'KeyC')).toEqual({ done: { kind: 'goto', path: '/accounts' } });
+      expect(leaderStep(scope, 'g', 'KeyZ')).toEqual({ miss: true });
+    }
+  });
+
+  test('Espacio / busca (por el carácter, según el teclado); Espacio T N solo en la cuenta', () => {
+    expect(leaderStep('global', '', 'Digit7', '/')).toEqual({ done: { kind: 'focusSearch' } });
+    expect(leaderStep('cuenta', 't', 'Digit2')).toEqual({ done: { kind: 'accountTab', position: 2 } });
+    expect(leaderStep('panel', '', 'KeyT')).toEqual({ miss: true });
+    expect(leaderStep('global', '', 'Digit1')).toEqual({ miss: true });
   });
 });

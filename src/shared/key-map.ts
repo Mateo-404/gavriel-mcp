@@ -34,7 +34,10 @@ export type KeyCommand =
   | { kind: 'closeWheel' }
   | { kind: 'whatsapp' }
   | { kind: 'hangup' }
-  | { kind: 'help' };
+  | { kind: 'help' }
+  | { kind: 'focusSearch' }
+  | { kind: 'goto'; path: string }
+  | { kind: 'accountTab'; position: number };
 
 /** Convierte un KeyboardEvent en lo único que la tabla mira. */
 export const keyOf = (e: KeyboardEvent): KeyLike => ({
@@ -64,6 +67,7 @@ export function classifyKey(k: KeyLike): KeyCommand | null {
   if (!alt && !ctrl && !shift && VIM_ARROWS[code]) return { kind: 'arrow', key: VIM_ARROWS[code]!, letter: true };
   if (altOnly && shift) return { kind: 'filter', position: shiftedDigit(code, key), letter: false };
   if (shift && key === '?' && !alt && !ctrl) return { kind: 'help' };
+  if (shift && key === '/' && !alt && !ctrl) return { kind: 'focusSearch' };
   if (shift) return null;
   // Alt+Q: cortar la llamada (la única tecla que corta; antes de los filtros: en el panel Alt+Q era el filtro 1)
   if (altOnly && code === 'KeyQ') return { kind: 'hangup' };
@@ -86,6 +90,8 @@ export function classifyKey(k: KeyLike): KeyCommand | null {
   if (!alt && !ctrl && (key === '.' || code === 'Period' || (code === 'NumpadDecimal' && key === ','))) return { kind: 'closeWheel' };
   // «?» (Shift+la tecla que sea, según el teclado): la hoja de atajos
   if (!alt && !ctrl && key === '?') return { kind: 'help' };
+  // «/» (como en Gmail, GitHub, YouTube): foco en el buscador de la pantalla
+  if (!alt && !ctrl && key === '/') return { kind: 'focusSearch' };
   // «,» solo (la tecla de la coma, no la del teclado numérico, que es la rueda): mensajes de WhatsApp para el cliente
   if (!alt && !ctrl && key === ',' && code === 'Comma') return { kind: 'whatsapp' };
   return null;
