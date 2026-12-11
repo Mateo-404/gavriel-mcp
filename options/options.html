@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ajustes de Gavriel Tools</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-inner">
+      <img class="logo" src="../logo.svg" alt="Gavriel">
+      <span class="tag">Tools</span>
+      <h1>Ajustes</h1>
+      <div class="search">
+        <i class="search-icon" aria-hidden="true">⌕</i>
+        <input type="search" id="q" placeholder="Buscar un ajuste: tipografía, sonido, ronda…" aria-label="Buscar un ajuste" autocomplete="off" spellcheck="false">
+        <kbd class="search-key" aria-hidden="true">/</kbd>
+      </div>
+      <p class="saved" id="saved" role="status" aria-live="polite"></p>
+    </div>
+    <div class="wrap"><p class="q-count" id="q-count" role="status" aria-live="polite"></p></div>
+  </header>
+
+  <div class="wrap layout">
+    <nav class="toc" aria-label="Secciones de esta página">
+      <a href="#atajos">Atajos de teclado</a>
+      <a href="#cuenta">Al abrir una cuenta</a>
+      <a href="#llamada">Durante una llamada</a>
+      <a href="#panel">Panel de monitoreo</a>
+      <a href="#avisos">Avisos</a>
+      <a href="#ronda">Ronda de llamadas</a>
+      <a href="#musica">Música</a>
+      <a href="#sonidos">Sonidos</a>
+      <a href="#mantenimiento">Mantenimiento</a>
+    </nav>
+
+    <main class="content">
+      <section id="atajos" class="block" aria-labelledby="h-atajos">
+        <h2 id="h-atajos">Atajos de teclado</h2>
+        <p class="lead">Funcionan en app.gavriel.com.ar. Los números <kbd>Alt+N</kbd> de cada contacto o evento se ven solo mientras mantenés <kbd>Alt</kbd>.</p>
+
+        <label class="row" for="keys">
+          <span class="row-text">
+            <strong>Usar atajos de teclado</strong>
+            <small id="keys-state">Cargando…</small>
+          </span>
+          <input type="checkbox" id="keys" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+
+        <div class="catalog" id="catalog" aria-label="Lista de atajos"></div>
+        <p class="note">En Windows, <kbd>Alt</kbd>+<kbd>Shift</kbd> también cambia el idioma del teclado si tenés más de uno instalado: para copiar el nombre usá <kbd>N</kbd>.</p>
+        <details class="usage" id="usage">
+          <summary>Cuánto usás cada atajo</summary>
+          <p class="note">Solo la cantidad de veces, guardada en esta PC (nada de cuentas ni horarios). Sirve para decidir qué atajos quedan.</p>
+          <ol id="usage-list"></ol>
+          <button type="button" class="btn btn-quiet" id="usage-reset">Poner en cero</button>
+        </details>
+      </section>
+
+      <section id="cuenta" class="block" aria-labelledby="h-cuenta">
+        <h2 id="h-cuenta">Al abrir una cuenta</h2>
+        <p class="lead">Lo que la extensión deja listo apenas entrás al análisis de una cuenta. Se aplica una vez por cuenta y no vuelve a tocar nada si cambiás de pestaña.</p>
+
+        <label class="row" for="opt-contacts">
+          <span class="row-text">
+            <strong>Entrar a Contactos</strong>
+            <small>Abre la pestaña Contactos, así lo primero que ves es a quién llamar.</small>
+          </span>
+          <input type="checkbox" id="opt-contacts" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+
+        <label class="row" for="opt-secrets">
+          <span class="row-text">
+            <strong>Mostrar clave y contraclave</strong>
+            <small>Toca el ojito por vos. Solo aparece si tu usuario tiene permiso para ver la clave, y queda a la vista de quien mire tu pantalla.</small>
+          </span>
+          <input type="checkbox" id="opt-secrets" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+      </section>
+
+      <section id="llamada" class="block" aria-labelledby="h-llamada">
+        <h2 id="h-llamada">Durante una llamada</h2>
+        <p class="lead">Cuando llamás a un contacto, una tarjeta chica flota sobre el teléfono con su nombre y su descripción. Desaparece sola al cortar y vuelve con el próximo contacto.</p>
+
+        <label class="row" for="opt-callcard">
+          <span class="row-text">
+            <strong>Mostrar a quién estoy llamando</strong>
+            <small>Funciona con los atajos, con el mouse, desde el menú del teléfono y desde el marcador.</small>
+          </span>
+          <input type="checkbox" id="opt-callcard" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+      </section>
+
+      <section id="panel" class="block" aria-labelledby="h-panel">
+        <h2 id="h-panel">Panel de monitoreo</h2>
+        <p class="lead">Menos ruido visual. Solo cambia cómo se ve en tu navegador: los eventos y los sonidos siguen funcionando igual.</p>
+
+        <label class="row" for="opt-banner">
+          <span class="row-text">
+            <strong>Ocultar el aviso de alerta sonora</strong>
+            <small>Esconde la barra naranja «Alerta sonora · N pendientes» con su botón «Ver eventos».</small>
+          </span>
+          <input type="checkbox" id="opt-banner" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+
+        <label class="row" for="opt-comfort">
+          <span class="row-text">
+            <strong>Estilo Comodidad (para muchas horas seguidas)</strong>
+            <small>Tipografía a elección (Atkinson Hyperlegible Next, Inter, IBM Plex Sans o Segoe UI), blanco suave en vez de casi blanco puro, números de ancho fijo (las horas y los contadores no «bailan») y letra más grande en las tarjetas de eventos. Al apagarlo vuelve todo a como era.</small>
+          </span>
+          <input type="checkbox" id="opt-comfort" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <label class="row" for="opt-closesel">
+          <span class="row-text">
+            <strong>Cierre rápido de las cuentas seleccionadas (Ctrl+Enter)</strong>
+            <small>En el panel, seleccioná cuentas con Ctrl+clic y apretá Ctrl+Enter: aparece una ventana con la lista, la categoría 90 y la resolución «.»; con otro Ctrl+Enter se cierran todos los eventos pendientes de esas cuentas, sin entrar a cada una (máximo 20). Hace lo mismo que cerrar la intervención a mano, escribiendo en Gavriel con tu sesión. Siempre pide confirmación antes de cerrar.</small>
+          </span>
+          <input type="checkbox" id="opt-closesel" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <label class="row" for="opt-closewheel">
+          <span class="row-text">
+            <strong>Rueda de cierre con plantillas (tecla «.»)</strong>
+            <small>Dentro de una cuenta, apretá «.»: aparece una rueda con 8 plantillas de resolución. Con 1 a 8, con la letra de tu atajo de Text Blaze (E error de cliente, W WhatsApp, B titular, R receptora, S restaura) o con un clic se cierra la intervención al instante con su categoría y la resolución «NOMBRE → texto» (el nombre es el del último contacto al que llamaste) y volvés al panel. Escribe en Gavriel con tu sesión, igual que cerrar a mano, y no pide confirmación. Esc o «.» la cierra sin hacer nada.</small>
+          </span>
+          <input type="checkbox" id="opt-closewheel" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <label class="row" for="opt-leader">
+          <span class="row-text">
+            <strong>G para ir a otra pantalla</strong>
+            <small>Fuera de un campo, G y la letra de la pantalla: P panel, C cuentas, E monitor de eventos, M mapa, T tickets, V video, S servicios técnicos, D dashboard, O monitoreo, I inicio. Sin recargar la página (no corta llamadas ni la ronda). Si dudás un instante aparece el menú. Escribiendo, G es una G.</small>
+          </span>
+          <input type="checkbox" id="opt-leader" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <label class="row" for="opt-whatsapp">
+          <span class="row-text">
+            <strong>Mensajes de WhatsApp para el cliente (tecla «,»)</strong>
+            <small>Dentro de una cuenta, apretá «,»: aparecen tus 10 mensajes (bur, nsr, pow, apagado, supervisión, controles, sirena, low, bbz) ya completos con el nombre de la cuenta, la dirección y las zonas de los eventos, y arriba los que corresponden a lo que está pasando. Con 1 a 0, Enter o un clic se copia para pegarlo en WhatsApp. Lo que no se pudo completar queda como ** y te avisa. No manda nada.</small>
+          </span>
+          <input type="checkbox" id="opt-whatsapp" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <label class="row" for="opt-ivnotes">
+          <span class="row-text">
+            <strong>Resolución en los eventos de la cuenta</strong>
+            <small>En la pestaña de eventos de una cuenta, debajo de cada intervención aparece en negrita la resolución que escribieron, con la categoría y quién la cerró. Así ves rápido qué hicieron otros operadores sin entrar a «Editar cuenta › Intervenciones». Solo lee de Gavriel (una consulta liviana por intervención; las cerradas se piden una sola vez).</small>
+          </span>
+          <input type="checkbox" id="opt-ivnotes" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <label class="row" for="opt-obstip">
+          <span class="row-text">
+            <strong>Motivo de observación al pasar el mouse</strong>
+            <small>En el panel, al dejar el mouse un instante sobre un evento de «En observación» aparece un cartelito con quién lo pasó a observación, hace cuánto y qué escribió como motivo. Solo lee de Gavriel (una consulta liviana por cuenta, con caché corta).</small>
+          </span>
+          <input type="checkbox" id="opt-obstip" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <label class="row" for="opt-keys">
+          <span class="row-text">
+            <strong>Resaltar dirección, Clave y Contraclave</strong>
+            <small>En la pantalla de una cuenta: la dirección va en un bloque verde con barra de acento, la Clave en una ficha ámbar con letra grande y monoespaciada, y la Contraclave en otra (punteada si no tiene). Al apagarlo vuelve a como era.</small>
+          </span>
+          <input type="checkbox" id="opt-keys" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <div class="row row-static" id="comfort-font-row">
+          <span class="row-text">
+            <strong>Tipografía</strong>
+            <small>Atkinson Hyperlegible Next: diseñada para que no se confundan letras y números parecidos (0/O, 1/l/I). Inter: pensada para pantallas. IBM Plex Sans: muy clara en códigos. Segoe UI: la de Windows, la que ya ves en el sistema (solo existe en Windows; en otro sistema se ve otra parecida). Las tres primeras van dentro de la extensión; Segoe UI no pesa nada.</small>
+          </span>
+          <select id="opt-comfort-font" class="btn" aria-label="Tipografía">
+            <option value="atkinson">Atkinson Hyperlegible Next</option>
+            <option value="inter">Inter</option>
+            <option value="plex">IBM Plex Sans</option>
+            <option value="segoe">Segoe UI (la de Windows)</option>
+          </select>
+        </div>
+        <div class="row row-static" id="comfort-size-row">
+          <span class="row-text">
+            <strong>Tamaño del texto de los eventos</strong>
+            <small>Solo dentro del estilo Comodidad: agranda las tarjetas del panel y el historial de eventos de la cuenta, en proporción.</small>
+          </span>
+          <select id="opt-comfort-size" class="btn" aria-label="Tamaño del texto de los eventos">
+            <option value="m">Normal</option>
+            <option value="l">Grande (+7 %)</option>
+            <option value="xl">Extra grande (+14 %)</option>
+          </select>
+        </div>
+
+        <label class="row" for="opt-toasts">
+          <span class="row-text">
+            <strong>Ocultar los avisos de «listo»</strong>
+            <small>Esconde los carteles de éxito, de carga e informativos de Gavriel (por ejemplo «Se procesaron 1 cuenta(s) correctamente»). Las advertencias y los errores se siguen viendo.</small>
+          </span>
+          <input type="checkbox" id="opt-toasts" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+
+        <label class="row" for="opt-plain">
+          <span class="row-text">
+            <strong>Eventos sin fondo de color</strong>
+            <small>Quita el tinte de cada tarjeta y el recuadro naranja del evento que está sonando. Queda la franja de color a la izquierda, que indica el tipo de evento.</small>
+          </span>
+          <input type="checkbox" id="opt-plain" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+
+        <label class="row" for="opt-grid">
+          <span class="row-text">
+            <strong>Ocultar la vista Grilla</strong>
+            <small>Esconde el botón Grilla de la barra de vistas. Kanban y Mapa quedan como están.</small>
+          </span>
+          <input type="checkbox" id="opt-grid" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+
+        <label class="row" for="opt-lite">
+          <span class="row-text">
+            <strong>Modo ahorro de recursos</strong>
+            <small>Gavriel gasta menos procesador y batería: sin desenfoque detrás de los diálogos y sin animaciones que no paran (campana, parlante).</small>
+          </span>
+          <input type="checkbox" id="opt-lite" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+
+        <label class="row" for="opt-cache">
+          <span class="row-text">
+            <strong>Guardar en el navegador los archivos de Gavriel</strong>
+            <small>El servidor pide no guardar nunca sus archivos, así que cada recarga baja ~1,6 MB. Con esto, los archivos que cambian de nombre con cada versión se guardan; la página principal siempre se pide de nuevo, así que nunca se ve una versión vieja.</small>
+          </span>
+          <input type="checkbox" id="opt-cache" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+
+        <label class="row" for="opt-fonts">
+          <span class="row-text">
+            <strong>Tipografías de Gavriel desde la extensión</strong>
+            <small>Gavriel pide sus letras (Geist) a Google Fonts antes de dibujar la pantalla: un pedido externo que bloquea el inicio (~0,4 s). Con esto el pedido se bloquea y se usan copias guardadas dentro de la extensión (84 KB, licencia libre): cero pedidos a Google y nada que esperar.</small>
+          </span>
+          <input type="checkbox" id="opt-fonts" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+
+        <label class="row" for="opt-nopush">
+          <span class="row-text">
+            <strong>Bloquear las notificaciones push de Gavriel</strong>
+            <small>Gavriel se suscribe a notificaciones push (Firebase) y habla con los servidores de Google para eso. Con esto la suscripción se rechaza, la que ya existía se da de baja y los pedidos a Firebase se bloquean. Las notificaciones de esta extensión (por tipo de evento) no se tocan.</small>
+          </span>
+          <input type="checkbox" id="opt-nopush" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+
+        <label class="row" for="opt-noanim">
+          <span class="row-text">
+            <strong>Apagar todas las animaciones de Gavriel</strong>
+            <small>Quita transiciones y animaciones CSS (desplazamientos, pulsos, desvanecidos). Los indicadores de carga se conservan. No alcanza a las animaciones hechas con JavaScript o canvas.</small>
+          </span>
+          <input type="checkbox" id="opt-noanim" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+
+        <label class="row" for="opt-dedupe">
+          <span class="row-text">
+            <strong>Abrir una cuenta y las pantallas pesadas más rápido</strong>
+            <small>Gavriel pide dos veces seguidas los datos completos de la cuenta (360 KB cada vez) y la tarjeta de contactos espera al segundo pedido. Con esto el segundo se responde desde memoria (vale 10 segundos y se descarta si hay cualquier cambio). Ahorra cerca de 1 segundo al abrir un evento. También guarda 2 minutos en memoria cuatro listas pesadas que casi no cambian (cuentas de Tickets, inventario de dispositivos, marcadores del mapa y conexiones de Eventos), para no bajarlas de nuevo si volvés enseguida.</small>
+          </span>
+          <input type="checkbox" id="opt-dedupe" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+      </section>
+
+      <section id="avisos" class="block" aria-labelledby="h-avisos">
+        <h2 id="h-avisos">Avisos por tipo de evento</h2>
+        <p class="lead">Una notificación del navegador cuando entra un evento nuevo de los tipos que elijas. La extensión lee los eventos pendientes que la propia página de Gavriel ya recibe, así que <strong>necesita una pestaña de Gavriel abierta</strong> (puede estar en segundo plano o fijada). Las restauraciones no avisan, y si entran más de 5 en 30 segundos se muestran los primeros y un resumen del resto.</p>
+
+        <label class="row" for="opt-notify">
+          <span class="row-text">
+            <strong>Avisar por eventos nuevos</strong>
+            <small>Interruptor general de los avisos.</small>
+          </span>
+          <input type="checkbox" id="opt-notify" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <div class="types">
+          <label class="row" for="opt-type-BUR">
+            <span class="row-text"><strong id="opt-type-BUR-label">BUR</strong></span>
+            <input type="checkbox" id="opt-type-BUR" role="switch">
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+          <label class="row" for="opt-type-POW">
+            <span class="row-text"><strong id="opt-type-POW-label">POW</strong></span>
+            <input type="checkbox" id="opt-type-POW" role="switch">
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+          <label class="row" for="opt-type-PAN">
+            <span class="row-text"><strong id="opt-type-PAN-label">PAN</strong></span>
+            <input type="checkbox" id="opt-type-PAN" role="switch">
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+          <label class="row" for="opt-type-MED">
+            <span class="row-text"><strong id="opt-type-MED-label">MED</strong></span>
+            <input type="checkbox" id="opt-type-MED" role="switch">
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+          <label class="row" for="opt-type-INC">
+            <span class="row-text"><strong id="opt-type-INC-label">INC</strong></span>
+            <input type="checkbox" id="opt-type-INC" role="switch">
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn" id="notify-test">Probar aviso</button>
+        </div>
+        <p class="note" id="notify-test-state"></p>
+      </section>
+
+      <section id="ronda" class="block" aria-labelledby="h-ronda">
+        <h2 id="h-ronda">Ronda de llamadas</h2>
+        <p class="lead">En una cuenta, <kbd>Alt</kbd>+<kbd>Enter</kbd> llama al siguiente contacto de emergencia (y, si hay una llamada en curso, la corta y llama al siguiente). Cada contacto tiene un tilde para sacarlo de la ronda y su tarjeta cambia de color: verde llamando ahora, amarillo una llamada, rojo dos. Son dos rondas como máximo; con «Reiniciar ronda» se empieza de cero. <kbd>Alt</kbd>+<kbd>N</kbd> sigue llamando a mano al contacto N sin mover la ronda.</p>
+        <label class="row" for="opt-round">
+          <span class="row-text">
+            <strong>Activar la ronda de llamadas</strong>
+            <small>Muestra los tildes, los colores y la barra «Ronda 1 de 2» sobre los contactos de emergencia.</small>
+          </span>
+          <input type="checkbox" id="opt-round" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+
+        <p class="lead">Además, la ronda puede <strong>seguir sola</strong>: sobre los contactos de emergencia, al lado de «Reiniciar ronda», hay un botón <strong>Manual / Automático</strong>. En <strong>Automático</strong> la ronda sigue sola con la misma cuenta regresiva de 5 s (<kbd>Esc</kbd> la cancela) cuando <strong>cortás vos la llamada</strong>, cuando no conecta, cuando no hay timbrado o cuando se cumple la duración elegida. <strong>Nunca adivina si atendió una persona</strong>: si hablaste vos por el micrófono, no toca nada. Solo actúa en las llamadas que arranca <kbd>Alt</kbd>+<kbd>Enter</kbd>; <kbd>Alt</kbd>+<kbd>N</kbd>, el marcador y las llamadas entrantes no se tocan.</p>
+        <label class="row" for="opt-autoround">
+          <span class="row-text">
+            <strong>Avance automático de la ronda</strong>
+            <small>Corta y sigue solo cuando la llamada no prosperó. Se apaga acá cuando quieras.</small>
+          </span>
+          <input type="checkbox" id="opt-autoround" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <div class="row row-static">
+          <span class="row-text">
+            <strong>Duración de cada llamada</strong>
+            <small>Tiempo fijo desde que se marca: si pasa y no hablaste vos, corta y sigue con el siguiente. Antes se corta solo cuando es seguro: no conectó (ocupado, rechazada, número inexistente), tono de ocupado, o la central atendió pero la línea está en silencio total 25 s (sin timbrado).</small>
+          </span>
+          <select id="opt-autoround-seconds" class="btn" aria-label="Cuánto esperar sonando">
+            <option value="35">35 segundos</option>
+            <option value="45">45 segundos</option>
+            <option value="50">50 segundos</option>
+            <option value="60">60 segundos</option>
+            <option value="90">90 segundos</option>
+            <option value="120">2 minutos</option>
+          </select>
+        </div>
+        <div class="row row-static" id="autoround-log-row">
+          <span class="row-text">
+            <strong>Registro del avance automático</strong>
+            <small>Las últimas llamadas de la ronda: qué decidió y cómo terminó de verdad. En modo prueba, cada fila dice si habría acertado. Sin teléfonos ni nombres.</small>
+          </span>
+          <span class="row-actions">
+            <button type="button" class="btn btn-quiet" id="autoround-log-copy">Copiar diagnóstico</button>
+            <button type="button" class="btn btn-quiet" id="autoround-log-clear">Borrar registro</button>
+          </span>
+        </div>
+        <div class="log" id="autoround-log" aria-live="polite"></div>
+        <div class="row row-static" id="autoround-mode-row">
+          <span class="row-text">
+            <strong>Modo de la ronda</strong>
+            <small id="autoround-mode-help"></small>
+          </span>
+          <select id="opt-autoround-mode" class="btn" aria-label="Modo del avance automático">
+            <option value="off">Manual (Alt+Enter)</option>
+            <option value="live">Automático (sigue sola)</option>
+            <option value="test">Prueba (solo anota)</option>
+          </select>
+        </div>
+      </section>
+
+      <section id="indice" class="block" aria-labelledby="h-indice">
+        <h2 id="h-indice">Búsqueda a fondo y llamadas entrantes</h2>
+        <p class="lead">Arma un índice local de cuentas y contactos con lecturas a Gavriel, usando la misma sesión que la página (el token queda solo en la memoria de la página: no se guarda ni sale de Gavriel). Son unos 1.700 pedidos de lectura la primera vez y se refresca cada 24 horas, de a poco para no cargar el servidor. Con el índice, el buscador de Cuentas muestra resultados por abonado, teléfono, contacto y nombre, y una llamada entrante muestra a qué cuenta pertenece.</p>
+        <label class="row" for="opt-index">
+          <span class="row-text">
+            <strong>Activar el índice de cuentas</strong>
+            <small>Desactivarlo deja de pedir datos a Gavriel y oculta el desplegable y el aviso de llamada entrante.</small>
+          </span>
+          <input type="checkbox" id="opt-index" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <div class="row row-static" id="index-clear-row">
+          <span class="row-text">
+            <strong>Borrar el índice guardado</strong>
+            <small id="index-clear-status" aria-live="polite">El índice guarda nombres y teléfonos de cuentas y contactos en este Chrome. Borralo si cambia el usuario de la computadora; se vuelve a armar solo.</small>
+          </span>
+          <button type="button" class="btn btn-quiet" id="index-clear">Borrar índice</button>
+        </div>
+      </section>
+
+      <section id="mascota" class="block" aria-labelledby="h-mascota">
+        <h2 id="h-mascota">Mascota</h2>
+        <p class="lead">El bichito pixelado de Claude vive en la franja libre del centro de la barra de arriba de Gavriel. Vive en un bosque en pixel art (de noche con estrellas) y tiene vida propia: camina y se detiene a tomar café, leer, programar, pensar, meditar o dormir, y sale de excursión: anda en bici, vuela en su avioneta, pesca en el estanque o se sienta junto a la fogata. Nunca aparece de golpe en otro lado. Mientras monitoreás no deja de hacer lo suyo: cuando llamás se pone una vincha con micrófono y sigue con ella puesta, y cuando cerrás una intervención festeja un momento y sigue. Al pasarle el mouse saluda y un clic es una caricia. Es el Claude en pixel art de la terminal de Claude Code, animado cuadro a cuadro.</p>
+        <label class="row" for="opt-mascot">
+          <span class="row-text">
+            <strong>Mostrar la mascota</strong>
+            <small>Animaciones CSS dentro de cada SVG: casi no consume. Se mueve aunque «Desactivar animaciones» esté activo (es su propio interruptor).</small>
+          </span>
+          <input type="checkbox" id="opt-mascot" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+      </section>
+
+      <section id="musica" class="block" aria-labelledby="h-musica">
+        <h2 id="h-musica">Música en la barra de Gavriel</h2>
+        <p class="lead">Un reproductor junto a «Tiempo real» que controla Spotify Web o YouTube Music abiertos en otra pestaña del navegador: reproducir y pausar, anterior y siguiente, volumen, silenciar y posición. Si hay dos abiertos, elige el que suena. La app de escritorio de Spotify no se puede controlar desde una extensión.</p>
+        <label class="row" for="opt-media">
+          <span class="row-text">
+            <strong>Mostrar el reproductor</strong>
+            <small>Aparece solo cuando hay una pestaña de Spotify Web o YouTube Music abierta.</small>
+          </span>
+          <input type="checkbox" id="opt-media" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+      </section>
+
+      <section id="sonidos" class="block" aria-labelledby="h-sonidos">
+        <h2 id="h-sonidos">Sonidos</h2>
+        <p class="lead">Qué sonidos se silencian se elige desde el ícono de Gavriel Tools en la barra del navegador. Acá podés además <strong>reemplazar</strong> cualquier sonido por un archivo tuyo (mp3, wav, ogg o m4a, hasta 1,5 MB): Gavriel lo reproduce en su lugar, con las mismas repeticiones, aunque el original esté silenciado. El archivo queda guardado solo en este navegador.</p>
+        <label class="row" for="opt-alarmnew">
+          <span class="row-text">
+            <strong>Alarma solo con eventos nuevos</strong>
+            <small>Gavriel vuelve a tocar las alarmas del panel con cada refresco (cada 5 a 20 s) aunque no haya nada nuevo. Con esto suenan solo durante 40 s después de que llega un evento nuevo. Viene apagado: si tenés dudas, dejalo así (ante cualquier falla, suena igual).</small>
+          </span>
+          <input type="checkbox" id="opt-alarmnew" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <p class="summary" id="sounds-summary"></p>
+        <div class="sound-files" id="sound-files"></div>
+        <p class="note" id="sound-files-msg" role="status" aria-live="polite"></p>
+        <p class="note" id="net-status">Estado de las reglas de red: comprobando…</p>
+      </section>
+
+      <section id="actualizar" class="block" aria-labelledby="h-actualizar">
+        <h2 id="h-actualizar">Actualizaciones</h2>
+        <p class="lead">Si la extensión está instalada «sin empaquetar» en esta PC, desde acá se actualiza sin comandos: baja la versión nueva de GitHub, comprueba cada archivo y reemplaza los de la carpeta de la extensión. La primera vez hay que elegir esa carpeta; el navegador la recuerda.</p>
+        <div class="row row-static">
+          <span class="row-text">
+            <strong>Versión</strong>
+            <small id="update-status" aria-live="polite">Buscando…</small>
+          </span>
+          <button type="button" class="btn btn-quiet" id="update-check">Buscar ahora</button>
+        </div>
+        <div class="row row-static">
+          <span class="row-text">
+            <strong>Carpeta de la extensión</strong>
+            <small id="update-folder">Todavía no elegiste la carpeta de la extensión.</small>
+          </span>
+          <button type="button" class="btn btn-quiet" id="update-pick">Elegir carpeta…</button>
+        </div>
+        <div class="row row-static">
+          <span class="row-text">
+            <strong>Actualizar</strong>
+            <small>Recarga la extensión al terminar. No lo hagas en medio de una llamada o de una ronda: las pestañas de Gavriel abiertas siguen con la versión anterior hasta que las recargues (F5).</small>
+          </span>
+          <button type="button" class="btn" id="update-apply" disabled>Actualizar</button>
+        </div>
+      </section>
+
+      <section id="mantenimiento" class="block" aria-labelledby="h-mant">
+        <h2 id="h-mant">Mantenimiento</h2>
+
+        <div class="row row-static">
+          <span class="row-text">
+            <strong>Restablecer ajustes</strong>
+            <small>Vuelve los atajos y las opciones de cuenta a como vienen de fábrica. No cambia los sonidos.</small>
+          </span>
+          <div class="actions" id="reset-ask">
+            <button type="button" class="btn" id="reset">Restablecer</button>
+          </div>
+          <div class="actions" id="reset-confirm" hidden>
+            <button type="button" class="btn btn-danger" id="reset-yes">Sí, restablecer</button>
+            <button type="button" class="btn btn-quiet" id="reset-no">Cancelar</button>
+          </div>
+        </div>
+      </section>
+
+      <footer class="foot">
+        <a href="https://gavriel.app/" target="_blank" rel="noopener">gavriel.app</a>
+        <span id="version"></span>
+      </footer>
+    </main>
+  </div>
+
+  <script src="options.js"></script>
+</body>
+</html>

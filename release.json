@@ -1,0 +1,186 @@
+{
+  "version": "0.92.0",
+  "notes": "v0.92.0: Ctrl+Enter sin otra cosa que hacer aprieta el botón principal de la pantalla (Nuevo Ticket, Buscar…; escribiendo, el Buscar de al lado), con su indicador; nunca en el panel ni en la cuenta, ni si hay dos botones principales",
+  "files": [
+    {
+      "path": "background.js",
+      "size": 29808,
+      "sha256": "ad3a92025c68621afba6a4c1d820428e837ec9b48baec3f8901e92f60284a453"
+    },
+    {
+      "path": "content/bridge.js",
+      "size": 27164,
+      "sha256": "acb128a098770a3a17c481f2c1602c5fd5f88161c4ed0c18b739111bc48fb8dc"
+    },
+    {
+      "path": "content/main.js",
+      "size": 179938,
+      "sha256": "e01390b2282e84c7987caa0c8ad50082e5153474bdbdb6088c922eeaa2ff926d"
+    },
+    {
+      "path": "content/music.js",
+      "size": 7804,
+      "sha256": "1a4da8250111ff93bde53fc649da915512b62badc1fbe0a65e71888e312f46f9"
+    },
+    {
+      "path": "content/mute.js",
+      "size": 52403,
+      "sha256": "6175364da44a286d739d0d6167a53352588688f3046a4ee2bb81fa34bafa27cf"
+    },
+    {
+      "path": "content/shortcuts.css",
+      "size": 44975,
+      "sha256": "19af76b2fdc3ed7bbc63f33595af3fad6c4e43a56f9d4eb560c763e5c919245d"
+    },
+    {
+      "path": "fonts/Atkinson-LICENSE.txt",
+      "size": 4431,
+      "sha256": "aca6a428580965d2297d1b718042dd427c2a9443ece3b0d02d758e161e0c4030"
+    },
+    {
+      "path": "fonts/IBM-Plex-LICENSE.txt",
+      "size": 4456,
+      "sha256": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da"
+    },
+    {
+      "path": "fonts/Inter-LICENSE.txt",
+      "size": 4380,
+      "sha256": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a"
+    },
+    {
+      "path": "fonts/atkinson-fonts.css",
+      "size": 639,
+      "sha256": "711a0f65f01ffc802b79b24aa3ad0c00ec0bc8bd0ed58fe0c43ab10c70d0e664"
+    },
+    {
+      "path": "fonts/atkinson-latin.woff2",
+      "size": 33996,
+      "sha256": "18b2a1a39a2fa298b0ba5390aca68462669826c90925656f1c1f6796e0e1bbaf"
+    },
+    {
+      "path": "fonts/empty.css",
+      "size": 97,
+      "sha256": "e5c631e30bf82a98cacade45303fc8fe09084146100c40e9dd788d9d5a925c12"
+    },
+    {
+      "path": "fonts/gavriel-fonts.css",
+      "size": 5823,
+      "sha256": "27eb49351f46c738b22d423f08a911335ca85ce8d655df0ec9c02677044a0a0f"
+    },
+    {
+      "path": "fonts/geist-latin-ext.woff2",
+      "size": 16512,
+      "sha256": "824f485b5d26e2f2da3c2b236132ece1bc8e4e43373452950bb0e40548b4313f"
+    },
+    {
+      "path": "fonts/geist-latin.woff2",
+      "size": 29400,
+      "sha256": "19f9c92546aa300c312235e3125af1b81394d8db9a4bc4a425cd5b641d2d54e1"
+    },
+    {
+      "path": "fonts/geist-mono-latin-ext.woff2",
+      "size": 14696,
+      "sha256": "1a189eb997c3e2ece68373e387afaec9e8617424186c4b1ab3cff7c54ba6223b"
+    },
+    {
+      "path": "fonts/geist-mono-latin.woff2",
+      "size": 23128,
+      "sha256": "684ad5b531f81d43c1e8c7038262d5db7cdc1f68006e04d6c7769efa8d33c8cc"
+    },
+    {
+      "path": "fonts/inter-fonts.css",
+      "size": 591,
+      "sha256": "8c9515a5d33de61551fb0261425af2e2a3a66b0dc24cfac41d6cda00735841ea"
+    },
+    {
+      "path": "fonts/inter-latin.woff2",
+      "size": 48256,
+      "sha256": "3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62"
+    },
+    {
+      "path": "fonts/plex-fonts.css",
+      "size": 610,
+      "sha256": "7ef71a2d206dc93be3a6f7b9c81c36a5c8a3a97a42f4cc97446be416817d0943"
+    },
+    {
+      "path": "fonts/plex-sans-latin.woff2",
+      "size": 45712,
+      "sha256": "e2291e842cf5af167122a22881a740c7f2dda7716f1e8cd76680264f4a859470"
+    },
+    {
+      "path": "icons/icon128.png",
+      "size": 6871,
+      "sha256": "24e04f6e113b9c2279c2be6e00528050ffb7fc5a8d420cb4f72bbe145387e21d"
+    },
+    {
+      "path": "icons/icon16.png",
+      "size": 453,
+      "sha256": "0c9e4e40f7de11994473e91a54fdcb414e1d1c6bc4472793c03841786d20f4c1"
+    },
+    {
+      "path": "icons/icon32.png",
+      "size": 881,
+      "sha256": "1640f1a2be6bbc372d3d30d901b4efd528bcf821422485d86ca34c2b651631fd"
+    },
+    {
+      "path": "icons/icon48.png",
+      "size": 1477,
+      "sha256": "fb0ab995a8a96029f2d94ec35f6c4294343a8f2373f5138f8c58e30a9970f26f"
+    },
+    {
+      "path": "logo.svg",
+      "size": 2145,
+      "sha256": "22a8f5437d7d1de1876b5fd0f77eb889bc3e3fbab6fc3862f7296cd510f423a9"
+    },
+    {
+      "path": "manifest.json",
+      "size": 2611,
+      "sha256": "73e3a9a670faa92765b0d855ad678b1dcdf9855df75aa0bc17ba27d1283297b3"
+    },
+    {
+      "path": "options/options.css",
+      "size": 8038,
+      "sha256": "16e9e5a4ba4e8d38a3b377b15ce20728abaf8b155795c00fd3c1d744fa03057b"
+    },
+    {
+      "path": "options/options.html",
+      "size": 31880,
+      "sha256": "27c13ab569b463d398d4c9a2665486f596b98698ff4f09f55bee7d7d2c8a929c"
+    },
+    {
+      "path": "options/options.js",
+      "size": 49487,
+      "sha256": "c097f8373f68640550af4fa77458323ffd490fc82d7e42030fbc3a2d94dbc0ea"
+    },
+    {
+      "path": "popup/popup.css",
+      "size": 5191,
+      "sha256": "6270914d63789858bc3891e84ce5ff8fb2a0b98bf42775f1a79247820f5f8fdd"
+    },
+    {
+      "path": "popup/popup.html",
+      "size": 3733,
+      "sha256": "1abaf4a23a168a70cd947d68c650cabee63479924cf1eff1fa22b804640d8fc5"
+    },
+    {
+      "path": "popup/popup.js",
+      "size": 22792,
+      "sha256": "24fba17ec7f0b3727310e8909ae0e0b2190b6319557055309c17669352a987c2"
+    },
+    {
+      "path": "rules/cache.json",
+      "size": 653,
+      "sha256": "ee76e4b3e73a70fb8890947b28a273f1191d016052d0b2a39a96684d15ad20f1"
+    },
+    {
+      "path": "rules/fonts.json",
+      "size": 346,
+      "sha256": "535c6556fe21f1e1317cbb31160148c194fc36a88df0e6f20118a1842507b28c"
+    },
+    {
+      "path": "rules/push.json",
+      "size": 276,
+      "sha256": "e484075cad5618918c126db4b12fc83f075f5dc8dd36645f6eff8046b4d1075f"
+    }
+  ]
+}
