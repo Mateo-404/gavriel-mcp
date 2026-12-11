@@ -21,7 +21,7 @@ export type KeyCommand =
   | { kind: 'media' }
   | { kind: 'dialDigit'; digit: string }
   | { kind: 'copyLastContact' }
-  | { kind: 'arrow'; key: ArrowKey }
+  | { kind: 'arrow'; key: ArrowKey; letter?: boolean }
   | { kind: 'filter'; position: number | null; letter: boolean }
   | { kind: 'altHold' }
   | { kind: 'copyClient' }
@@ -47,6 +47,9 @@ export const keyOf = (e: KeyboardEvent): KeyLike => ({
   altGraph: e.getModifierState('AltGraph'),
 });
 
+/** Fila base de Vim: H izquierda, J abajo, K arriba, L derecha. */
+const VIM_ARROWS: Readonly<Record<string, ArrowKey>> = { KeyH: 'ArrowLeft', KeyJ: 'ArrowDown', KeyK: 'ArrowUp', KeyL: 'ArrowRight' };
+
 export function classifyKey(k: KeyLike): KeyCommand | null {
   if (k.metaKey || k.isComposing) return null;
   const { key, code, altKey: alt, ctrlKey: ctrl, shiftKey: shift } = k;
@@ -56,6 +59,8 @@ export function classifyKey(k: KeyLike): KeyCommand | null {
   if (!ctrl && !alt && !shift && /^[0-9]$/.test(key)) return { kind: 'dialDigit', digit: key };
   if (!ctrl && ((key === 'Shift' && alt) || (key === 'Alt' && shift))) return { kind: 'copyLastContact' };
   if (!alt && !ctrl && isArrowKey(key)) return { kind: 'arrow', key };
+  // H J K L como en Vim (fila base, sin mover la mano a las flechas): solo letras solas, por posición física
+  if (!alt && !ctrl && !shift && VIM_ARROWS[code]) return { kind: 'arrow', key: VIM_ARROWS[code]!, letter: true };
   if (altOnly && shift) return { kind: 'filter', position: shiftedDigit(code, key), letter: false };
   if (shift) return null;
   // Alt+Q: cortar la llamada (la única tecla que corta; antes de los filtros: en el panel Alt+Q era el filtro 1)

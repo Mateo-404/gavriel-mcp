@@ -578,6 +578,8 @@ function main(): void {
         return;
       // Flechas sobre los eventos del panel (escribiendo en un campo o dentro de un menú no son nuestras)
       case 'arrow':
+        // H/J/K/L: solo fuera de un campo (escribiendo son letras)
+        if (command.letter && (isEditable(event.target) || isEditable(document.activeElement))) return;
         if (events.active() && !modalOpen() && !ownsArrowKeys(event.target) && events.move(command.key)) consume(event);
         return;
       // Alt + Shift + N o Alt + Q…P: filtro N por tipo de evento (en el panel)

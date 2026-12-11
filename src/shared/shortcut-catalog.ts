@@ -35,9 +35,9 @@ export const SHORTCUTS: readonly Shortcut[] = [
   },
   {
     scope: 'panel',
-    keys: ['↑', '↓', '←', '→'],
+    keys: ['↑', '↓', '←', '→', 'J', 'K', 'H', 'L'],
     chord: false,
-    description: 'Recorren los eventos. La primera flecha marca el primer evento de la columna de la izquierda. También funcionan con Shift.',
+    description: 'Recorren los eventos. La primera flecha marca el primer evento de la columna de la izquierda. También funcionan con Shift. Sin mover la mano de la fila base: J abajo, K arriba, H y L cambian de columna (como en Vim; escribiendo en un campo son letras).',
   },
   { scope: 'panel', keys: ['Enter'], chord: false, description: 'Abre el evento marcado.' },
   {

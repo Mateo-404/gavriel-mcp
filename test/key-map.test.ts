@@ -25,6 +25,8 @@ describe('tabla de atajos', () => {
     [k('#', 'Digit3', { altKey: true, shiftKey: true }), 'filter'],
     [k('q', 'KeyQ', { altKey: true }), 'hangup'],
     [k('w', 'KeyW', { altKey: true }), 'filter'],
+    [k('j', 'KeyJ'), 'arrow'],
+    [k('l', 'KeyL'), 'arrow'],
     [k('Alt', 'AltLeft', { altKey: true }), 'altHold'],
     [k('c', 'KeyC', { altKey: true }), 'copyClient'],
     [k('m', 'KeyM', { altKey: true }), 'mute'],
@@ -50,5 +52,17 @@ describe('tabla de atajos', () => {
   test('los datos del comando salen de la tecla', () => {
     expect(classifyKey(k('2', 'Digit2', { altKey: true }))).toEqual({ kind: 'altDigit', position: 2 });
     expect(classifyKey(k('7', 'Digit7'))).toEqual({ kind: 'dialDigit', digit: '7' });
+  });
+});
+
+describe('H J K L como flechas (Vim)', () => {
+  test('letra sola → flecha, marcada como letra; con Shift, Ctrl o Alt no', () => {
+    expect(classifyKey(k('j', 'KeyJ'))).toEqual({ kind: 'arrow', key: 'ArrowDown', letter: true });
+    expect(classifyKey(k('k', 'KeyK'))).toEqual({ kind: 'arrow', key: 'ArrowUp', letter: true });
+    expect(classifyKey(k('h', 'KeyH'))).toEqual({ kind: 'arrow', key: 'ArrowLeft', letter: true });
+    expect(classifyKey(k('l', 'KeyL'))).toEqual({ kind: 'arrow', key: 'ArrowRight', letter: true });
+    expect(classifyKey(k('J', 'KeyJ', { shiftKey: true }))).toBeNull();
+    expect(classifyKey(k('j', 'KeyJ', { ctrlKey: true }))).toBeNull();
+    expect(classifyKey(k('j', 'KeyJ', { altKey: true }))?.kind).not.toBe('arrow');
   });
 });
