@@ -14,7 +14,7 @@ export const ATTR = {
   noToast: 'data-gv-notoast',
   keys: 'data-gv-keys',
   closeSel: 'data-gv-closesel',
-  /** Secuencia de la tecla líder en curso (Espacio …). */
+  /** G apretada, esperando la letra de la pantalla. */
   leader: 'data-gv-leader',
   comfort: 'data-gv-comfort',
   comfortSize: 'data-gv-comfort-size',

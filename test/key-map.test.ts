@@ -74,3 +74,19 @@ describe('«?» abre la hoja de atajos', () => {
     expect(classifyKey(k('?', 'Slash', { ctrlKey: true, shiftKey: true }))).toBeNull();
   });
 });
+
+describe('teclas solas (sin modificadores)', () => {
+  test('C copia cliente, N el nombre, W WhatsApp, X la rueda, T/Shift+T pestañas', () => {
+    expect(classifyKey(k('c', 'KeyC'))).toEqual({ kind: 'copyClient', bare: true });
+    expect(classifyKey(k('n', 'KeyN'))).toEqual({ kind: 'copyLastContact', bare: true });
+    expect(classifyKey(k('w', 'KeyW'))?.kind).toBe('whatsapp');
+    expect(classifyKey(k('x', 'KeyX'))?.kind).toBe('closeWheel');
+    expect(classifyKey(k('t', 'KeyT'))).toEqual({ kind: 'nextTab', back: false });
+    expect(classifyKey(k('T', 'KeyT', { shiftKey: true }))).toEqual({ kind: 'nextTab', back: true });
+  });
+
+  test('con Alt siguen siendo los de siempre (Alt+C copia, Alt+W filtro)', () => {
+    expect(classifyKey(k('c', 'KeyC', { altKey: true }))).toEqual({ kind: 'copyClient' });
+    expect(classifyKey(k('w', 'KeyW', { altKey: true }))?.kind).toBe('filter');
+  });
+});
