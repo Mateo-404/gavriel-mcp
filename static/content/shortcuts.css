@@ -53,6 +53,7 @@ html[data-gv-keys] :focus-visible { outline: 2px solid var(--ring, #5297ff) !imp
 .gv-mgc-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
 .gv-mgc-form, .gv-mgc-log { display: flex; gap: 8px; align-items: flex-end; }
 .gv-mgc-log { flex-direction: column; align-items: stretch; }
+.gv-mgc-form[hidden] { display: none; }
 .gv-mgc textarea { flex: 1; font: inherit; font-size: 14px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border, #2a3330); background: var(--card, #141a18); color: inherit; resize: vertical; }
 
 /* Gavriel Tools - atajos. Los indicadores viven dentro de cada componente
