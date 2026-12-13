@@ -159,8 +159,6 @@ export function createCallRound({ isCalling, accountId, repaint, auto, accountNa
   /** Último contacto tocado (para Shift+clic) y si el clic venía con Shift. */
   let anchor: { id: string; index: number } | null = null;
   let shiftClick = false;
-  /** La pastilla que envuelve al tilde (lo que se agrega a la tarjeta). */
-  const pillOf = (input: HTMLInputElement): HTMLElement => input.parentElement instanceof HTMLLabelElement ? input.parentElement : input;
 
   const stateFor = (contacts: readonly RoundContact[]): { id: string; state: RoundState } | null => {
     const id = accountId();
@@ -215,8 +213,7 @@ export function createCallRound({ isCalling, accountId, repaint, auto, accountNa
     bar?.remove();
     for (const card of decorated) {
       card.removeAttribute(ROUND_ATTR);
-      const input = checks.get(card);
-      if (input) pillOf(input).remove();
+      checks.get(card)?.remove();
     }
     decorated.clear();
   };
@@ -228,26 +225,13 @@ export function createCallRound({ isCalling, accountId, repaint, auto, accountNa
       input.type = 'checkbox';
       input.className = 'gv-round-check';
       input.setAttribute(HTML_ATTR.hint, '');
-      input.setAttribute('aria-label', 'Llamar a este contacto en la ronda');
-      // Pastilla grande «Llamar / No llamar» (antes era un tilde de 16 px en la esquina): toda ella es clickeable
-      const pill = document.createElement('label');
-      pill.className = 'gv-round-pick';
-      pill.setAttribute(HTML_ATTR.hint, '');
-      pill.title = 'Clic: llamar o no a este contacto en la ronda. Shift+clic: lo mismo para todos desde el último que tocaste';
-      const text = document.createElement('span');
-      text.className = 'gv-round-pick-text';
-      pill.append(input, text);
-      const tick = input;
-      pill.addEventListener('click', (event) => {
+      input.title = 'Incluir en la ronda de llamadas. Shift+clic: lo mismo para todos desde el último que tocaste';
+      input.setAttribute('aria-label', 'Incluir en la ronda de llamadas');
+      input.addEventListener('click', (event) => {
         event.stopPropagation(); // que no abra ni llame nada de la tarjeta
-        // El clic en la pastilla se reenvía al tilde (target = tilde, sin Shift): ese reenvío no borra el Shift del original
-        if (event.shiftKey) shiftClick = true;
-        else if (event.target !== tick) shiftClick = false;
+        shiftClick = event.shiftKey;
       });
-      // Shift sin seleccionar el texto de las tarjetas que quedan en el medio
-      pill.addEventListener('mousedown', (event) => {
-        if (event.shiftKey) event.preventDefault();
-      });
+      const tick = input;
       input.addEventListener('change', () => {
         const id = accountId();
         const at = positions.get(tick);
@@ -297,18 +281,12 @@ export function createCallRound({ isCalling, accountId, repaint, auto, accountNa
         const input = checkboxFor(contact.card, index);
         if (input.checked !== row.included) input.checked = row.included;
         input.disabled = !row.callable;
-        const pill = pillOf(input);
-        const label = !row.callable ? 'Sin teléfono' : row.included ? 'Llamar' : 'No llamar';
-        const text = pill.querySelector('.gv-round-pick-text');
-        if (text && text.textContent !== label) text.textContent = label;
-        if (pill.classList.contains('gv-off') === row.included) pill.classList.toggle('gv-off', !row.included);
-        if (!pill.isConnected || pill.parentElement !== contact.card) contact.card.append(pill);
+        if (!input.isConnected || input.parentElement !== contact.card) contact.card.append(input);
       });
       for (const card of [...decorated]) {
         if (seen.has(card)) continue;
         card.removeAttribute(ROUND_ATTR);
-        const input = checks.get(card);
-        if (input) pillOf(input).remove();
+        checks.get(card)?.remove();
         decorated.delete(card);
       }
 
