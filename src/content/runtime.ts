@@ -37,6 +37,7 @@ const OWN = [
   '.gv-round-bar',
   '.gv-round-check',
   '.gv-lock',
+  '.gv-mgc-title',
   '.gv-mutebtn',
   '.gv-hidebtn',
   '.gv-hidemenu',

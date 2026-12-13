@@ -35,6 +35,8 @@ export const ATTR = {
   hint: 'data-gv-hint',
   /** Cuadro de cámara de Gavriel que muestra el video de Miguel (miguel-video-swap.ts). */
   miguelVideo: 'data-gv-miguel-video',
+  /** <html> con la Mensajería abierta: es un módulo aparte (título propio, solo su ítem marcado en el menú). */
+  miguelChatOpen: 'data-gv-mgc-open',
   /** Elemento cliqueable de Gavriel que la extensión hizo enfocable con Tab (content/keyboard-access.ts). */
   kb: 'data-gv-kb',
   text: 'data-gv-text',

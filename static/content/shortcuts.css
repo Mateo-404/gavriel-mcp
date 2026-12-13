@@ -1,3 +1,14 @@
+/* Mensajería abierta = módulo aparte: título propio y solo su ítem marcado en el menú */
+html[data-gv-mgc-open] .layout-topbar h1:not(.gv-mgc-title), html[data-gv-mgc-open] .gv-lock { display: none !important; }
+.gv-mgc-title { display: none; }
+html[data-gv-mgc-open] .gv-mgc-title { display: block; }
+html[data-gv-mgc-open] .app-rail-item.active:not(.gv-mgc-nav) { background: transparent !important; background-image: none !important; box-shadow: none !important; border-color: transparent !important; color: rgb(229, 231, 235) !important; }
+html[data-gv-mgc-open] .app-rail-item.active:not(.gv-mgc-nav) > i { color: inherit !important; }
+html[data-gv-mgc-open] .app-rail-item.active:not(.gv-mgc-nav)::before, html[data-gv-mgc-open] .app-rail-item.active:not(.gv-mgc-nav)::after { display: none !important; }
+.gv-mgc.gv-mgc-card.gv-mgc-cut { border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+/* Calzado sobre la tarjeta de contenido de Gavriel: mismo lugar, radio, borde y fondo (parece de Gavriel) */
+.gv-mgc.gv-mgc-card { right: var(--gv-mgc-right, 0); bottom: var(--gv-mgc-bottom, 0); border: 1px solid var(--gv-mgc-cardline, var(--mgc-line)); border-radius: var(--gv-mgc-radius, 16px); background: var(--gv-mgc-cardbg, var(--mgc-bg)); overflow: hidden; --mgc-bg: var(--gv-mgc-cardbg, #1f1f1f); }
+.gv-mgc.gv-mgc-card.gv-mgc-full { right: 0; bottom: 0; border-radius: 0; border: 0; }
 .gv-lock { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; border-radius: 8px; }
 .gv-lock-armed, .gv-lock-partial { color: #E69F00; background: color-mix(in srgb, #E69F00 14%, transparent); }
 .gv-lock-disarmed { color: #56B4E9; background: color-mix(in srgb, #56B4E9 14%, transparent); }
