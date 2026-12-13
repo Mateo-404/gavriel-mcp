@@ -25,7 +25,7 @@ export type KeyCommand =
   | { kind: 'filter'; position: number | null; letter: boolean }
   | { kind: 'altHold' }
   | { kind: 'copyClient'; bare?: boolean }
-  | { kind: 'mute' }
+  | { kind: 'mute'; bare?: boolean }
   | { kind: 'roundNext' }
   | { kind: 'altDigit'; position: number }
   | { kind: 'enter' }
@@ -44,8 +44,11 @@ export type KeyCommand =
   | { kind: 'voiceMic' }
   | { kind: 'voiceDeafen' }
   | { kind: 'voiceCam' }
-  /** F: modo pistas (etiquetas para cliquear cualquier cosa con el teclado, content/keyboard-access.ts). */
-  | { kind: 'hints' };
+  /** Teclas fijas que aprietan un botón de Gavriel (shared/press-targets.ts): P teléfono; A, S, D prioridades. */
+  | { kind: 'softphone' }
+  | { kind: 'prioHigh' }
+  | { kind: 'prioMedium' }
+  | { kind: 'prioLow' };
 
 /** Convierte un KeyboardEvent en lo único que la tabla mira. */
 export const keyOf = (e: KeyboardEvent): KeyLike => ({
@@ -65,7 +68,12 @@ const SINGLE: Readonly<Record<string, KeyCommand>> = {
   KeyN: { kind: 'copyLastContact', bare: true },
   KeyW: { kind: 'whatsapp' },
   KeyX: { kind: 'closeWheel' },
-  KeyF: { kind: 'hints' },
+  KeyP: { kind: 'softphone' },
+  KeyM: { kind: 'mute', bare: true },
+  // A S D: las tres tarjetas de prioridad, en su orden en pantalla (alta, media, baja), sobre la fila base
+  KeyA: { kind: 'prioHigh' },
+  KeyS: { kind: 'prioMedium' },
+  KeyD: { kind: 'prioLow' },
 };
 
 /** Fila base de Vim: H izquierda, J abajo, K arriba, L derecha. */

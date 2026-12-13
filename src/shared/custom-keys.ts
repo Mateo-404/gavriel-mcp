@@ -19,7 +19,7 @@ export type Binding = { code: string; alt: boolean; ctrl: boolean; shift: boolea
 export type CustomKeys = Partial<Record<ActionId, Binding | null>>;
 
 export const ACTIONS = {
-  mute: { label: 'Silenciar / activar el micrófono', command: { kind: 'mute' }, defaults: 'Alt+M' },
+  mute: { label: 'Silenciar / activar el micrófono', command: { kind: 'mute' }, defaults: 'M · Alt+M' },
   hangup: { label: 'Cortar la llamada', command: { kind: 'hangup' }, defaults: 'Alt+Q' },
   roundNext: { label: 'Llamar al siguiente de la ronda', command: { kind: 'roundNext' }, defaults: 'Alt+Enter' },
   ctrlEnter: { label: 'Cerrar / confirmar (Ctrl+Enter)', command: { kind: 'ctrlEnter' }, defaults: 'Ctrl+Enter' },
@@ -30,7 +30,10 @@ export const ACTIONS = {
   media: { label: 'Pausar / seguir la música', command: { kind: 'media' }, defaults: 'Ctrl+Espacio' },
   focusSearch: { label: 'Ir al buscador', command: { kind: 'focusSearch' }, defaults: '/' },
   help: { label: 'Lista de atajos', command: { kind: 'help' }, defaults: '?' },
-  hints: { label: 'Cliquear cualquier cosa con letras (modo pistas)', command: { kind: 'hints' }, defaults: 'F' },
+  softphone: { label: 'Abrir / cerrar el teléfono', command: { kind: 'softphone' }, defaults: 'P' },
+  prioHigh: { label: 'Panel: Prioridad alta', command: { kind: 'prioHigh' }, defaults: 'A' },
+  prioMedium: { label: 'Panel: Prioridad media', command: { kind: 'prioMedium' }, defaults: 'S' },
+  prioLow: { label: 'Panel: Prioridad baja', command: { kind: 'prioLow' }, defaults: 'D' },
   voiceMic: { label: 'Meet/Discord: silenciar el micrófono', command: { kind: 'voiceMic' }, defaults: 'sin atajo' },
   voiceDeafen: { label: 'Discord: ensordecer', command: { kind: 'voiceDeafen' }, defaults: 'sin atajo' },
   voiceCam: { label: 'Meet/Discord: cámara', command: { kind: 'voiceCam' }, defaults: 'sin atajo' },
