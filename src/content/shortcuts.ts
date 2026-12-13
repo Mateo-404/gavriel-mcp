@@ -30,6 +30,9 @@ import { createCallCard } from './call-card';
 import { createCallMute } from './call-mute';
 import { createVoiceControl } from './voice-control';
 import { activate, createKeyboardAccess } from './keyboard-access';
+import { createMiguelAccount } from './miguel-account';
+import { createMiguelChat } from './miguel-chat';
+import { MIGUEL_KEY, isMiguelKey } from '../shared/miguel';
 import { PRESS_TARGETS } from '../shared/press-targets';
 import { createCallRound } from './call-round';
 import { createRoundReturn } from './round-return';
@@ -244,6 +247,22 @@ function main(): void {
   const voice = createVoiceControl({ toast });
   // Todo Gavriel con el teclado: modo pistas (F), Tab llega a lo cliqueable y Enter/Espacio lo activan
   const keyboard = createKeyboardAccess();
+  // Miguel (issues #40–#42): sin clave cargada en Ajustes › Miguel no aparece nada
+  const miguelConfigured = (): Promise<boolean> =>
+    chrome.storage.local
+      .get(MIGUEL_KEY)
+      .then((got) => isMiguelKey(got[MIGUEL_KEY]))
+      .catch(() => false);
+  const miguelAccount = createMiguelAccount({
+    accountNumber: () => {
+      const id = currentAccountId();
+      return (id && dataStore.account(id)?.accountNumber) || null;
+    },
+    configured: miguelConfigured,
+  });
+  const miguelChat = createMiguelChat({ configured: miguelConfigured, toast });
+  miguelAccount.setEnabled(true);
+  miguelChat.setEnabled(true);
   const indexFeature = createIndexFeature({ sip, repaint: () => schedule() });
   // Cierre rápido de las cuentas seleccionadas en el panel (Ctrl+clic en las tarjetas y Ctrl+Enter): ver close-selected.ts
   const closeSelected = createCloseSelected({
@@ -614,6 +633,7 @@ function main(): void {
     if (event.key !== 'Alt') cancelPeekTimer();
     if (!keysOn() || event.isComposing || event.repeat || event.metaKey) return;
     if (keyboard.onKey(event)) return; // Enter/Espacio sobre algo que hicimos enfocable con Tab
+    if (miguelAccount.onKey(event)) return; // F en las cámaras de Miguel: todas a la vez / una sola
     // Con la ventana del cierre rápido abierta, Ctrl+Enter y Esc son de ella y de nadie más
     if (closeSelected.onKey(event)) return;
     if (closeWheel.onKey(event)) return;

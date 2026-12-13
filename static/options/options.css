@@ -155,6 +155,10 @@ input:focus-visible + .switch { outline: 2px solid var(--ring); outline-offset: 
 }
 .summary strong { color: var(--fg); font-weight: 600; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.stack { display: grid; gap: 12px; margin: 12px 0; }
+.field { display: grid; gap: 6px; font-weight: 600; }
+.field input { font: inherit; font-weight: 400; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--fg); min-width: 0; }
+.field input:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .btn {
   font: inherit; font-weight: 600; padding: 8px 18px; border-radius: 50px; cursor: pointer;
   border: 1px solid var(--line); background: var(--surface-2); color: var(--fg);

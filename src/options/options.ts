@@ -13,6 +13,7 @@ import { installSearch } from './search';
 import './sound-files-ui'; // reemplazar sonidos por archivos propios
 import './auto-round-log-ui'; // registro del avance automático de la ronda
 import './index-clear-ui'; // botón «Borrar índice»
+import './miguel-ui'; // Miguel: dirección y clave personal de esta PC
 import './update-ui'; // buscar e instalar versiones nuevas sin comandos
 import './custom-keys-ui'; // atajos propios de cada usuario (teclado y mouse)
 import './voice-ui'; // permiso opcional de Meet y Discord
