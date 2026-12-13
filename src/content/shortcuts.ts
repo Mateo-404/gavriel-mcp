@@ -754,7 +754,16 @@ function main(): void {
       case 'enter': {
         // Solo abre si el foco está en la tarjeta marcada (no si estás en un botón o campo)
         const onMarkedCard = event.target === document.body || (event.target instanceof Element && event.target.hasAttribute(FOCUS_ATTR));
-        if (events.active() && !modalOpen() && events.hasFocus() && onMarkedCard && events.openFocused()) consume(event);
+        if (events.active() && !modalOpen() && events.hasFocus() && onMarkedCard && events.openFocused()) {
+          consume(event);
+          return;
+        }
+        // En la cuenta, con el foco en la página (no en un botón, enlace ni campo), sin diálogo y sin llamada en curso:
+        // arranca la ronda (o sigue con el siguiente), igual que Alt+Enter. En llamada no hace nada: nunca llama dos veces.
+        if (event.target === document.body && roundOn() && currentAccountId() && !dialogOpen() && !modalOpen() && !isCalling() && !roundNav.countdownActive()) {
+          consume(event);
+          void roundNext();
+        }
         return;
       }
       case 'escape':

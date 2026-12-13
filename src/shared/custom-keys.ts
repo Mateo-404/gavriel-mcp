@@ -21,7 +21,7 @@ export type CustomKeys = Partial<Record<ActionId, Binding | null>>;
 export const ACTIONS = {
   mute: { label: 'Silenciar / activar el micrófono', command: { kind: 'mute' }, defaults: 'M · Alt+M' },
   hangup: { label: 'Cortar la llamada', command: { kind: 'hangup' }, defaults: 'Alt+Q' },
-  roundNext: { label: 'Llamar al siguiente de la ronda', command: { kind: 'roundNext' }, defaults: 'Alt+Enter' },
+  roundNext: { label: 'Llamar al siguiente de la ronda', command: { kind: 'roundNext' }, defaults: 'Enter · Alt+Enter' },
   ctrlEnter: { label: 'Cerrar / confirmar (Ctrl+Enter)', command: { kind: 'ctrlEnter' }, defaults: 'Ctrl+Enter' },
   copyClient: { label: 'Copiar «Estimado/a cliente»', command: { kind: 'copyClient' }, defaults: 'C · Alt+C' },
   copyLastContact: { label: 'Copiar el nombre del último llamado', command: { kind: 'copyLastContact' }, defaults: 'N · Alt+Shift' },

@@ -438,8 +438,12 @@ try {
   // se destilda a Guillermo con un clic real del tilde
   await evalJs(`document.querySelectorAll('.gv-round-check')[1].click()`);
   await sleep(400);
-  await altEnter();
+  // Enter solo (foco en la página) arranca la ronda; otro Enter con la llamada en curso no hace nada
+  const enterOnPage = async () => { await evalJs('document.activeElement?.blur()'); await key('keyDown', 'Enter', 'Enter', 13, 0); await key('keyUp', 'Enter', 'Enter', 13, 0); await sleep(2200); };
+  await enterOnPage();
   out.round.llamada1 = await roundView();
+  await enterOnPage();
+  out.round.enterEnLlamada = await roundView();
   const antes = Date.now();
   await altEnterCut(); // con la llamada en curso: corta, espera 5 s y llama a la siguiente
   out.round.espera = Date.now() - antes;
@@ -629,7 +633,8 @@ assert.equal(out.musicBar.pausa.barra.play, 'Reproducir');
 assert.ok(out.musicBar.cerrada === null || out.musicBar.cerrada.hidden === true, 'al cerrar la pestaña de música el reproductor debía desaparecer');
 assert.deepEqual(out.round.inicial.checks, [true, true, true], 'todos los contactos nacen tildados');
 assert.equal(out.round.inicial.text, 'Ronda 1 de 2 · 0/3 llamados');
-assert.deepEqual(out.round.llamada1.calls, ['Paula'], 'Alt+Enter debía llamar al primero');
+assert.deepEqual(out.round.llamada1.calls, ['Paula'], 'Enter debía arrancar la ronda llamando al primero');
+assert.deepEqual(out.round.enterEnLlamada.calls, ['Paula'], 'Enter con una llamada en curso no debía hacer nada');
 assert.ok(out.round.espera >= 5000, 'tras cortar debía esperar 5 s antes de llamar al siguiente');
 assert.equal(out.round.llamada1.colors[0], 'calling', 'el que está llamando va en verde');
 assert.deepEqual(out.round.llamada2.calls, ['Paula', 'Maria'], 'con llamada en curso corta y llama al siguiente tildado (saltea a Guillermo)');
