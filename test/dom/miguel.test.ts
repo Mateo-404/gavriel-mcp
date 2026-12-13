@@ -16,6 +16,7 @@ const DATA: Record<string, unknown> = {
   '/api/hpp/panel/Q1': { host: { ACConnect: true, faultNum: 0 }, areas: [{ id: 1, name: 'Casa', arming: 'away', enabled: true }], zones: [{ id: 3, name: 'Patio', bypassed: true }] },
   '/api/asistente/ficha/0100': { estado: 'active', eventos72h: { total: 3, porTipo: [{ nombre: 'BUR', n: 3 }] }, deuda: { deudor: false } },
   '/api/dispositivos/cuenta/0100': { equipos: [{ serial: 'NVR1', nombre: 'Grabador', modelo: 'DS-7104HGHI', tipo: 'video', online: true, marca: 'Hikvision', nubes: ['Hik-Partner Pro'] }] },
+  '/api/dispositivos/cuenta/0200': { equipos: [{ serial: 'NVR8', nombre: 'Grabador', modelo: 'DS-7108HGHI', tipo: 'video', online: true, marca: 'Hikvision', nubes: ['Hik-Partner Pro'] }] },
   '/api/mensajes': { yo: 'yo', canales: [{ id: UUID, nombre: 'General', noLeidos: 1 }], personas: [] },
   [`/api/mensajes/${UUID}`]: { mensajes: [{ id: 'm1', de: 'ana', texto: 'hola equipo', en: '2026-12-13T10:00:00Z' }] },
 };
@@ -158,6 +159,44 @@ describe('video de Miguel en los cuadros de Gavriel', () => {
     expect(streams).toEqual([{ serial: 'NVR1', channel: 2, fps: 8 }]); // el canal 3 está en grabación: queda Gavriel
     swap.setEnabled(false);
     expect(disconnected).toBe(1);
+    proto.getContext = real;
+  });
+
+  test('agrega los canales del grabador que Gavriel no tiene, con el video de Miguel', async () => {
+    const { createMiguelVideoSwap } = await import('../../src/content/miguel-video-swap');
+    const proto = HTMLCanvasElement.prototype as unknown as { getContext: unknown };
+    const real = proto.getContext;
+    proto.getContext = () => ({ drawImage() {} });
+    // Gavriel arma 4 cuadros aunque el grabador tenga 8 canales
+    const slots = [1, 2, 3, 4].map((n) => `<div class="min-w-0 size-full min-h-0">${tile(n)}</div>`).join('');
+    document.body.innerHTML = `<div id="grid">${slots}</div>`;
+    const swap = createMiguelVideoSwap({ accountNumber: () => '0200', configured: async () => true });
+    swap.setEnabled(true);
+    swap.scan();
+    expect(await until(() => document.querySelectorAll('.gv-mgv-extra').length === 4)).toBe(true);
+    expect(await until(() => streams.length === 8)).toBe(true);
+    const extras = [...document.querySelectorAll<HTMLElement>('.gv-mgv-extra')];
+    expect(extras.map((x) => x.dataset.ch).sort()).toEqual(['5', '6', '7', '8']);
+    expect(extras.every((x) => x.parentElement?.id === 'grid' && x.classList.contains('min-w-0'))).toBe(true);
+    expect(streams.map((s) => s.channel).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    swap.setEnabled(false);
+    expect(document.querySelectorAll('.gv-mgv-extra').length).toBe(0);
+    proto.getContext = real;
+  });
+
+  test('con un solo cuadro (vista de una cámara) no agrega nada', async () => {
+    const { createMiguelVideoSwap } = await import('../../src/content/miguel-video-swap');
+    const proto = HTMLCanvasElement.prototype as unknown as { getContext: unknown };
+    const real = proto.getContext;
+    proto.getContext = () => ({ drawImage() {} });
+    document.body.innerHTML = tile(1);
+    const swap = createMiguelVideoSwap({ accountNumber: () => '0100', configured: async () => true });
+    swap.setEnabled(true);
+    swap.scan();
+    expect(await until(() => streams.length > 0)).toBe(true);
+    swap.scan();
+    expect(document.querySelectorAll('.gv-mgv-extra').length).toBe(0);
+    swap.setEnabled(false);
     proto.getContext = real;
   });
 

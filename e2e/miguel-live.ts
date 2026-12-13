@@ -50,9 +50,9 @@ execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyo
 const PAGE = `<!doctype html><html lang="es" class="dark"><meta charset="utf-8"><title>Gavriel</title>
 <style>body{margin:0;font:14px system-ui;background:#0d1210;color:#e8ece9}.app-rail{position:fixed;left:0;top:56px;bottom:0;width:80px;display:flex;flex-direction:column}.app-rail-item{color:inherit;text-decoration:none;padding:8px;text-align:center}main{margin:56px 0 0 90px}[role=tab]{padding:6px 12px;background:none;border:0;color:inherit}[aria-selected=true]{border-bottom:2px solid #a9e6bd}</style>
 <nav aria-label="Navegación principal" class="app-rail"><a href="/" class="app-rail-item relative"><span class="app-rail-label">Inicio</span></a><a href="/monitoring-panel" class="app-rail-item relative active"><span class="app-rail-label">Panel</span></a></nav>
-<main><div class="cams"><button id="ver">Ver cámaras</button><div id="grid"></div></div><div id="tabs"><div role="tablist"><button role="tab" aria-selected="true">Historial de eventos</button><button role="tab" aria-selected="false" id="notas">Notas</button></div><div role="tabpanel">Eventos de Gavriel</div></div></main>
+<main><div class="cams"><button id="ver">Ver cámaras</button><div id="grid" class="max-h-full overflow-y-auto" style="display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:auto"></div></div><div id="tabs"><div role="tablist"><button role="tab" aria-selected="true">Historial de eventos</button><button role="tab" aria-selected="false" id="notas">Notas</button></div><div role="tabpanel">Eventos de Gavriel</div></div></main>
 <script>
-document.getElementById('ver').onclick = () => { document.getElementById('grid').innerHTML = [1, 2, 3, 4].map((n) => '<div class="relative min-h-0 flex-1" style="position:relative;height:200px;width:340px;display:inline-block;background:#000"><video muted style="width:100%;height:100%"></video><div><span class="truncate">33501 · Canal ' + n + '</span><div>cuenta</div><span>EN VIVO</span></div><div class="absolute inset-0 flex flex-col" style="position:absolute;inset:0;color:red">SIN CONEXIÓN</div></div>').join(''); };
+document.getElementById('ver').onclick = () => { document.getElementById('grid').innerHTML = [1, 2, 3, 4].map((n) => '<div class="min-w-0" style="aspect-ratio:1.33"><div class="relative min-h-0 flex-1" style="position:relative;height:200px;background:#000"><video muted style="width:100%;height:100%"></video><div><span class="truncate">33501 · Canal ' + n + '</span><div>cuenta</div><span>EN VIVO</span></div><div class="absolute inset-0 flex flex-col" style="position:absolute;inset:0;color:red">SIN CONEXIÓN</div></div></div>').join(''); };
 const x = new XMLHttpRequest(); x.open('GET', '/api/accounts/acc1'); x.send();</script></html>`;
 const server = createServer({ key: readFileSync(join(scratch, 'k.pem')), cert: readFileSync(join(scratch, 'c.pem')) }, (req, res) => {
   const path = (req.url ?? '/').split('?')[0];
@@ -131,6 +131,9 @@ try {
   await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70 });
   await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70 });
   out.cuadros = await until(() => page.evalJs(`document.querySelectorAll('#grid video').length === 4`), 5000);
+  // Los canales que Gavriel no armó (su tope son 4) se agregan con el video de Miguel
+  out.agregadas = await until(() => page.evalJs(`document.querySelectorAll('#grid .gv-mgv-extra').length > 0 && document.querySelectorAll('#grid video').length > 4`), 30_000);
+  out.todas = out.agregadas && (await page.evalJs(`document.querySelectorAll('#grid video').length`));
   out.conMiguel = (await until(() => page.evalJs(`[...document.querySelectorAll('#grid video')].filter((v) => v.videoWidth > 0 && v.hasAttribute('data-gv-miguel-video')).length >= 2`), 30_000)) && (await page.evalJs(`[...document.querySelectorAll('#grid video')].filter((v) => v.videoWidth > 0).length`));
   const t1 = await page.evalJs(`[...document.querySelectorAll('#grid video')].map((v) => v.currentTime)`);
   await sleep(2500);
@@ -160,6 +163,7 @@ assert.ok(out.pestana && out.panelVisible, 'la pestaña Miguel no apareció o no
 assert.ok(out.secciones, 'la pestaña Miguel no trajo datos');
 assert.ok(out.cerroAlCambiar, 'elegir otra pestaña debía cerrar la de Miguel');
 assert.ok(out.cuadros, 'F debía apretar «Ver cámaras»');
+assert.ok(out.agregadas && out.todas > 4, 'la grilla debía sumar los canales que Gavriel no muestra');
 assert.ok(out.conMiguel >= 2 && out.seMueve >= 2, 'los cuadros de Gavriel debían mostrar el video de Miguel en movimiento');
 assert.equal(out.cartelOculto, 'none', 'el cartel «SIN CONEXIÓN» de Gavriel debía ocultarse');
 assert.ok(out.itemMenu && out.canales > 0 && out.bitacora, 'la Mensajería debía listar canales y abrir la bitácora');
