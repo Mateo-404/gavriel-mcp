@@ -1,3 +1,10 @@
+.gv-mgv-cell { position: relative; aspect-ratio: 1; width: 100%; overflow: hidden; border-radius: 6px; background: #000; border: 1px solid rgba(255, 255, 255, .12); }
+.gv-mgv-cell video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.gv-mgv-cap { position: absolute; left: 0; right: 0; top: 0; z-index: 10; display: flex; justify-content: space-between; padding: 6px 8px; font-size: 12px; font-weight: 500; color: #fff; pointer-events: none; }
+.gv-mgv-cap span:last-child { color: #a9e6bd; font-size: 11px; }
+.gv-mgv-off { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; color: rgba(255, 255, 255, .6); }
+.gv-mgv-cell[data-gv-miguel-video] .gv-mgv-off { display: none; }
+.gv-mgv-extra[data-gv-miguel-video]::after { display: none; }
 .gv-mgc-md h4 { margin: 14px 0 6px; padding-bottom: 4px; font-size: 16px; font-weight: 700; color: var(--mgc-ok); border-bottom: 1px solid var(--mgc-line); }
 .gv-mgc-md p { margin: 2px 0; }
 .gv-mgc-md ul { margin: 2px 0; padding-left: 20px; }
