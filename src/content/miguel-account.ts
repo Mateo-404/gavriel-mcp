@@ -51,6 +51,29 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text 
   return node;
 };
 
+/** Íconos con el dibujo de los de Gavriel (16 px, trazo 2) y el color de quien los contiene. */
+const ICONS = {
+  bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
+  shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+  clipboard: '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M8 11h8"/><path d="M8 16h5"/>',
+  router: '<rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6.01 18H6"/><path d="M10.01 18H10"/><path d="M15 10v4"/><path d="M17.84 7.17a4 4 0 0 0-5.66 0"/><path d="M20.66 4.34a8 8 0 0 0-11.31 0"/>',
+} as const;
+
+function icon(name: keyof typeof ICONS): SVGSVGElement {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '16');
+  svg.setAttribute('height', '16');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = ICONS[name]; // constantes de este archivo, no datos externos
+  return svg;
+}
+
 const ownText = (node: Element): string => (node.textContent ?? '').trim();
 
 /** La lista de pestañas de la cuenta: la que tiene «Historial de eventos». */
@@ -80,9 +103,12 @@ export function createMiguelAccount({ accountNumber, configured }: Deps): Miguel
     document.querySelector(`.${TAB_CLASS}`)?.setAttribute('data-state', 'inactive');
   };
 
-  const section = (title: string): [HTMLElement, HTMLElement] => {
+  const section = (title: string, ico: keyof typeof ICONS, color: string): [HTMLElement, HTMLElement] => {
     const s = el('section', 'gv-mg-sec');
-    const h = el('h3', '', title);
+    const h = el('h3');
+    const mark = icon(ico);
+    mark.setAttribute('class', color);
+    h.append(mark, el('span', '', title));
     const body = el('div');
     s.append(h, body);
     return [s, body];
@@ -148,7 +174,7 @@ export function createMiguelAccount({ accountNumber, configured }: Deps): Miguel
     const failed = [paneles, ficha, equipos].find((r) => !r.ok && r.status !== 404);
     if (failed) body.append(el('p', 'gv-mg-warn', failed.error ?? 'Miguel no responde.'));
 
-    const [armS, armB] = section('Estado de armado');
+    const [armS, armB] = section('Estado de armado', 'shield', 'gv-mg-ico-arm');
     const mine = paneles.ok ? panelsOf(paneles.data, number) : [];
     const hik = mine.filter((p) => p.marca === 'hpp');
     if (mine.length === 0) armB.append(el('p', 'gv-mg-muted', paneles.ok ? 'Miguel no tiene paneles para esta cuenta.' : 'Sin datos de paneles.'));
@@ -162,12 +188,12 @@ export function createMiguelAccount({ accountNumber, configured }: Deps): Miguel
     const eq = equipos.ok ? parseEquipos(equipos.data) : [];
 
     if (ficha.ok) {
-      const [s, b] = section('Ficha');
+      const [s, b] = section('Ficha', 'clipboard', 'gv-mg-ico-ficha');
       b.append(fichaBlock(parseFicha(ficha.data)));
       body.append(s);
     }
     if (eq.length) {
-      const [s, b] = section(`Equipos (${eq.length})`);
+      const [s, b] = section(`Equipos (${eq.length})`, 'router', 'gv-mg-ico-eq');
       b.append(equiposBlock(eq));
       body.append(s);
     }
@@ -216,8 +242,9 @@ export function createMiguelAccount({ accountNumber, configured }: Deps): Miguel
       return;
     }
     const model = [...list.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.getAttribute('aria-selected') !== 'true') ?? list.querySelector<HTMLElement>('[role="tab"]');
-    const tab = el('button', `${model?.className ?? ''} ${TAB_CLASS}`.trim(), 'Miguel');
+    const tab = el('button', `${model?.className ?? ''} ${TAB_CLASS}`.trim());
     tab.type = 'button';
+    tab.append(icon('bot'), document.createTextNode('Miguel'));
     tab.setAttribute('role', 'tab');
     tab.setAttribute('aria-selected', 'false');
     tab.setAttribute('data-state', 'inactive');

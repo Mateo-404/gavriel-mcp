@@ -54,6 +54,7 @@ describe('pestaña Miguel en la cuenta', () => {
     expect(await until(() => !!document.querySelector('.gv-mg-tab'))).toBe(true);
     const tab = document.querySelector<HTMLElement>('.gv-mg-tab')!;
     expect(tab.className).toContain('t'); // con el estilo de las pestañas de Gavriel
+    expect(tab.querySelector('svg')).not.toBeNull(); // con ícono, como Historial, Notas y Tickets
     tab.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
     expect(await until(() => /Equipos/.test(document.querySelector('.gv-mg')?.textContent ?? ''))).toBe(true);
     const text = document.querySelector('.gv-mg')!.textContent!;
@@ -61,6 +62,8 @@ describe('pestaña Miguel en la cuenta', () => {
     expect(text).toContain('Anuladas: Patio');
     expect(text).toContain('BUR 3');
     expect(text).toMatch(/Dato de Miguel/);
+    // Cada sección con su ícono de color
+    expect([...document.querySelectorAll('.gv-mg-sec h3 svg')].map((s) => s.getAttribute('class'))).toEqual(['gv-mg-ico-arm', 'gv-mg-ico-ficha', 'gv-mg-ico-eq']);
     expect(document.getElementById('tabs')!.classList.contains('gv-mg-on')).toBe(true); // el panel de Gavriel se oculta
     expect(streams).toEqual([]); // las cámaras van en la columna de Gavriel, no acá
     // Solo lecturas

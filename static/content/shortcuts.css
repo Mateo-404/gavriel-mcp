@@ -95,7 +95,11 @@ html[data-gv-keys] :focus-visible { outline: 2px solid var(--ring, #5297ff) !imp
 .gv-mg-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .gv-mg-head h2 { font-size: 16px; font-weight: 600; margin: 0; flex: 1; }
 .gv-mg-sec { margin: 14px 0; }
-.gv-mg-sec h3 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted-foreground, #9aa5a0); margin: 0 0 6px; }
+.gv-mg-sec h3 { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted-foreground, #9aa5a0); margin: 0 0 6px; }
+.gv-mg-sec h3 svg { flex: none; }
+.gv-mg-ico-arm { color: #56b4e9; }
+.gv-mg-ico-ficha { color: #e69f00; }
+.gv-mg-ico-eq { color: #009e73; }
 .gv-mg-card { border: 1px solid var(--border, #2a3330); background: var(--card, #141a18); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
 .gv-mg-muted { color: var(--muted-foreground, #9aa5a0); font-size: 12px; margin: 4px 0 0; }
 .gv-mg-warn { color: var(--destructive, #ff8a8a); font-weight: 600; margin: 4px 0; }
