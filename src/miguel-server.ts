@@ -4,13 +4,18 @@
  *
  * - Pedidos JSON por mensaje (`MIGUEL_MESSAGE`), contra la lista cerrada `allowedRequest`, de a uno por vez y con caché por
  *   ruta (Miguel pide no más de un pedido por segundo sostenido).
+ * - Eficiencia: la misma lectura pedida a la vez se hace una sola vez (`inflight`); lo que casi no cambia (paneles, ficha,
+ *   equipos) se guarda también en chrome.storage.session, porque el service worker se duerme a los 30 s y perdería la caché en
+ *   memoria; la separación entre pedidos sube de 250 ms a 1 s cuando hay ráfagas largas (tope de Miguel: ~1 por segundo
+ *   sostenido). Los avisos de cambios de la mensajería llegan por el SSE de Miguel (`/api/mensajes/eventos`): un solo
+ *   stream compartido por todas las pestañas, sin polling.
  * - Video en vivo por un puerto (`MIGUEL_VIDEO_PORT`): el MJPEG de la app operador se lee acá y se pasan los cuadros JPEG a
  *   la pestaña, con un tope de cuadros por segundo. Al cerrarse el puerto se corta la conexión.
  */
 import { fromGavriel } from './notifications';
 import { bytesToBase64 } from './shared/font-bytes';
 import { asRecord } from './shared/schema';
-import { DEFAULT_MIGUEL_URL, MIGUEL_KEY, MIGUEL_MESSAGE, MIGUEL_URL, MIGUEL_VIDEO_PORT, allowedRequest, cacheMs, isMiguelKey, normalizeBase, videoPath } from './shared/miguel';
+import { DEFAULT_MIGUEL_URL, MIGUEL_EVENTS_PATH, MIGUEL_EVENTS_PORT, MIGUEL_KEY, MIGUEL_MESSAGE, MIGUEL_URL, MIGUEL_VIDEO_PORT, allowedRequest, cacheMs, isMiguelKey, normalizeBase, videoPath } from './shared/miguel';
 
 export interface MiguelReply {
   ok: boolean;
@@ -20,6 +25,7 @@ export interface MiguelReply {
 }
 
 const MIN_GAP_MS = 250;
+const SUSTAINED_GAP_MS = 1000;
 const MAX_STREAMS = 12;
 const fromExtension = (sender: chrome.runtime.MessageSender): boolean => sender.id === chrome.runtime.id && (sender.url ?? '').startsWith(chrome.runtime.getURL(''));
 
@@ -30,7 +36,15 @@ async function config(): Promise<{ base: string; key: string } | null> {
   return base && isMiguelKey(key) ? { base, key } : null;
 }
 
-const cache = new Map<string, { at: number; reply: MiguelReply }>();
+type Cached = { at: number; reply: MiguelReply };
+const cache = new Map<string, Cached>();
+/** Lecturas en vuelo: dos pedidos iguales a la vez comparten la misma respuesta. */
+const inflight = new Map<string, Promise<MiguelReply>>();
+const SESSION_PREFIX = 'mgc:';
+const PERSIST_FROM_MS = 60_000;
+const sessionStore = (): chrome.storage.StorageArea | undefined => chrome.storage?.session;
+/** Pedidos de los últimos segundos (para espaciar las ráfagas largas). */
+let recent: number[] = [];
 let queue: Promise<unknown> = Promise.resolve();
 let lastAt = 0;
 /** Tras un 401 no se insiste hasta que cambie la clave. */
@@ -43,18 +57,54 @@ const ERRORS: Readonly<Record<number, string>> = {
   429: 'Miguel pidió esperar unos minutos (demasiados pedidos).',
 };
 
+async function fromCache(path: string, ttl: number): Promise<MiguelReply | undefined> {
+  const mem = cache.get(path);
+  if (mem && Date.now() - mem.at < ttl) return mem.reply;
+  const key = SESSION_PREFIX + path;
+  const got = (await sessionStore()?.get(key).catch(() => undefined)) as Record<string, Cached | undefined> | undefined;
+  const e = got?.[key];
+  if (e && typeof e.at === 'number' && e.reply?.ok === true && Date.now() - e.at < ttl) {
+    cache.set(path, e);
+    return e.reply;
+  }
+  return undefined;
+}
+
+function remember(path: string, ttl: number, reply: MiguelReply): void {
+  const entry = { at: Date.now(), reply };
+  cache.set(path, entry);
+  if (ttl >= PERSIST_FROM_MS) void sessionStore()?.set({ [SESSION_PREFIX + path]: entry }).catch(() => undefined);
+}
+
+async function forgetAll(): Promise<void> {
+  cache.clear();
+  inflight.clear();
+  const all = (await sessionStore()?.get(null).catch(() => ({}))) ?? {};
+  const keys = Object.keys(all).filter((k) => k.startsWith(SESSION_PREFIX));
+  if (keys.length) await sessionStore()?.remove(keys).catch(() => undefined);
+}
+
 export async function miguelRequest(method: string, path: string, body?: unknown): Promise<MiguelReply> {
   if (!allowedRequest(method, path)) return { ok: false, status: 0, error: 'Pedido no permitido.' };
   const cfg = await config();
   if (!cfg) return { ok: false, status: 0, error: 'Falta configurar Miguel (Ajustes › Miguel).' };
   if (rejectedKey === cfg.key) return { ok: false, status: 401, error: ERRORS[401]! };
   const ttl = method === 'GET' ? cacheMs(path) : 0;
-  const hit = cache.get(path);
-  if (ttl && hit && Date.now() - hit.at < ttl) return hit.reply;
+  if (ttl) {
+    const hit = await fromCache(path, ttl);
+    if (hit) return hit;
+  }
+  if (method === 'GET') {
+    const same = inflight.get(path);
+    if (same) return same;
+  }
   const run = async (): Promise<MiguelReply> => {
-    const wait = lastAt + MIN_GAP_MS - Date.now();
+    recent = recent.filter((t) => Date.now() - t < 10_000);
+    const gap = recent.length >= 6 ? SUSTAINED_GAP_MS : MIN_GAP_MS;
+    const wait = lastAt + gap - Date.now();
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     lastAt = Date.now();
+    recent.push(lastAt);
     try {
       const r = await fetch(cfg.base + path, {
         method,
@@ -66,8 +116,7 @@ export async function miguelRequest(method: string, path: string, body?: unknown
       if (r.status === 401) rejectedKey = cfg.key;
       const data: unknown = (r.headers.get('content-type') ?? '').includes('json') ? await r.json().catch(() => null) : null;
       const reply: MiguelReply = r.ok ? { ok: true, status: r.status, data } : { ok: false, status: r.status, error: ERRORS[r.status] ?? (typeof asRecord(data)?.error === 'string' ? String(asRecord(data)!.error) : `Miguel respondió ${r.status}.`) };
-      if (r.ok && ttl) cache.set(path, { at: Date.now(), reply });
-      if (method !== 'GET') cache.clear(); // una escritura deja viejo lo leído
+      if (r.ok && ttl) remember(path, ttl, reply); // las escrituras de la mensajería no tocan lo cacheado (paneles, ficha, equipos)
       return reply;
     } catch {
       return { ok: false, status: 0, error: 'Miguel no responde.' };
@@ -75,6 +124,10 @@ export async function miguelRequest(method: string, path: string, body?: unknown
   };
   const p = queue.then(run, run);
   queue = p.catch(() => undefined);
+  if (method === 'GET') {
+    inflight.set(path, p);
+    void p.finally(() => inflight.delete(path));
+  }
   return p;
 }
 
@@ -145,6 +198,79 @@ function serveVideo(port: chrome.runtime.Port): void {
   });
 }
 
+// --- Avisos de cambios de la mensajería (SSE de Miguel, un solo stream para todas las pestañas) ---------------------------
+
+const subscribers = new Set<chrome.runtime.Port>();
+let upstream: AbortController | null = null;
+const broadcast = (message: object): void => {
+  for (const port of subscribers) {
+    try {
+      port.postMessage(message);
+    } catch {
+      subscribers.delete(port);
+    }
+  }
+};
+const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
+  new Promise((resolve) => {
+    const t = setTimeout(resolve, ms);
+    signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
+  });
+
+async function runEvents(ac: AbortController): Promise<void> {
+  let delay = 5000;
+  while (!ac.signal.aborted) {
+    const cfg = await config();
+    if (!cfg || rejectedKey === cfg.key) return void broadcast({ down: true, fatal: cfg ? ERRORS[401] : 'Falta configurar Miguel.' });
+    try {
+      const r = await fetch(cfg.base + MIGUEL_EVENTS_PATH, { headers: { Authorization: `Bearer ${cfg.key}`, Accept: 'text/event-stream' }, credentials: 'omit', cache: 'no-store', signal: ac.signal });
+      if (r.status === 401) {
+        rejectedKey = cfg.key;
+        return void broadcast({ down: true, fatal: ERRORS[401] });
+      }
+      if (!r.ok || !r.body) throw new Error(String(r.status));
+      broadcast({ up: true });
+      delay = 5000;
+      const reader = r.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        for (let i = buf.indexOf('\n\n'); i >= 0; i = buf.indexOf('\n\n')) {
+          if (/^event: cambio$/m.test(buf.slice(0, i))) broadcast({ cambio: true });
+          buf = buf.slice(i + 2);
+        }
+        if (buf.length > 10_000) buf = '';
+      }
+    } catch {
+      if (ac.signal.aborted) return;
+    }
+    broadcast({ down: true });
+    await sleep(delay, ac.signal);
+    delay = Math.min(delay * 2, 60_000);
+  }
+}
+
+function serveEvents(port: chrome.runtime.Port): void {
+  subscribers.add(port);
+  if (!upstream) {
+    const ac = new AbortController();
+    upstream = ac;
+    void runEvents(ac).finally(() => {
+      if (upstream === ac) upstream = null;
+    });
+  }
+  port.onDisconnect.addListener(() => {
+    subscribers.delete(port);
+    if (subscribers.size === 0) {
+      upstream?.abort();
+      upstream = null;
+    }
+  });
+}
+
 export function installMiguelServer(): void {
   chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
     const m = asRecord(message);
@@ -157,14 +283,24 @@ export function installMiguelServer(): void {
     return true;
   });
   chrome.runtime.onConnect.addListener((port) => {
-    if (port.name !== MIGUEL_VIDEO_PORT) return;
+    if (port.name !== MIGUEL_VIDEO_PORT && port.name !== MIGUEL_EVENTS_PORT) return;
     if (!fromGavriel(port.sender) && !(port.sender && fromExtension(port.sender))) return port.disconnect();
-    serveVideo(port);
+    if (port.name === MIGUEL_EVENTS_PORT) serveEvents(port);
+    else serveVideo(port);
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && (MIGUEL_KEY in changes || MIGUEL_URL in changes)) {
-      cache.clear();
+      void forgetAll();
       rejectedKey = null;
+      upstream?.abort(); // se reconecta con la clave nueva
+      upstream = null;
+      if (subscribers.size) {
+        const ac = new AbortController();
+        upstream = ac;
+        void runEvents(ac).finally(() => {
+          if (upstream === ac) upstream = null;
+        });
+      }
     }
   });
 }

@@ -7,7 +7,7 @@
  */
 
 export type Inline = { t: 'text' | 'b' | 's'; v: string } | { t: 'chip'; tipo: string; v: string };
-export type Block = { t: 'h'; c: Inline[] } | { t: 'li'; c: Inline[]; tarea?: boolean; hecha?: boolean } | { t: 'p'; c: Inline[] } | { t: 'gap' };
+export type Block = { t: 'h'; c: Inline[] } | { t: 'li'; c: Inline[]; tarea?: boolean; hecha?: boolean; line?: number } | { t: 'p'; c: Inline[] } | { t: 'gap' };
 
 const CHIP_TIPOS = new Set(['persona', 'fecha', 'estado', 'etiqueta', 'cuenta']);
 
@@ -31,15 +31,25 @@ export function parseInline(raw: string): Inline[] {
   return out;
 }
 
+/** Marca o desmarca la tarea de esa línea del Markdown (`- [ ]` ↔ `- [x]`); si la línea no es una tarea, no cambia nada. */
+export function toggleTask(md: string, line: number): string {
+  const lines = md.split('\n');
+  const l = lines[line];
+  if (l === undefined) return md;
+  lines[line] = l.replace(/^(\s*[-*]\s+)\[( |x|X)\]/, (_, pre: string, mark: string) => `${pre}[${mark === ' ' ? 'x' : ' '}]`);
+  return lines.join('\n');
+}
+
 export function parseBlocks(md: string): Block[] {
   const out: Block[] = [];
-  for (const line of md.replace(/\r\n/g, '\n').split('\n')) {
+  const lines = md.replace(/\r\n/g, '\n').split('\n');
+  for (const [at, line] of lines.entries()) {
     const l = line.trimEnd();
     let m: RegExpExecArray | null;
     if (!l.trim()) {
       if (out.at(-1)?.t !== 'gap') out.push({ t: 'gap' });
     } else if ((m = /^#{1,6}\s+(.*)$/.exec(l))) out.push({ t: 'h', c: parseInline(m[1]!) });
-    else if ((m = /^\s*[-*]\s+\[( |x|X)\]\s*(.*)$/.exec(l))) out.push({ t: 'li', c: parseInline(m[2]!), tarea: true, hecha: m[1] !== ' ' });
+    else if ((m = /^\s*[-*]\s+\[( |x|X)\]\s*(.*)$/.exec(l))) out.push({ t: 'li', c: parseInline(m[2]!), tarea: true, hecha: m[1] !== ' ', line: at });
     else if ((m = /^\s*[-*](?:\s+(.*))?$/.exec(l))) {
       if (m[1]?.trim()) out.push({ t: 'li', c: parseInline(m[1]) }); // «-» solo: renglón vacío de la plantilla
     } else out.push({ t: 'p', c: parseInline(l) });

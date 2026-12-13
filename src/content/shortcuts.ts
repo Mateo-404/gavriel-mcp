@@ -641,9 +641,10 @@ function main(): void {
     // Cualquier otra tecla junto con Alt (Alt+Tab, Alt+←…) no es "mantener Alt"
     if (event.key !== 'Alt') cancelPeekTimer();
     if (miguelChat.onKey(event)) return; // Esc con la Mensajería abierta: la cierra y no vuelve al panel
+    if (miguelVideo.isOpen() && miguelVideo.onKey(event)) return; // pared de cámaras abierta: F, Esc y 1–9 son de ella
     if (!keysOn() || event.isComposing || event.repeat || event.metaKey) return;
     if (keyboard.onKey(event)) return; // Enter/Espacio sobre algo que hicimos enfocable con Tab
-    if (miguelVideo.onKey(event)) return; // F en la cuenta: «Ver cámaras» de Gavriel (todas), con el video de Miguel
+    if (miguelVideo.onKey(event)) return; // F en la cuenta: pared de cámaras de Miguel (o «Ver cámaras» de Gavriel)
     // Con la ventana del cierre rápido abierta, Ctrl+Enter y Esc son de ella y de nadie más
     if (closeSelected.onKey(event)) return;
     if (closeWheel.onKey(event)) return;

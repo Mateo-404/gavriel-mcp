@@ -162,3 +162,29 @@ describe('video MJPEG', () => {
     expect([...rest]).toEqual([0xff, 0xd8, 7]);
   });
 });
+
+describe('pedidos a Miguel: eficiencia', () => {
+  const realFetch = globalThis.fetch;
+  test('lecturas iguales a la vez se piden una sola vez y lo cacheable no se repite; las escrituras no vacían la caché', async () => {
+    const { miguelRequest } = await import('../src/miguel-server');
+    const stub = (globalThis as unknown as { __chromeStub: { data: Record<string, unknown> } }).__chromeStub;
+    stub.data.miguelKey = `mgl_${'a'.repeat(30)}`;
+    const calls: string[] = [];
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      calls.push(`${init?.method ?? 'GET'} ${url.replace('https://miguel.tumonitoreo.com.ar', '')}`);
+      return new Response(JSON.stringify({ ok: 1 }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    try {
+      const [a, b] = await Promise.all([miguelRequest('GET', '/api/mensajes'), miguelRequest('GET', '/api/mensajes')]);
+      expect(a.ok && b.ok).toBe(true);
+      expect(calls).toEqual(['GET /api/mensajes']); // una sola
+      await miguelRequest('GET', '/api/dispositivos/cuenta/3350');
+      await miguelRequest('POST', `/api/mensajes/${UUID}`, { texto: 'hola' });
+      await miguelRequest('GET', '/api/dispositivos/cuenta/3350'); // cacheado 2 min: la escritura de un mensaje no lo vacía
+      expect(calls).toEqual(['GET /api/mensajes', 'GET /api/dispositivos/cuenta/3350', `POST /api/mensajes/${UUID}`]);
+    } finally {
+      globalThis.fetch = realFetch;
+      delete stub.data.miguelKey;
+    }
+  });
+});

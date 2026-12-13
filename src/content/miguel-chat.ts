@@ -28,14 +28,15 @@ import {
   parseHoja,
   parseMensajes,
 } from '../shared/miguel';
-import { type Inline, chipText, parseBlocks } from '../shared/miguel-md';
-import { miguel } from './miguel-client';
+import { type Inline, chipText, parseBlocks, toggleTask } from '../shared/miguel-md';
+import { miguel, subscribeChanges } from './miguel-client';
 import { guard, watchDom } from './runtime';
 
 const NAV_CLASS = 'gv-mgc-nav';
 const RAIL = 'nav[aria-label="Navegación principal"]';
-const FEED_MS = 10_000;
-const LIST_MS = 30_000;
+/** Sin el aviso de Miguel (SSE) se consulta cada 15 s; con el aviso solo una vez cada 5 min por las dudas. */
+const FALLBACK_MS = 15_000;
+const SAFETY_TICKS = 20;
 const AUTOSAVE_MS = 2000;
 const HINT = 'Enter manda · Shift+Enter baja de línea';
 
@@ -93,7 +94,7 @@ function inline(parent: HTMLElement, list: Inline[]): void {
   }
 }
 
-function renderMd(md: string): HTMLElement {
+function renderMd(md: string, onTask?: (line: number) => void): HTMLElement {
   const root = el('div', 'gv-mgc-md');
   let ul: HTMLUListElement | null = null;
   for (const b of parseBlocks(md)) {
@@ -105,7 +106,17 @@ function renderMd(md: string): HTMLElement {
     if (b.t === 'li') {
       ul ??= root.appendChild(el('ul'));
       const li = el('li', b.tarea ? `tarea${b.hecha ? ' hecha' : ''}` : '');
-      if (b.tarea) li.append(el('span', 'gv-mgc-box', b.hecha ? '☑ ' : '☐ '));
+      if (b.tarea) {
+        const box = el('button', 'gv-mgc-box', b.hecha ? '☑' : '☐');
+        box.type = 'button';
+        box.setAttribute('role', 'checkbox');
+        box.setAttribute('aria-checked', String(!!b.hecha));
+        if (onTask && b.line !== undefined) {
+          const line = b.line;
+          box.addEventListener('click', () => onTask(line));
+        } else box.disabled = true;
+        li.append(box, ' ');
+      }
       inline(li, b.c);
       ul.append(li);
       continue;
@@ -175,6 +186,9 @@ export function createMiguelChat({ configured }: Deps): MiguelChat {
     let yo = '';
     let canales: Canal[] = [];
     let lastSig = '';
+    /** Lo último que mandó Miguel y lo que se mandó y todavía no volvió (se muestra al instante). */
+    let shown: Mensaje[] = [];
+    let pending: Mensaje[] = [];
     const seen = new Set<string>();
 
     const side = el('aside', 'gv-mgc-side');
@@ -243,7 +257,9 @@ export function createMiguelChat({ configured }: Deps): MiguelChat {
       renderList();
     };
 
-    const renderFeed = (msgs: Mensaje[]): void => {
+    const renderFeed = (confirmed: Mensaje[]): void => {
+      shown = confirmed;
+      const msgs = pending.length ? [...confirmed, ...pending] : confirmed;
       const sig = msgs.map((m) => m.id).join();
       if (sig === lastSig) return; // nada nuevo: no se toca el DOM (no se pierde la posición ni el texto seleccionado)
       lastSig = sig;
@@ -265,7 +281,7 @@ export function createMiguelChat({ configured }: Deps): MiguelChat {
           g.append(who);
         }
         for (const m of item.mensajes) {
-          const bub = el('div', `gv-mgc-bub${mine ? ' mine' : ''}${m.bitacora ? ' log' : ''}`);
+          const bub = el('div', `gv-mgc-bub${mine ? ' mine' : ''}${m.bitacora ? ' log' : ''}${m.id.startsWith('pendiente-') ? ' pend' : ''}`);
           if (m.bitacora) bub.append(el('span', 'gv-mgc-tag', 'Bitácora'));
           const body = renderMd(m.texto);
           body.classList.add('gv-mgc-text');
@@ -303,6 +319,8 @@ export function createMiguelChat({ configured }: Deps): MiguelChat {
     const pick = (c: Canal): void => {
       canal = c;
       lastSig = '';
+      shown = [];
+      pending = [];
       seen.clear();
       delete feed.dataset.ready;
       top.replaceChildren(el('h3', '', `${c.persona ? '' : '# '}${c.nombre}`));
@@ -333,23 +351,52 @@ export function createMiguelChat({ configured }: Deps): MiguelChat {
       const text = cleanMessage(input.value);
       const path = canal && canalPath(canal.id);
       if (!text || !path || send.disabled) return;
-      send.disabled = true;
-      void miguel('POST', path, { texto: text }).then((r) => {
-        send.disabled = false;
+      // Al instante: el mensaje aparece (atenuado) y el campo queda libre; si Miguel lo rechaza vuelve el texto al campo
+      const mine: Mensaje = { id: `pendiente-${Date.now()}`, de: yo, texto: text, en: new Date().toISOString(), bitacora: false };
+      pending.push(mine);
+      input.value = '';
+      grow();
+      renderFeed(shown);
+      feed.scrollTop = feed.scrollHeight;
+      void miguel('POST', path, { texto: text }).then(async (r) => {
         hint.classList.toggle('gv-mgc-warn', !r.ok);
-        if (!r.ok) return void (hint.textContent = r.error ?? 'No se pudo mandar.');
+        if (!r.ok) {
+          pending = pending.filter((p) => p !== mine);
+          if (!input.value) input.value = text;
+          grow();
+          renderFeed(shown);
+          return void (hint.textContent = r.error ?? 'No se pudo mandar.');
+        }
         hint.textContent = HINT;
-        input.value = '';
-        grow();
-        feed.scrollTop = feed.scrollHeight;
-        void loadFeed();
+        await loadFeed();
+        pending = pending.filter((p) => p !== mine);
+        renderFeed(shown);
       });
     });
     filter.addEventListener('input', renderList);
 
     void refreshList();
-    every(FEED_MS, () => void loadFeed());
-    every(LIST_MS, () => void refreshList());
+    // Sin polling: Miguel avisa cada cambio por SSE y recién ahí se pide (juntando ráfagas); si el aviso no anda, 15 s
+    let live = false;
+    let soon: number | undefined;
+    let ticks = 0;
+    const refreshSoon = (): void => {
+      clearTimeout(soon);
+      soon = window.setTimeout(() => {
+        if (document.hidden || !panel) return;
+        void refreshList();
+        void loadFeed();
+      }, 200);
+    };
+    cleanups.push(subscribeChanges(refreshSoon, (v) => (live = v)), () => clearTimeout(soon));
+    every(FALLBACK_MS, () => {
+      ticks++;
+      if (live && ticks % SAFETY_TICKS) return;
+      void loadFeed();
+      if (!live || ticks % SAFETY_TICKS === 0) void refreshList();
+    });
+    document.addEventListener('visibilitychange', refreshSoon);
+    cleanups.push(() => document.removeEventListener('visibilitychange', refreshSoon));
   };
 
   // --- Mi bitácora ----------------------------------------------------------------------------------------------------
@@ -389,7 +436,13 @@ export function createMiguelChat({ configured }: Deps): MiguelChat {
       addBtn.type = 'submit';
       add.append(addInput, addBtn);
       const view = el('div', 'gv-mgc-doc');
-      const paint = (): void => view.replaceChildren(area.value.trim() ? renderMd(area.value) : notice('La hoja está vacía.'));
+      // Tildar una tarea en la hoja dibujada: cambia esa línea del texto y se guarda (como el editor de Miguel)
+      const onTask = (line: number): void => {
+        area.value = toggleTask(area.value, line);
+        paint();
+        void doSave();
+      };
+      const paint = (): void => view.replaceChildren(area.value.trim() ? renderMd(area.value, area.readOnly ? undefined : onTask) : notice('La hoja está vacía.'));
       const area = el('textarea', 'gv-mgc-input gv-mgc-sheet');
       area.value = hoja.texto;
       area.setAttribute('aria-label', `Bitácora del ${date}`);
