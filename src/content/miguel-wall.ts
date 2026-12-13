@@ -13,8 +13,10 @@
 import { ATTR } from '../shared/html-attrs';
 import { streamFrames } from './miguel-client';
 
-const RETRIES = 3;
-const RETRY_MS = 5000;
+const GAP = 4;
+
+/** Espera entre reintentos como la app operador de Miguel: 2, 4, 8, 16 y después cada 30 s, ±20 % para no reintentar todas juntas. */
+export const retryDelay = (attempt: number, random = Math.random): number => Math.round(Math.min(30, 2 * 2 ** Math.max(0, attempt)) * (0.8 + random() * 0.4) * 1000);
 
 export interface Wall {
   /** Tecla con la pared abierta (F, Esc, 1–9). true si la consumió. */
@@ -31,6 +33,20 @@ export interface WallOptions {
 
 /** Cuadros por segundo de cada cuadro según cuántos hay en pantalla. */
 export const wallFps = (cameras: number, focused: boolean): number => (focused ? 10 : cameras <= 4 ? 8 : cameras <= 9 ? 5 : 3);
+
+/**
+ * Columnas y tamaño de cada cuadro para que las cámaras se vean ENTERAS (sin recorte ni franjas): cada cuadro tiene la forma
+ * del video (`ratio` = ancho/alto) y se elige la cantidad de columnas que da los cuadros más grandes dentro del espacio.
+ */
+export function wallFit(cameras: number, width: number, height: number, ratio: number, gap = 0): { cols: number; w: number; h: number } {
+  let best = { cols: 1, w: 0, h: 0 };
+  for (let cols = 1; cols <= Math.max(1, cameras); cols++) {
+    const rows = Math.ceil(cameras / cols);
+    const w = Math.min((width - gap * (cols - 1)) / cols, ((height - gap * (rows - 1)) / rows) * ratio);
+    if (w > best.w) best = { cols, w, h: w / ratio };
+  }
+  return { cols: best.cols, w: Math.floor(best.w), h: Math.floor(best.h) };
+}
 
 /** Columnas de la pared para esa cantidad de cámaras (la grilla más cuadrada que entra). */
 export const wallColumns = (cameras: number): number => (cameras <= 1 ? 1 : cameras <= 4 ? 2 : cameras === 9 ? 3 : 4);
@@ -71,6 +87,7 @@ export function openWall({ serial, channels, title, onClose }: WallOptions): Wal
   let focused: Cell | null = null;
   let closed = false;
   let fullscreen = false;
+  let ratio = 16 / 9;
 
   const stopCell = (c: Cell): void => {
     clearTimeout(c.retry);
@@ -92,6 +109,10 @@ export function openWall({ serial, channels, title, onClose }: WallOptions): Wal
         if (c.canvas.width !== bmp.width || c.canvas.height !== bmp.height) {
           c.canvas.width = bmp.width;
           c.canvas.height = bmp.height;
+          if (Math.abs(bmp.width / bmp.height - ratio) > 0.01) {
+            ratio = bmp.width / bmp.height;
+            layout();
+          }
         }
         ctx.drawImage(bmp, 0, 0);
         bmp.close();
@@ -101,18 +122,18 @@ export function openWall({ serial, channels, title, onClose }: WallOptions): Wal
       (message) => {
         stopCell(c);
         c.figure.classList.add('off');
-        if (c.tries++ < RETRIES) {
-          c.status.textContent = 'Reintentando…';
-          c.retry = window.setTimeout(() => startCell(c), RETRY_MS);
-        } else c.status.textContent = `Sin señal · ${message}`;
+        c.status.textContent = `Reintentando… (${message})`;
+        c.retry = window.setTimeout(() => startCell(c), retryDelay(c.tries++)); // sin tope: una central reconecta siempre
       },
     );
   };
 
   const layout = (): void => {
     const visible = focused ? [focused] : cells;
-    grid.style.setProperty('--cols', String(wallColumns(visible.length)));
-    grid.style.setProperty('--rows', String(Math.ceil(visible.length / wallColumns(visible.length))));
+    const fit = wallFit(visible.length, grid.clientWidth || window.innerWidth, grid.clientHeight || window.innerHeight - 40, ratio, GAP);
+    grid.style.setProperty('--cols', String(fit.cols));
+    grid.style.setProperty('--cw', `${fit.w}px`);
+    grid.style.setProperty('--ch', `${fit.h}px`);
     for (const c of cells) {
       c.figure.hidden = focused !== null && focused !== c;
       c.figure.classList.toggle('focus', focused === c);
@@ -148,6 +169,7 @@ export function openWall({ serial, channels, title, onClose }: WallOptions): Wal
     for (const c of cells) stopCell(c);
     document.removeEventListener('visibilitychange', onVisibility);
     document.removeEventListener('fullscreenchange', onFullscreen);
+    window.removeEventListener('resize', layout);
     root.remove();
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
     onClose();
@@ -163,6 +185,7 @@ export function openWall({ serial, channels, title, onClose }: WallOptions): Wal
   };
   document.addEventListener('visibilitychange', onVisibility);
   document.addEventListener('fullscreenchange', onFullscreen);
+  window.addEventListener('resize', layout);
   back.addEventListener('click', close);
 
   document.body.append(root);
