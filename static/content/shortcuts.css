@@ -1,8 +1,9 @@
 /* Todo con el teclado (content/keyboard-access.ts): foco siempre visible aunque Gavriel lo quite, y el modo pistas (F) */
 html[data-gv-keys] :focus-visible { outline: 2px solid var(--ring, #5297ff) !important; outline-offset: 2px !important; }
 .gv-hints { position: fixed; inset: 0; z-index: 2147483646; pointer-events: none; }
-.gv-hint { position: absolute; top: 0; left: 0; padding: 1px 4px; border-radius: 4px; background: #ffd400; color: #111; border: 1px solid #7a6400; font: 700 12px/1.2 ui-monospace, monospace; text-transform: uppercase; box-shadow: 0 1px 3px rgb(0 0 0 / 0.5); }
-.gv-hint b { color: #a06000; }
+/* Colores del tema de Gavriel (su verde primario y el texto que contrasta con él), como la ronda y el reproductor */
+.gv-hint { position: absolute; top: 0; left: 0; padding: 1px 5px; border-radius: 4px; background: var(--primary, #a9e6bd); color: var(--primary-foreground, #0b2414); border: 1px solid var(--background, #111); font: 700 12px/1.2 ui-monospace, monospace; text-transform: uppercase; box-shadow: 0 1px 3px rgb(0 0 0 / 0.5); }
+.gv-hint b { opacity: 0.45; }
 
 /* Gavriel Tools - atajos. Los indicadores viven dentro de cada componente
    (junto al botón de llamar, dentro de Colgar/Atender/Llamar) y no capturan clics. */
