@@ -5,8 +5,8 @@
  * Seguridad (guía de la API de Miguel, 13/12/2026):
  *  - La clave es personal de cada operador (todo queda a su nombre y auditado), se guarda solo en `chrome.storage.local` de
  *    esa PC, la usa únicamente el fondo de la extensión y nunca llega a la página de Gavriel ni al repositorio.
- *  - Lista cerrada de rutas (`allowedRequest`). Las únicas escrituras son mandar un mensaje, marcar un canal como visto y
- *    guardar la bitácora propia del día. Nunca armar, desarmar, anular zonas ni nada con efecto físico.
+ *  - Lista cerrada de rutas (`allowedRequest`), todas de lectura: con la clave no se escribe nada en Miguel (nunca
+ *    armar, desarmar ni anular zonas). La Mensajería embebe la web de Miguel con la sesión del propio operador.
  *  - Un 401 detiene todo hasta que el operador cargue otra clave; un 403 no se reintenta.
  */
 
@@ -33,11 +33,10 @@ export function normalizeBase(url: unknown): string | null {
 /** La clave tiene la forma de las de Miguel (`mgl_…`, sin espacios). */
 export const isMiguelKey = (key: unknown): key is string => typeof key === 'string' && /^mgl_[A-Za-z0-9_-]{20,200}$/.test(key);
 
-export type Method = 'GET' | 'POST' | 'PUT';
+/** Solo lecturas: la mensajería usa la web de Miguel con la sesión del operador, no la clave. */
+export type Method = 'GET';
 const SERIAL = '[A-Za-z0-9]{4,40}';
-const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const NUM = '\\d{1,6}';
-const DATE = '\\d{4}-\\d{2}-\\d{2}';
 
 const ROUTES: readonly [Method, RegExp][] = [
   ['GET', /^\/api\/me$/],
@@ -45,13 +44,6 @@ const ROUTES: readonly [Method, RegExp][] = [
   ['GET', new RegExp(`^/api/asistente/ficha/${NUM}$`)],
   ['GET', new RegExp(`^/api/dispositivos/cuenta/${NUM}$`)],
   ['GET', new RegExp(`^/api/hpp/panel/${SERIAL}$`)],
-  ['GET', /^\/api\/mensajes$/],
-  ['GET', new RegExp(`^/api/mensajes/${UUID}$`)],
-  ['GET', new RegExp(`^/api/mensajes/bitacora/hoja(\\?fecha=${DATE})?$`)],
-  // Escrituras: solo a nombre del operador dueño de la clave
-  ['POST', new RegExp(`^/api/mensajes/${UUID}$`)],
-  ['POST', new RegExp(`^/api/mensajes/${UUID}/visto$`)],
-  ['PUT', new RegExp(`^/api/mensajes/bitacora/hoja/${DATE}$`)],
 ];
 
 export const allowedRequest = (method: unknown, path: unknown): method is Method =>
@@ -67,8 +59,38 @@ export function cacheMs(path: string): number {
   if (path === '/api/me') return 5 * 60_000;
   if (path.startsWith('/api/asistente/') || path.startsWith('/api/dispositivos/')) return 2 * 60_000;
   if (path.startsWith('/api/hpp/panel/')) return 15_000;
-  return 0; // mensajes y bitácora: siempre frescos (se piden solo con el panel abierto)
+  return 0;
 }
+
+// --- Miguel embebido en Gavriel (Mensajería) -----------------------------------------------------------------------
+
+/** Id de la regla de sesión de declarativeNetRequest (no choca con las de sonidos, que son dinámicas). */
+export const FRAME_RULE_ID = 9100;
+export const GAVRIEL_HOST = 'app.gavriel.com.ar';
+
+/**
+ * Regla que deja mostrar Miguel dentro de Gavriel: saca `X-Frame-Options` (y el CSP de solo reporte, que mandaría un
+ * reporte por cada carga) únicamente de los cuadros que pide Gavriel o el propio Miguel al navegar dentro del cuadro.
+ * Cualquier otro sitio que intente embeber Miguel sigue bloqueado (protección contra clickjacking intacta).
+ */
+export function frameRule(base: string): chrome.declarativeNetRequest.Rule {
+  const host = new URL(base).hostname;
+  return {
+    id: FRAME_RULE_ID,
+    priority: 1,
+    action: {
+      type: 'modifyHeaders' as chrome.declarativeNetRequest.RuleActionType,
+      responseHeaders: [
+        { header: 'x-frame-options', operation: 'remove' as chrome.declarativeNetRequest.HeaderOperation },
+        { header: 'content-security-policy-report-only', operation: 'remove' as chrome.declarativeNetRequest.HeaderOperation },
+      ],
+    },
+    condition: { requestDomains: [host], initiatorDomains: [GAVRIEL_HOST, host], resourceTypes: ['sub_frame' as chrome.declarativeNetRequest.ResourceType] },
+  };
+}
+
+/** Página de Miguel que se embebe en «Mensajería» (mensajes y «Mi bitácora» están ahí). */
+export const MESSAGES_PAGE = '/mensajes';
 
 // --- Vínculo con Gavriel: el número de cuenta de 4 dígitos ------------------------------------------------------------
 
@@ -196,65 +218,6 @@ export function channelCount(modelo: string): number {
   const n = m ? Number(m[1]) : 0;
   return n >= 1 && n <= 64 ? n : 4;
 }
-
-// --- Mensajería ----------------------------------------------------------------------------------------------------------
-
-export interface Canal {
-  id: string;
-  nombre: string;
-  noLeidos: number;
-  menciones: number;
-  ultimo: string;
-  ultimoEn: string;
-  persona: boolean;
-  enLinea: boolean;
-}
-
-export interface Mensaje {
-  id: string;
-  de: string;
-  texto: string;
-  en: string;
-}
-
-export function parseCanales(raw: unknown): { yo: string; canales: Canal[] } {
-  const r = rec(raw);
-  const ult = (v: unknown) => rec(rec(v).ult);
-  const canales = arr(r.canales)
-    .map(rec)
-    .map((c) => ({ id: str(c.id), nombre: str(c.nombre), noLeidos: Number(c.noLeidos) || 0, menciones: Number(c.menciones) || 0, ultimo: str(ult(c).texto), ultimoEn: str(ult(c).en), persona: false, enLinea: false }));
-  const personas = arr(r.personas)
-    .map(rec)
-    .map((p) => ({ id: str(p.canal), nombre: str(p.usuario), noLeidos: Number(p.noLeidos) || 0, menciones: Number(p.menciones) || 0, ultimo: str(ult(p).texto), ultimoEn: str(ult(p).en), persona: true, enLinea: p.enLinea === true }));
-  return { yo: str(r.yo), canales: [...canales, ...personas].filter((c) => c.id) };
-}
-
-export const parseMensajes = (raw: unknown): Mensaje[] =>
-  arr(rec(raw).mensajes)
-    .map(rec)
-    .map((m) => ({ id: str(m.id), de: str(m.de), texto: str(m.texto), en: str(m.en) }))
-    .filter((m) => m.id);
-
-export interface Hoja {
-  hoy: string;
-  fecha: string;
-  texto: string;
-  actualizado: string;
-  trabadaPor: string;
-}
-
-export function parseHoja(raw: unknown): Hoja {
-  const r = rec(raw);
-  const h = rec(r.hoja);
-  const trab = r.trabadaPor;
-  return { hoy: str(r.hoy), fecha: str(h.fecha) || str(r.hoy), texto: str(h.texto), actualizado: str(h.actualizado), trabadaPor: typeof trab === 'string' ? trab : str(rec(trab).usuario) };
-}
-
-/** Texto de un mensaje para mandar: sin vacíos y con un largo razonable. */
-export const cleanMessage = (text: string): string | null => {
-  const t = text.replace(/\r\n/g, '\n').trim();
-  return t && t.length <= 4000 ? t : null;
-};
 
 /** «hace 3 min» / «hace 2 h» / fecha, para mostrar de cuándo es un dato. */
 export function ago(iso: string, now = Date.now()): string {

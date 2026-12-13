@@ -260,7 +260,7 @@ function main(): void {
     },
     configured: miguelConfigured,
   });
-  const miguelChat = createMiguelChat({ configured: miguelConfigured, toast });
+  const miguelChat = createMiguelChat({ configured: miguelConfigured });
   miguelAccount.setEnabled(true);
   miguelChat.setEnabled(true);
   const indexFeature = createIndexFeature({ sip, repaint: () => schedule() });

@@ -10,7 +10,7 @@
 import { fromGavriel } from './notifications';
 import { bytesToBase64 } from './shared/font-bytes';
 import { asRecord } from './shared/schema';
-import { DEFAULT_MIGUEL_URL, MIGUEL_KEY, MIGUEL_MESSAGE, MIGUEL_URL, MIGUEL_VIDEO_PORT, allowedRequest, cacheMs, isMiguelKey, normalizeBase, videoPath } from './shared/miguel';
+import { DEFAULT_MIGUEL_URL, FRAME_RULE_ID, MIGUEL_KEY, frameRule, MIGUEL_MESSAGE, MIGUEL_URL, MIGUEL_VIDEO_PORT, allowedRequest, cacheMs, isMiguelKey, normalizeBase, videoPath } from './shared/miguel';
 
 export interface MiguelReply {
   ok: boolean;
@@ -67,7 +67,6 @@ export async function miguelRequest(method: string, path: string, body?: unknown
       const data: unknown = (r.headers.get('content-type') ?? '').includes('json') ? await r.json().catch(() => null) : null;
       const reply: MiguelReply = r.ok ? { ok: true, status: r.status, data } : { ok: false, status: r.status, error: ERRORS[r.status] ?? (typeof asRecord(data)?.error === 'string' ? String(asRecord(data)!.error) : `Miguel respondió ${r.status}.`) };
       if (r.ok && ttl) cache.set(path, { at: Date.now(), reply });
-      if (method !== 'GET') cache.clear();
       return reply;
     } catch {
       return { ok: false, status: 0, error: 'Miguel no responde.' };
@@ -145,7 +144,23 @@ function serveVideo(port: chrome.runtime.Port): void {
   });
 }
 
+/** La regla que deja embeber Miguel en Gavriel: puesta si hay dirección, clave y permiso del sitio; si no, quitada. */
+async function syncFrameRule(): Promise<void> {
+  const api = chrome.declarativeNetRequest;
+  if (!api?.updateSessionRules) return; // navegadores sin reglas de sesión: Mensajería abre Miguel en otra pestaña
+  try {
+    const cfg = await config();
+    const allowed = cfg ? await chrome.permissions.contains({ origins: [`${cfg.base}/*`] }) : false;
+    await api.updateSessionRules({ removeRuleIds: [FRAME_RULE_ID], ...(cfg && allowed ? { addRules: [frameRule(cfg.base)] } : {}) });
+  } catch (error) {
+    console.warn('[Gavriel Tools] Miguel: no se pudo preparar la regla del cuadro:', error);
+  }
+}
+
 export function installMiguelServer(): void {
+  void syncFrameRule();
+  chrome.permissions?.onAdded?.addListener(() => void syncFrameRule());
+  chrome.permissions?.onRemoved?.addListener(() => void syncFrameRule());
   chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
     const m = asRecord(message);
     if (m?.type !== MIGUEL_MESSAGE) return false;
@@ -165,6 +180,7 @@ export function installMiguelServer(): void {
     if (area === 'local' && (MIGUEL_KEY in changes || MIGUEL_URL in changes)) {
       cache.clear();
       rejectedKey = null;
+      void syncFrameRule();
     }
   });
 }
