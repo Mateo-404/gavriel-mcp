@@ -95,8 +95,35 @@ export function clickables(doc: Document, inViewport: boolean): HTMLElement[] {
     if (parent && pointer(parent)) continue; // el cursor viene de un contenedor: cuenta el contenedor
     consider(el);
   }
-  // Un contenedor y algo interactivo adentro: queda el de adentro (la etiqueta cae donde se ve el botón)
-  return out.filter((el) => !out.some((other) => other !== el && el.contains(other) && !el.matches(INTERACTIVE))).slice(0, MAX_HINTS);
+  return out.slice(0, MAX_HINTS);
+}
+
+/** Alto de la franja superior de Gavriel (medido en vivo: sus botones terminan antes de los 60 px). */
+const TOP_BAR_PX = 64;
+
+const hasName = (el: HTMLElement): boolean =>
+  isTextEntry(el) || !!(el.getAttribute('aria-label') || el.title || el.textContent?.trim() || el.querySelector('img[alt]:not([alt=""])'));
+
+/**
+ * Solo lo útil para el modo pistas (pedido del usuario: «que se pueda tocar solo las cosas que son útiles»):
+ *  - una etiqueta por tarjeta: lo que está adentro de algo ya etiquetado no lleva (la etiqueta ARM, las flechas…), salvo campos
+ *    de texto;
+ *  - sin el menú lateral (para eso está G + letra), salvo pestañas;
+ *  - sin iconos ni cajas sin nombre (ni texto, ni aria-label, ni title);
+ *  - sin la franja superior de Gavriel (logo, usuario, vistas: los primeros `TOP_BAR_PX`), salvo con un diálogo abierto.
+ * Tab sigue llegando a todo (accesibilidad): este filtro es solo para las etiquetas.
+ */
+export function usefulHints(list: readonly HTMLElement[]): HTMLElement[] {
+  const inDialog = (el: HTMLElement): boolean => el.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]') !== null;
+  const kept = list.filter(
+    (el) => hasName(el) && (inDialog(el) || ((!el.closest('nav') || el.matches('[role="tab"]')) && el.getBoundingClientRect().bottom > TOP_BAR_PX)),
+  );
+  const set = new Set(kept);
+  return kept.filter((el) => {
+    if (isTextEntry(el)) return true;
+    for (let p = el.parentElement; p; p = p.parentElement) if (set.has(p)) return false;
+    return true;
+  });
 }
 
 /** Tamaño aproximado de una etiqueta de 2 letras, para que no se pisen. */
@@ -145,7 +172,7 @@ export function createKeyboardAccess({ toast, doc = document }: { toast: (messag
 
   const openHints = (): boolean => {
     close();
-    targets = clickables(doc, true);
+    targets = usefulHints(clickables(doc, true));
     if (targets.length === 0) {
       toast('No hay nada para cliquear a la vista');
       return false;
