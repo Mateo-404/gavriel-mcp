@@ -13,7 +13,14 @@ let disconnected = 0;
 
 const DATA: Record<string, unknown> = {
   '/api/paneles': { paneles: [{ marca: 'hpp', id: 'Q1', cuenta: '0100', nombre: 'Casa', modelo: 'AX PRO' }] },
-  '/api/hpp/panel/Q1': { host: { ACConnect: true, faultNum: 0 }, areas: [{ id: 1, name: 'Casa', arming: 'away', enabled: true }], zones: [{ id: 3, name: 'Patio', bypassed: true }] },
+  '/api/hpp/panel/Q1': { host: { ACConnect: true, faultNum: 0, EzvizNetwork: 'wifi' }, areas: [{ id: 1, name: 'Casa', arming: 'away', enabled: true }], zones: [{ id: 3, name: 'Patio', bypassed: true }, { id: 4, name: 'Fondo', status: 'offline' }] },
+  '/api/hpp/panel/Q1/network': {
+    battery: { percent: 90, voltage: '13.5', status: 'normal' },
+    wifi: { ssid: 'CASA-2.4', signal: 80 },
+    cellular: { enabled: true, operador: 'Claro', apn: 'igprs.claro.com.ar', dataMB: 10 },
+    isup: [{ server: '200.1.2.3:7660', registered: true }],
+    ip: { address: '192.168.0.9', gateway: '192.168.0.1' },
+  },
   '/api/asistente/ficha/0100': { estado: 'active', eventos72h: { total: 3, porTipo: [{ nombre: 'BUR', n: 3 }] }, deuda: { deudor: false } },
   '/api/dispositivos/cuenta/0100': { equipos: [{ serial: 'NVR1', nombre: 'Grabador', modelo: 'DS-7104HGHI', tipo: 'video', online: true, marca: 'Hikvision', nubes: ['Hik-Partner Pro'] }] },
   '/api/dispositivos/cuenta/0200': { equipos: [{ serial: 'NVR8', nombre: 'Grabador', modelo: 'DS-7108HGHI', tipo: 'video', online: true, marca: 'Hikvision', nubes: ['Hik-Partner Pro'] }] },
@@ -60,8 +67,12 @@ describe('pestaña Miguel en la cuenta', () => {
     const text = document.querySelector('.gv-mg')!.textContent!;
     expect(text).toContain('Armada total');
     expect(text).toContain('Anuladas: Patio');
+    expect(text).toContain('Sin comunicación: Fondo');
     expect(text).toContain('BUR 3');
     expect(text).toMatch(/Dato de Miguel/);
+    // Salud del panel: 220 V, batería, medio en línea, SIM de respaldo y enlace ISUP, tal como lo informa el equipo
+    const health = document.querySelector('.gv-mg-health')!.textContent!;
+    for (const dato of ['220 V OK', 'Batería 90 %', 'En línea por WiFi', 'Celular en respaldo · Claro', 'ISUP registrado']) expect(health).toContain(dato);
     // Cada sección con su ícono de color
     expect([...document.querySelectorAll('.gv-mg-sec h3 svg')].map((s) => s.getAttribute('class'))).toEqual(['gv-mg-ico-arm', 'gv-mg-ico-ficha', 'gv-mg-ico-eq']);
     expect(document.getElementById('tabs')!.classList.contains('gv-mg-on')).toBe(true); // el panel de Gavriel se oculta

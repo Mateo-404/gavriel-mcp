@@ -104,6 +104,13 @@ html[data-gv-keys] :focus-visible { outline: 2px solid var(--ring, #5297ff) !imp
 .gv-mg-muted { color: var(--muted-foreground, #9aa5a0); font-size: 12px; margin: 4px 0 0; }
 .gv-mg-warn { color: var(--destructive, #ff8a8a); font-weight: 600; margin: 4px 0; }
 .gv-mg-facts { margin: 6px 0 0; font-size: 13px; }
+.gv-mg-health { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 2px; font-size: 13px; }
+.gv-mg-state { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.gv-mg-state svg { flex: none; }
+.gv-mg-state.is-ok { color: var(--primary, #a9e6bd); }
+.gv-mg-state.is-warn { color: #e69f00; }
+.gv-mg-state.is-bad { color: var(--destructive, #ff8a8a); }
+.gv-mg-state.is-dim { color: var(--muted-foreground, #9aa5a0); }
 .gv-mg-btn, .gv-mg-chip { font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--border, #2a3330); background: var(--secondary, #1d2522); color: inherit; cursor: pointer; }
 .gv-mg-btn:hover, .gv-mg-chip:hover { border-color: var(--primary, #a9e6bd); }
 .gv-mg-chip[aria-pressed="true"] { background: var(--primary, #a9e6bd); color: var(--primary-foreground, #00170e); border-color: transparent; }

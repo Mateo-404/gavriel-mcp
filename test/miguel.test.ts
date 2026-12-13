@@ -6,6 +6,7 @@ import {
   normalizeBase,
   panelsOf,
   parseArming,
+  parseNet,
   sameAccount,
   videoPath,
   videoRecorders,
@@ -16,7 +17,7 @@ const UUID = '5267906e-8a85-42d8-82b9-ead8dfec1a23';
 
 describe('lista cerrada de pedidos a Miguel', () => {
   test('lecturas permitidas', () => {
-    for (const p of ['/api/me', '/api/paneles', '/api/asistente/ficha/0100', '/api/dispositivos/cuenta/3344', '/api/hpp/panel/Q14709273'])
+    for (const p of ['/api/me', '/api/paneles', '/api/asistente/ficha/0100', '/api/dispositivos/cuenta/3344', '/api/hpp/panel/Q14709273', '/api/hpp/panel/Q14709273/network'])
       expect(allowedRequest('GET', p)).toBe(true);
   });
 
@@ -41,6 +42,7 @@ describe('lista cerrada de pedidos a Miguel', () => {
   test('nunca armar, desarmar, anular, borrar ni tocar claves; nada fuera de la lista', () => {
     for (const [m, p] of [
       ['POST', '/api/hpp/panel/Q14709273/disarm'],
+      ['POST', '/api/hpp/panel/Q14709273/network'],
       ['POST', '/api/citymesh/cuenta/0100/armar'],
       ['POST', '/api/dc09/armar'],
       ['DELETE', `/api/mensajes/${UUID}/x`],
@@ -94,20 +96,44 @@ describe('vínculo con Gavriel y datos', () => {
 
   test('estado de armado: particiones, zonas en alarma, anuladas, batería y 220 V', () => {
     const a = parseArming({
-      host: { ACConnect: false, faultNum: 2 },
+      host: { ACConnect: false, faultNum: 2, tamperEvident: true, EzvizNetwork: 'mobile' },
       areas: [{ id: 1, name: 'Casa', arming: 'away', alarm: false, enabled: true }, { id: 2, arming: 'disarm', enabled: false }],
       zones: [
         { id: 1, name: 'Puerta', alarm: true },
         { id: 2, name: 'Garage', bypassed: true },
         { id: 3, name: 'Patio', charge: 'lowPower' },
+        { id: 4, name: 'Fondo', status: 'offline' },
+        { id: 5, name: 'Baño', status: 'breakDown' },
+        { id: 6, name: 'Living', tamperEvident: true },
       ],
     });
     expect(a.areas).toEqual([{ name: 'Casa', arming: 'away', alarm: false }]);
     expect(a.alarmZones).toEqual(['Puerta']);
     expect(a.bypassed).toEqual(['Garage']);
     expect(a.lowBattery).toEqual(['Patio']);
+    expect(a.offlineZones).toEqual(['Fondo']);
+    expect(a.faultyZones).toEqual(['Baño']);
+    expect(a.tamperedZones).toEqual(['Living']);
     expect(a.acPower).toBe(false);
     expect(a.faults).toBe(2);
+    expect(a.tamper).toBe(true);
+    expect(a.network).toBe('mobile');
+  });
+
+  test('red y batería del panel, sin inventar lo que el modelo no informa', () => {
+    const n = parseNet({
+      battery: { percent: 85, voltage: '13.2', status: 'normal' },
+      wifi: { ssid: 'CASA-2.4', signal: 70 },
+      cellular: { slot: 1, enabled: true, operador: 'Claro', apn: 'igprs.claro.com.ar', dataMB: 120, sims: [] },
+      isup: [{ server: '200.1.2.3:7660', registered: true }, null],
+      ip: { address: '192.168.0.50', gateway: '192.168.0.1' },
+    });
+    expect(n.battery).toEqual({ percent: 85, voltage: '13.2', status: 'normal' });
+    expect(n.wifi).toEqual({ ssid: 'CASA-2.4', signal: 70 });
+    expect(n.cellular?.operador).toBe('Claro');
+    expect(n.isup).toEqual([{ server: '200.1.2.3:7660', registered: true }]);
+    expect(n.ip?.address).toBe('192.168.0.50');
+    expect(parseNet({})).toEqual({ battery: null, wifi: null, cellular: null, isup: [], ip: null });
   });
 
   test('canales del modelo de grabador Hikvision', () => {
