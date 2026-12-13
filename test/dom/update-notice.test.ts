@@ -17,7 +17,8 @@ describe('aviso de versión nueva dentro de Gavriel', () => {
     expect(document.querySelector('.gv-upd')!.textContent).toContain('v0.79.0');
 
     (document.querySelector('.gv-upd-go') as HTMLButtonElement).click();
-    expect(sent).toEqual([{ type: 'gv-open-update' }]);
+    // al cargar le pide al fondo que mire si hay versión (como mucho una vez por hora); el clic, abrir la instalación
+    expect(sent).toEqual([{ type: 'gv-check-update' }, { type: 'gv-open-update' }]);
 
     // Otra versión: vuelve a aparecer; la «×» la oculta y guarda cuál se descartó
     stub.data.updateInfo = { checkedAt: 2, latest: '0.80.0', available: true, notes: '' };

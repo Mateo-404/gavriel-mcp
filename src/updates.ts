@@ -15,6 +15,8 @@ export function installUpdateCheck(): void {
   // El aviso dentro de Gavriel no puede escribir archivos: pide abrir la página que sí puede
   chrome.runtime.onMessage.addListener((message: unknown, sender) => {
     if (isRecord(message) && message.type === 'gv-open-update' && fromGavriel(sender)) void chrome.tabs.create({ url: chrome.runtime.getURL(UPDATE_PAGE) });
+    // Cada pestaña de Gavriel que se abre pregunta (como mucho una consulta por hora a GitHub)
+    if (isRecord(message) && message.type === 'gv-check-update' && fromGavriel(sender)) run();
     if (isRecord(message) && message.type === 'gv-open-shortcuts' && fromGavriel(sender)) void chrome.tabs.create({ url: chrome.runtime.getURL(SHORTCUTS_PAGE) });
     return false;
   });

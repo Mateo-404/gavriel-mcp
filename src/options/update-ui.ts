@@ -39,7 +39,8 @@ function render(): void {
   pickBtn.textContent = folder ? 'Cambiar carpeta…' : 'Elegir carpeta…';
   pickBtn.disabled = busy;
   checkBtn.disabled = busy;
-  applyBtn.disabled = busy || !newer || !folder;
+  applyBtn.disabled = busy || !newer;
+  applyBtn.textContent = newer ? `Actualizar a v${info?.latest}` : 'Actualizar';
 }
 
 async function search(force: boolean): Promise<void> {
@@ -71,12 +72,23 @@ async function pick(): Promise<void> {
   }
 }
 
+/** El clic de «Actualizar»: si falta la carpeta la pide, si se perdió el permiso lo pide, e instala. Todo con el mismo clic. */
+async function applyClick(): Promise<void> {
+  if (busy) return;
+  if (!folder) {
+    say('Elegí la carpeta de la extensión (la que figura en chrome://extensions como «Cargada desde») y apretá «Seleccionar».');
+    await pick();
+    if (!folder) return;
+  }
+  await apply();
+}
+
 async function apply(): Promise<void> {
   if (busy || !folder) return;
   busy = true;
   render();
   try {
-    if (!(await hasWriteAccess(folder, true))) throw new Error('El navegador no dio permiso para escribir en la carpeta.');
+    if (!(await hasWriteAccess(folder, true))) throw new Error('el navegador no dio permiso para escribir en la carpeta: apretá «Actualizar» de nuevo y elegí «Permitir»');
     if (!release) release = (await checkUpdate(true)).release;
     if (!release || compareVersions(release.version, current()) <= 0) throw new Error('No hay una versión nueva para instalar.');
     const dir = folder;
@@ -113,7 +125,7 @@ async function init(): Promise<void> {
   }
   checkBtn?.addEventListener('click', () => void search(true));
   pickBtn?.addEventListener('click', () => void pick());
-  applyBtn?.addEventListener('click', () => void apply());
+  applyBtn?.addEventListener('click', () => void applyClick());
   const done = (await chrome.storage.local.get(UPDATE_DONE_KEY))[UPDATE_DONE_KEY] as { version?: unknown } | undefined;
   if (done && typeof done.version === 'string') {
     await chrome.storage.local.remove(UPDATE_DONE_KEY);
@@ -125,7 +137,7 @@ async function init(): Promise<void> {
   if (auto) {
     section.scrollIntoView({ block: 'center' });
     if (folder && info && compareVersions(info.latest, current()) > 0 && (await hasWriteAccess(folder, false))) void apply();
-    else (folder ? applyBtn : pickBtn)?.focus();
+    else applyBtn?.focus(); // un clic: pide lo que falte (carpeta o permiso) e instala
   }
   if (done) say(`Se actualizó a v${current()}. Recargá las pestañas de Gavriel cuando no estés en una llamada (F5): hasta entonces siguen con la versión anterior.`);
 }

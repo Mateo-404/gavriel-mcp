@@ -82,12 +82,9 @@ describe('Opciones › Actualizaciones (de punta a punta, con carpeta y red de m
     await until(() => status().includes('Disponible: v0.78.0'));
     expect(status()).toContain('rueda con letras'); // las novedades
     expect(badges).toContain('↑'); // el botón de la extensión avisa
-    expect(apply.disabled).toBe(true); // sin carpeta todavía
-
-    document.getElementById('update-pick')!.click();
-    await until(() => !apply.disabled);
-    expect(document.getElementById('update-folder')!.textContent).toContain('gavriel-tools');
-
+    // Un solo botón: sin carpeta todavía, el mismo clic la pide e instala
+    expect(apply.disabled).toBe(false);
+    expect(apply.textContent).toBe('Actualizar a v0.78.0');
     apply.click();
     await until(() => reloaded === 1);
     expect(dec(await readFromDir(folder, 'background.js'))).toBe('fondo nuevo');
