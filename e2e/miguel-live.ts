@@ -126,10 +126,8 @@ try {
   out.panelVisible = await page.evalJs(`(() => { const p = document.querySelector('.gv-mg'); return !!p && p.getBoundingClientRect().height > 100; })()`);
   await page.evalJs(`document.getElementById('notas').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`);
   out.cerroAlCambiar = await page.evalJs(`document.querySelector('.gv-mg') === null`);
-  // F: «Ver cámaras» de Gavriel, y sus <video> con el video de Miguel
-  await page.evalJs(`document.activeElement?.blur()`);
-  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70 });
-  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70 });
+  // «Ver cámaras» de Gavriel, y sus <video> con el video de Miguel
+  await page.evalJs(`document.getElementById('ver').click()`);
   out.cuadros = await until(() => page.evalJs(`document.querySelectorAll('#grid video').length === 4`), 5000);
   // Los canales que Gavriel no armó (su tope son 4) se agregan con el video de Miguel
   out.agregadas = await until(() => page.evalJs(`document.querySelectorAll('#grid .gv-mgv-extra').length > 0 && document.querySelectorAll('#grid video').length > 4`), 30_000);
@@ -141,6 +139,17 @@ try {
   out.resolucion = await page.evalJs(`(() => { const v = document.querySelector('#grid video'); return v.videoWidth + 'x' + v.videoHeight; })()`);
   out.cartelOculto = await page.evalJs(`getComputedStyle(document.querySelector('[data-gv-miguel-video] > .absolute')).display`);
   writeFileSync(join(scratch, 'camaras.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+  // F: pared con TODAS las cámaras del grabador (a pantalla completa), Esc/F vuelven
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70 });
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70 });
+  out.pared = await until(() => page.evalJs(`document.querySelectorAll('.gv-wall-cell').length > 0`), 10_000);
+  out.paredCuadros = await page.evalJs(`document.querySelectorAll('.gv-wall-cell').length`);
+  out.paredConVideo = (await until(() => page.evalJs(`[...document.querySelectorAll('.gv-wall-cell canvas')].filter((c) => c.width > 300).length >= 3`), 30_000)) && (await page.evalJs(`[...document.querySelectorAll('.gv-wall-cell canvas')].filter((c) => c.width > 300).length`));
+  out.paredLlena = await page.evalJs(`(() => { const c = document.querySelector('.gv-wall-cell canvas'); return getComputedStyle(c).objectFit; })()`);
+  writeFileSync(join(scratch, 'pared.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70 });
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70 });
+  out.paredCerrada = await until(() => page.evalJs(`!document.querySelector('.gv-wall')`), 5000);
   // Mensajería: lista de canales y bitácora (solo lecturas)
   out.itemMenu = await until(() => page.evalJs(`!!document.querySelector('.gv-mgc-nav')`), 10_000);
   await page.evalJs(`document.querySelector('.gv-mgc-nav').click()`);
@@ -166,6 +175,9 @@ assert.ok(out.cuadros, 'F debía apretar «Ver cámaras»');
 assert.ok(out.agregadas && out.todas > 4, 'la grilla debía sumar los canales que Gavriel no muestra');
 assert.ok(out.conMiguel >= 2 && out.seMueve >= 2, 'los cuadros de Gavriel debían mostrar el video de Miguel en movimiento');
 assert.equal(out.cartelOculto, 'none', 'el cartel «SIN CONEXIÓN» de Gavriel debía ocultarse');
+assert.ok(out.pared && out.paredCuadros >= 4 && out.paredConVideo >= 3, 'F debía abrir la pared con todas las cámaras del grabador y video en varias');
+assert.equal(out.paredLlena, 'cover', 'el video debía llenar todo el cuadro');
+assert.ok(out.paredCerrada, 'F de nuevo debía cerrar la pared');
 assert.ok(out.itemMenu && out.canales > 0 && out.bitacora, 'la Mensajería debía listar canales y abrir la bitácora');
 assert.equal(out.errores, null, 'no debía haber errores atajados');
 console.log('OK: Miguel en vivo (pestaña, cámaras en los cuadros de Gavriel y mensajería)');

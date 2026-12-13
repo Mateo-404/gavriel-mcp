@@ -214,19 +214,46 @@ describe('video de Miguel en los cuadros de Gavriel', () => {
     proto.getContext = real;
   });
 
-  test('F aprieta «Ver cámaras» de Gavriel; no con el foco en un campo', async () => {
+  test('F sin Miguel para la cuenta aprieta «Ver cámaras» de Gavriel; no con el foco en un campo', async () => {
     const { createMiguelVideoSwap } = await import('../../src/content/miguel-video-swap');
     document.body.innerHTML = '<button>Ver cámaras</button><input>';
     let clicks = 0;
     document.querySelector('button')!.addEventListener('click', () => clicks++);
-    const swap = createMiguelVideoSwap({ accountNumber: () => null, configured: async () => true });
-    const key = (target: Element) => {
-      const e = new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', bubbles: true, cancelable: true });
+    const swap = createMiguelVideoSwap({ accountNumber: () => '0100', configured: async () => false });
+    const key = (target: Element, code = 'KeyF') => {
+      const e = new KeyboardEvent('keydown', { key: 'f', code, bubbles: true, cancelable: true });
       Object.defineProperty(e, 'target', { value: target });
       return swap.onKey(e);
     };
     expect(key(document.querySelector('input')!)).toBe(false);
     expect(key(document.body)).toBe(true);
-    expect(clicks).toBe(1);
+    expect(await until(() => clicks === 1)).toBe(true);
+  });
+
+  test('F abre la pared con TODAS las cámaras del grabador; clic y 1–9 dejan una sola; F y Esc vuelven', async () => {
+    const { createMiguelVideoSwap } = await import('../../src/content/miguel-video-swap');
+    const proto = HTMLCanvasElement.prototype as unknown as { getContext: unknown };
+    const real = proto.getContext;
+    proto.getContext = () => ({ drawImage() {} });
+    document.body.innerHTML = '<button>Ver cámaras</button>';
+    const swap = createMiguelVideoSwap({ accountNumber: () => '0100', configured: async () => true });
+    const key = (init: KeyboardEventInit) => swap.onKey(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+    expect(key({ code: 'KeyF', key: 'f' })).toBe(true);
+    expect(await until(() => document.querySelectorAll('.gv-wall-cell').length === 4)).toBe(true); // DS-7104: 4 canales
+    expect(await until(() => streams.length === 4)).toBe(true);
+    expect(streams.every((x) => x.serial === 'NVR1' && x.fps === 8)).toBe(true);
+    expect(swap.isOpen()).toBe(true);
+    // 2: esa sola (se cierran las otras tres y se reabre la elegida con más cuadros por segundo)
+    expect(key({ key: '2', code: 'Digit2' })).toBe(true);
+    expect(document.querySelectorAll<HTMLElement>('.gv-wall-cell:not([hidden])').length).toBe(1);
+    expect(streams.at(-1)).toEqual({ serial: 'NVR1', channel: 2, fps: 10 });
+    // Esc: vuelve a la pared; F: cierra todo
+    expect(key({ key: 'Escape', code: 'Escape' })).toBe(true);
+    expect(document.querySelectorAll('.gv-wall-cell:not([hidden])').length).toBe(4);
+    expect(key({ code: 'KeyF', key: 'f' })).toBe(true);
+    expect(document.querySelector('.gv-wall')).toBeNull();
+    expect(swap.isOpen()).toBe(false);
+    expect(sent.every((x) => x.method === 'GET')).toBe(true);
+    proto.getContext = real;
   });
 });

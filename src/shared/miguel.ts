@@ -14,6 +14,9 @@
 
 export const MIGUEL_MESSAGE = 'gv-miguel';
 export const MIGUEL_VIDEO_PORT = 'gv-miguel-video';
+/** Puerto de los avisos de cambios (SSE de Miguel) y su ruta fija: solo lectura de un stream que no lleva datos. */
+export const MIGUEL_EVENTS_PORT = 'gv-miguel-events';
+export const MIGUEL_EVENTS_PATH = '/api/mensajes/eventos';
 export const DEFAULT_MIGUEL_URL = 'https://miguel.tumonitoreo.com.ar';
 /** Claves de `chrome.storage.local` (nunca `sync`: la clave es de esta PC y de este operador). */
 export const MIGUEL_KEY = 'miguelKey';

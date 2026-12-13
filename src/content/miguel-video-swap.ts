@@ -12,11 +12,14 @@
  * - Gavriel solo arma cuadros para las cámaras que tiene cargadas (4 de 8 en el mismo grabador): al ver todas, los canales del
  *   grabador de Miguel que le faltan se agregan al final de su grilla como cuadros propios (`.gv-mgv-extra`, mismo tamaño).
  * - Con la pestaña oculta se corta el video de Miguel (no se baja nada que nadie mira) y vuelve al mostrarla.
- * - F (fuera de un campo, sin diálogo) aprieta «Ver cámaras» de Gavriel: todas las cámaras de la cuenta a la vez.
+ * - F (fuera de un campo, sin diálogo) abre la pared de cámaras (miguel-wall.ts): todas las cámaras del grabador de la cuenta a
+ *   pantalla completa con el video de Miguel; F de nuevo o Esc vuelven. Si Miguel no tiene el grabador o no responde, aprieta
+ *   «Ver cámaras» de Gavriel como antes. Con la pared abierta los cuadros de Gavriel sueltan el video (no se baja dos veces).
  */
 import { ATTR } from '../shared/html-attrs';
 import { channelCount, parseEquipos, videoRecorders } from '../shared/miguel';
 import { miguel, streamFrames } from './miguel-client';
+import { type Wall, openWall } from './miguel-wall';
 import { guard, watchDom } from './runtime';
 
 const FPS = 8;
@@ -43,6 +46,8 @@ interface Deps {
 export interface MiguelVideoSwap {
   setEnabled: (on: boolean) => void;
   onKey: (event: KeyboardEvent) => boolean;
+  /** ¿Está abierta la pared? (sus teclas se atienden antes que cualquier otro atajo) */
+  isOpen: () => boolean;
   /** Para los tests. */
   scan: () => void;
 }
@@ -70,6 +75,8 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
   /** Grabador de Miguel de la cuenta abierta: undefined = no se sabe todavía; null = no hay uno solo con video. */
   let recorder: { serial: string; channels: number } | null | undefined;
   let loading = false;
+  let wall: Wall | null = null;
+  let opening = false;
   const feeds = new Map<HTMLElement, Feed>();
   const failedUntil = new Map<number, number>(); // canal → hasta cuándo no reintentar Miguel
 
@@ -130,14 +137,41 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
     }
   };
 
+  /** El grabador con video en línea de la cuenta en Miguel (uno solo: con varios no se adivina), o null. */
+  const fetchRecorder = async (n: string): Promise<{ serial: string; channels: number } | null> => {
+    const r = await miguel('GET', `/api/dispositivos/cuenta/${n}`);
+    const recs = r.ok ? videoRecorders(parseEquipos(r.data)).filter((x) => x.online) : [];
+    return recs.length === 1 ? { serial: recs[0]!.serial, channels: channelCount(recs[0]!.modelo) } : null;
+  };
+
   const loadRecorder = async (n: string): Promise<void> => {
     loading = true;
-    const r = await miguel('GET', `/api/dispositivos/cuenta/${n}`);
+    const rec = await fetchRecorder(n);
     loading = false;
     if (account !== n) return;
-    const recs = r.ok ? videoRecorders(parseEquipos(r.data)).filter((x) => x.online) : [];
-    recorder = recs.length === 1 ? { serial: recs[0]!.serial, channels: channelCount(recs[0]!.modelo) } : null;
+    recorder = rec;
     scan();
+  };
+
+  const gavrielAll = (): boolean => {
+    const all = [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === 'Ver cámaras');
+    all?.click();
+    return !!all;
+  };
+
+  const openFor = async (n: string): Promise<void> => {
+    if (opening || wall) return;
+    opening = true;
+    try {
+      if (!(await configured())) return void gavrielAll();
+      const rec = account === n && recorder !== undefined ? recorder : await fetchRecorder(n);
+      if (account === n) recorder = rec;
+      if (!rec || accountNumber() !== n) return void gavrielAll(); // sin Miguel para esta cuenta: queda el de Gavriel
+      releaseAll(); // los cuadros de Gavriel sueltan el video: no se baja dos veces
+      wall = openWall({ serial: rec.serial, channels: Math.min(rec.channels, MAX_CHANNELS), title: `Cuenta ${n}`, onClose: () => ((wall = null), scan()) });
+    } finally {
+      opening = false;
+    }
   };
 
   const attach = (tile: HTMLElement, video: HTMLVideoElement, channel: number, serial: string): void => {
@@ -189,7 +223,7 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
 
   const scan = guard('miguel-video', (): void => {
     if (!enabled) return;
-    if (document.hidden) return releaseAll();
+    if (document.hidden || wall) return releaseAll();
     const n = accountNumber();
     if (n !== account) {
       releaseAll();
@@ -230,16 +264,19 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
         stopWatch();
         document.removeEventListener('visibilitychange', scan);
         stopWatch = null;
+        wall?.close();
         releaseAll();
       }
     },
+    isOpen: () => wall !== null,
     onKey(event) {
+      if (wall) return wall.onKey(event);
       if (event.code !== 'KeyF' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat || typing(event.target)) return false;
       if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return false;
-      const all = [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === 'Ver cámaras');
-      if (!all) return false;
+      const n = accountNumber();
+      if (!n || !document.querySelector('video, button')) return false;
       event.preventDefault();
-      all.click();
+      void openFor(n);
       return true;
     },
     scan,
