@@ -31,8 +31,8 @@ describe('mensajes de WhatsApp («,»)', () => {
 
   test('sugiere arriba lo de los eventos, muestra el texto completo y 1 lo copia', async () => {
     const { picker, copied, toasts } = setup([
-      { id: '', interventionId: '', type: 'BUR', code: 'E130', status: 'attending', zone: { code: '6', name: 'Escalera' }, ref: '6', at: NOW - 60_000 },
-      { id: '', interventionId: '', type: 'POW', code: 'E301', status: 'pending', zone: null, ref: '', at: NOW - 120_000 },
+      { id: '', interventionId: '', type: 'BUR', code: 'E130', status: 'attending', zone: { code: '6', name: 'Escalera' }, ref: '6', user: '', device: '', at: NOW - 60_000 },
+      { id: '', interventionId: '', type: 'POW', code: 'E301', status: 'pending', zone: null, ref: '', user: '', device: '', at: NOW - 120_000 },
     ]);
     picker.open();
     expect(document.querySelector(`.${PICKER_CLASS}`)).not.toBeNull();

@@ -43,7 +43,7 @@ export const SENSOR_BATTERIES: Readonly<Record<string, string>> = {
 };
 
 /** Tipo de evento → plantilla. `null`: no hay mensaje para ese tipo. */
-export function templateForEvent(e: Pick<AccountEvent, 'type' | 'code' | 'zone'>): TemplateId | null {
+export function templateForEvent(e: Pick<AccountEvent, 'type' | 'code' | 'zone'> & Partial<Pick<AccountEvent, 'user'>>): TemplateId | null {
   switch (e.type) {
     case 'BUR':
       return 'bur';
@@ -57,7 +57,9 @@ export function templateForEvent(e: Pick<AccountEvent, 'type' | 'code' | 'zone'>
     case 'FSZ':
       return 'fsz';
     case 'BBZ':
-      return e.zone ? 'bbz' : 'lowcontrol'; // E384 sin zona: lo manda el control remoto de un usuario
+      // Batería baja en zona (issue #39): es del control remoto solo si Gavriel lo asoció a un usuario y no a una zona. Sin zona
+      // cargada el número del final del mensaje SIA es el de la ZONA, no el de un usuario: antes salía el mensaje del control.
+      return e.user && !e.zone ? 'lowcontrol' : 'bbz';
     case 'BLT':
       return 'siren';
     case 'LOW':
@@ -99,16 +101,20 @@ export function zonesOf(events: readonly AccountEvent[]): { code: string; name: 
 
 const zoneTitle = (z: { code: string; name: string }): string => [z.code && `Zona ${z.code}`, z.name].filter(Boolean).join(': ');
 
-/** «Escalera (1 NV500)» → modelo «NV500» si está en la tabla de pilas, o lo que diga entre paréntesis. */
 /** Expresiones de cada modelo, compiladas una vez (antes se armaban dos por modelo en cada zona). */
 const MODEL_RES = Object.keys(SENSOR_BATTERIES).map((m) => [m, new RegExp(`(^|[^A-Z0-9])${m}($|[^A-Z0-9])`)] as const);
 const firstModel = (s: string): string | undefined => MODEL_RES.find(([, re]) => re.test(s))?.[0];
 
-export function sensorOf(zoneName: string): { model: string; batteries: string | null } | null {
+/**
+ * Sensor de una zona: «Escalera (1 NV500)» → modelo «NV500»; si está en la tabla de pilas, con sus pilas. Se busca en el
+ * paréntesis del nombre, en todo el nombre y en los datos del dispositivo que manda Gavriel (`device`). Si no es un modelo
+ * conocido, queda el que diga el paréntesis, sin pilas (se avisa antes de copiar).
+ */
+export function sensorOf(zoneName: string, device = ''): { model: string; batteries: string | null } | null {
   const inside = /\(([^)]*)\)\s*$/.exec(zoneName)?.[1]?.toUpperCase() ?? '';
-  const known = firstModel(inside) ?? firstModel(zoneName.toUpperCase());
+  const known = firstModel(inside) ?? firstModel(zoneName.toUpperCase()) ?? firstModel(device.toUpperCase());
   if (known) return { model: known, batteries: SENSOR_BATTERIES[known]! };
-  const model = inside.replace(/^\d+\s+/, '').trim();
+  const model = inside.replace(/^\d+\s+/, '').trim() || /\b([A-Z]{2,5}\d{2,4}[A-Z]{0,3})\b/.exec(device.toUpperCase())?.[1] || '';
   return model ? { model, batteries: null } : null;
 }
 
@@ -188,19 +194,20 @@ export function fillTemplate(id: TemplateId, data: { name: string; address: stri
       text = `${head('Estimado/a cliente')}\n\nDesde nuestro Centro de Monitoreo 🛡️, nos comunicamos para informarle que su sistema de alarma ha reportado *batería baja en la central* 🔋. Esto suele ocurrir luego de cortes de energía 🔌, ya que la batería puede no conservar la carga suficiente para mantener operativo el sistema, lo que podría afectar su funcionamiento y provocar *pérdida de comunicación con nuestro centro de monitoreo* ⚠️.\n\nLe recordamos que, en caso de incomunicación, no podremos asumir responsabilidad por posibles perjuicios en el domicilio hasta tanto se reemplace la batería y el sistema vuelva a estar en condiciones óptimas.\n\nPara resolver esta situación, usted tiene dos opciones:\n\n1. Adquirir la batería por su cuenta y realizar el reemplazo con asistencia remota.\n2. Solicitar nuestro servicio técnico, el cual incluye el reemplazo de la batería y un chequeo general del sistema.\n\nAdjuntamos a este mensaje el presupuesto correspondiente: $80.000 + IVA 💰\nSi desea avanzar con el servicio, una vez abonado nos envía el comprobante y luego derivamos su solicitud al área técnica, quienes se pondrán en contacto para coordinar día y horario.\n\nMensaje de carácter informativo.\nQueda usted notificado.\n\nSaludos cordiales.\nCentro de Monitoreo 🛡️`;
       break;
     case 'bbz': {
-      let unknownSensor = false;
+      const unknown: string[] = [];
+      const deviceOfZone = (code: string): string => data.events.find((e) => (e.zone?.code ?? e.ref) === code && e.device)?.device ?? '';
       const list =
         zones.length > 0
           ? zones
               .map((z) => {
-                const sensor = sensorOf(z.name);
-                if (!sensor?.batteries) unknownSensor = true;
+                const sensor = sensorOf(z.name, deviceOfZone(z.code));
+                if (!sensor?.batteries) unknown.push(`${z.code ? `zona ${z.code}` : 'una zona'}${sensor ? ` (${sensor.model})` : ''}`);
                 const place = z.name.replace(/\s*\([^)]*\)\s*$/, '').trim() || `Zona ${z.code}`;
                 return `* ${bold(`${z.code ? `Zona ${z.code}: ` : ''}${place}`)} (${sensor?.model ?? 'Tipo de Sensor'}) - (${sensor?.batteries ?? 'PILAS'})`;
               })
               .join('\n')
           : '* ** (Tipo de Sensor) - (PILAS)';
-      if (zones.length > 0 && unknownSensor) missing.push('pilas de algún sensor (no está en la tabla)');
+      if (unknown.length > 0) missing.push(`pilas del sensor de ${unknown.join(', ')}: no está en la tabla`);
       const table = Object.entries(SENSOR_BATTERIES)
         .map(([model, batteries], i) => `${i + 1}. *${model}* → *${batteries}*`)
         .join('\n');

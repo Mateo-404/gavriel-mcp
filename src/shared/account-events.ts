@@ -18,6 +18,10 @@ export interface AccountEvent {
   zone: { code: string; name: string } | null;
   /** Número de usuario o de zona que trae el evento (control remoto de un usuario, por ejemplo). */
   ref: string;
+  /** Número de usuario SOLO si Gavriel lo asoció al evento (`account_user`): distingue el control de un usuario de una zona. */
+  user: string;
+  /** Datos del dispositivo de la zona que manda Gavriel además del nombre (modelo, descripción…), para reconocer el sensor. */
+  device: string;
   at: number;
 }
 
@@ -36,11 +40,28 @@ export function accountEventsOf(url: string): string | null {
   }
 }
 
+/** Usuario de la cuenta asociado al evento: Gavriel lo manda como `account_user` (así lo lee su tarjeta); `accountUser` por si cambia. */
+function userOf(event: Record<string, unknown>): string {
+  const user = isRecord(event.account_user) ? event.account_user : isRecord(event.accountUser) ? event.accountUser : null;
+  return user ? text(user.code ?? user.number ?? user.userNumber, 10) : '';
+}
+
+/** Campos de la zona que pueden traer el modelo del sensor (lo que no sea id ni el nombre, que ya se usa aparte). */
+const DEVICE_KEYS = ['model', 'deviceModel', 'device', 'deviceType', 'sensor', 'sensorType', 'type', 'description', 'detail', 'notes'];
+function deviceOf(zone: unknown): string {
+  if (!isRecord(zone)) return '';
+  const parts: string[] = [];
+  for (const key of DEVICE_KEYS) {
+    const value = zone[key];
+    const one = isRecord(value) ? text(value.name ?? value.model ?? value.code, 40) : text(value, 60);
+    if (one) parts.push(one);
+  }
+  return parts.join(' ').slice(0, 120);
+}
+
 /** Número que trae un evento SIA/ContactID al final del mensaje («599E 181657E38401003» → «3»), o el del usuario de la cuenta. */
 function refOf(event: Record<string, unknown>): string {
-  // Gavriel lo manda como `account_user` (así lo lee su tarjeta); `accountUser` por si cambia
-  const user = isRecord(event.account_user) ? event.account_user : isRecord(event.accountUser) ? event.accountUser : null;
-  const fromUser = user ? text(user.code ?? user.number ?? user.userNumber, 10) : '';
+  const fromUser = userOf(event);
   if (fromUser) return fromUser;
   const fromField = text(event.zoneCode, 10);
   if (fromField) return fromField.replace(/^0+(?=\d)/, '');
@@ -67,6 +88,8 @@ export function parseAccountEvents(body: unknown): AccountEvent[] {
       status: text(raw.currentStatus, 20),
       zone: zone && (zone.code || zone.name) ? zone : null,
       ref: refOf(raw),
+      user: userOf(raw),
+      device: deviceOf(raw.zone),
       at: Number.isFinite(at) ? at : 0,
     });
   }
@@ -79,6 +102,6 @@ export function parseTappedEvents(value: unknown): AccountEvent[] {
   return value.slice(0, MAX_EVENTS).flatMap((e): AccountEvent[] => {
     if (!isRecord(e)) return [];
     const zone = isRecord(e.zone) ? { code: text(e.zone.code, 10), name: text(e.zone.name, 80) } : null;
-    return [{ id: text(e.id, 64), interventionId: /^c[a-z0-9]{20,32}$/.test(text(e.interventionId, 40)) ? text(e.interventionId, 40) : '', type: text(e.type, 40), code: text(e.code, 40), status: text(e.status, 20), zone, ref: text(e.ref, 10), at: typeof e.at === 'number' ? e.at : 0 }];
+    return [{ id: text(e.id, 64), interventionId: /^c[a-z0-9]{20,32}$/.test(text(e.interventionId, 40)) ? text(e.interventionId, 40) : '', type: text(e.type, 40), code: text(e.code, 40), status: text(e.status, 20), zone, ref: text(e.ref, 10), user: text(e.user, 10), device: text(e.device, 120), at: typeof e.at === 'number' ? e.at : 0 }];
   });
 }

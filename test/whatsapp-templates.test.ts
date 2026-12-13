@@ -4,7 +4,7 @@ import { type TemplateId, WA_TEMPLATES, fillTemplate, sensorOf, suggest, templat
 import { classifyKey } from '../src/shared/key-map';
 
 const NOW = Date.parse('2026-12-10T12:00:00Z');
-const ev = (type: string, code: string, extra: Partial<AccountEvent> = {}): AccountEvent => ({ id: '', interventionId: '', type, code, status: 'attending', zone: null, ref: '', at: NOW - 60_000, ...extra });
+const ev = (type: string, code: string, extra: Partial<AccountEvent> = {}): AccountEvent => ({ id: '', interventionId: '', type, code, status: 'attending', zone: null, ref: '', user: '', device: '', at: NOW - 60_000, ...extra });
 const data = (events: AccountEvent[]) => ({ name: 'PEREZ JUAN', address: 'LUGONES 155, RAFAELA', events });
 
 describe('eventos de la cuenta (lo que cruza desde la página)', () => {
@@ -28,7 +28,7 @@ describe('eventos de la cuenta (lo que cruza desde la página)', () => {
     };
     const parsed = parseAccountEvents(body);
     expect(parsed).toHaveLength(3);
-    expect(parsed[0]).toEqual({ id: 'ev1', interventionId: 'cmxc1ww2rwu85qk5oh0ql7jap', type: 'BUR', code: 'E130', status: 'attending', zone: { code: '6', name: 'Escalera (1 NV500)' }, ref: '6', at: Date.parse('2026-12-10T11:00:00Z') });
+    expect(parsed[0]).toEqual({ id: 'ev1', interventionId: 'cmxc1ww2rwu85qk5oh0ql7jap', type: 'BUR', code: 'E130', status: 'attending', zone: { code: '6', name: 'Escalera (1 NV500)' }, ref: '6', user: '', device: '', at: Date.parse('2026-12-10T11:00:00Z') });
     expect(parsed[1]!.ref).toBe('3');
     expect(JSON.stringify(parsed)).not.toContain('Receptora');
     expect(JSON.stringify(parsed)).not.toContain('599E');
@@ -48,7 +48,9 @@ describe('qué mensaje corresponde a cada evento', () => {
       ['APG', 'EPFA', {}, null], // apagado de equipo GPS: no es este mensaje
       ['FSZ', 'E381', { zone: { code: '2', name: 'Cocina' } }, 'fsz'],
       ['BBZ', 'E384', { zone: { code: '2', name: 'Cocina' } }, 'bbz'],
-      ['BBZ', 'E384', {}, 'lowcontrol'], // sin zona: es el control de un usuario
+      ['BBZ', 'E384', {}, 'bbz'], // sin zona cargada: sigue siendo batería baja en una zona (issue #39)
+      ['BBZ', 'E384', { ref: '3' }, 'bbz'], // el número del final del mensaje SIA es el de la zona
+      ['BBZ', 'E384', { user: '3', ref: '3' }, 'lowcontrol'], // Gavriel lo asoció a un usuario: es su control
       ['LOW', 'XT', {}, 'lowcontrol'],
       ['LOW', 'E302', {}, 'low'],
       ['BLT', 'E321', {}, 'siren'],
@@ -121,7 +123,7 @@ describe('mensaje completo', () => {
     const bbz = fillTemplate('bbz', data(events));
     expect(bbz.text).toContain('* *Zona 1: Ingreso* (PMD85) - (3 Pilas AA)');
     expect(bbz.text).toContain('* *Zona 6: Escalera* (NV500) - (PILAS)');
-    expect(bbz.missing).toEqual(['pilas de algún sensor (no está en la tabla)']);
+    expect(bbz.missing).toEqual(['pilas del sensor de zona 6 (NV500): no está en la tabla']);
     expect(bbz.text).toContain('5. *NV35MR* → *2 Pilas AA*'); // la tabla, con el asterisco de más corregido
   });
 
@@ -161,5 +163,56 @@ describe('tecla', () => {
     expect(k(',', 'Comma')?.kind).toBe('whatsapp');
     expect(k(',', 'NumpadDecimal')?.kind).toBe('closeWheel');
     expect(k(',', 'Comma', { ctrlKey: true })).toBeNull();
+  });
+});
+
+describe('batería baja en zona (issue #39, casos reales anonimizados)', () => {
+  const raw = (extra: Record<string, unknown>) => ({
+    eventCode: 'E384',
+    currentStatus: 'attending',
+    dateOccurrence: '2026-12-10T11:50:00Z',
+    eventsCode: { code: 'E384', eventsType: { name: 'BBZ', title: 'Bateria Baja en Zona' } },
+    ...extra,
+  });
+
+  test('zona sin cargar en Gavriel (solo el número del mensaje SIA): mensaje de ZONA, no del control', () => {
+    const events = parseAccountEvents({ data: [raw({ zone: null, message: '599E 181657E38401078' })] });
+    const { ids } = suggest(events, NOW);
+    expect(ids).toEqual(['bbz']);
+    const filled = fillTemplate('bbz', data(events));
+    expect(filled.text).toContain('*Zona 78: Zona 78*');
+    expect(filled.missing.join(' ')).toContain('pilas del sensor de zona 78');
+  });
+
+  test('zona cargada con el modelo en el nombre: sensor y pilas correctos', () => {
+    const events = parseAccountEvents({ data: [raw({ zone: { id: 'z', code: '78', name: 'EXTERIOR CASILLA GAS FRENTE (PMD85 161036)' }, message: '599E 181657E38401078' })] });
+    const filled = fillTemplate('bbz', data(events));
+    expect(filled.text).toContain('*Zona 78: EXTERIOR CASILLA GAS FRENTE* (PMD85) - (3 Pilas AA)');
+    expect(filled.missing).toEqual([]);
+  });
+
+  test('el modelo viene en los datos del dispositivo de la zona y no en el nombre', () => {
+    const events = parseAccountEvents({ data: [raw({ zone: { id: 'z', code: '4', name: 'Puerta cocina', model: 'DCT10', description: 'magnético' } })] });
+    expect(events[0]!.device).toContain('DCT10');
+    expect(fillTemplate('bbz', data(events)).text).toContain('*Zona 4: Puerta cocina* (DCT10) - (3 Pilas AAA)');
+  });
+
+  test('sensor que no está en la tabla: se nombra el modelo y se avisa antes de copiar', () => {
+    const events = parseAccountEvents({ data: [raw({ zone: { id: 'z', code: '10', name: 'Pasillo (NV500)' } })] });
+    const filled = fillTemplate('bbz', data(events));
+    expect(filled.text).toContain('(NV500) - (PILAS)');
+    expect(filled.missing).toEqual(['pilas del sensor de zona 10 (NV500): no está en la tabla']);
+  });
+
+  test('control de un usuario (Gavriel lo asocia a un usuario, sin zona): mensaje del control', () => {
+    const events = parseAccountEvents({ data: [raw({ zone: null, account_user: { code: '3' }, message: '599E 181657E38401003' })] });
+    expect(suggest(events, NOW).ids).toEqual(['lowcontrol']);
+    expect(fillTemplate('lowcontrol', data(events)).text).toContain('control del Usuario N° *3*.');
+  });
+
+  test('sensorOf también mira los datos del dispositivo', () => {
+    expect(sensorOf('Living', 'Sensor PMD2P')).toEqual({ model: 'PMD2P', batteries: '3 Pilas AAA' });
+    expect(sensorOf('Living', 'XYZ123')).toEqual({ model: 'XYZ123', batteries: null });
+    expect(sensorOf('Living')).toBeNull();
   });
 });
