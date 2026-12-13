@@ -29,6 +29,7 @@ import {
   parseMensajes,
 } from '../shared/miguel';
 import { type Inline, chipText, parseBlocks, toggleTask } from '../shared/miguel-md';
+import { type Draft, type SaveState, countWords, createLogSync } from '../shared/log-sync';
 import { miguel, subscribeChanges } from './miguel-client';
 import { guard, watchDom } from './runtime';
 
@@ -37,7 +38,6 @@ const RAIL = 'nav[aria-label="Navegación principal"]';
 /** Sin el aviso de Miguel (SSE) se consulta cada 15 s; con el aviso solo una vez cada 5 min por las dudas. */
 const FALLBACK_MS = 15_000;
 const SAFETY_TICKS = 20;
-const AUTOSAVE_MS = 2000;
 const HINT = 'Enter manda · Shift+Enter baja de línea';
 
 interface Deps {
@@ -401,127 +401,172 @@ export function createMiguelChat({ configured }: Deps): MiguelChat {
 
   // --- Mi bitácora ----------------------------------------------------------------------------------------------------
 
-  const logView = (body: HTMLElement): void => {
+  const logView = (body: HTMLElement, fecha = ''): void => {
     body.replaceChildren(notice('Cargando la bitácora…'));
-    void miguel('GET', '/api/mensajes/bitacora/hoja').then((r) => {
+    void miguel('GET', `/api/mensajes/bitacora/hoja${fecha ? `?fecha=${fecha}` : ''}`).then(async (r) => {
       if (!panel || !body.isConnected) return;
       if (!r.ok) return void body.replaceChildren(notice(r.error ?? 'Miguel no responde.', 'warn'));
       const hoja = parseHoja(r.data);
-      let baseAt = hoja.actualizado;
-      let saved = hoja.texto;
-      let timer: number | undefined;
-      let saving = false;
+      const old = hoja.fecha !== hoja.hoy;
 
       const wrap = el('section', 'gv-mgc-log');
       const head = el('header', 'gv-mgc-loghead');
-      const date = new Date(`${hoja.fecha}T12:00:00`).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
-      const status = el('span', 'gv-mgc-muted gv-mgc-status', hoja.actualizado ? `Guardada ${ago(hoja.actualizado)}` : 'Sin guardar');
+      const longDate = (f: string): string => new Date(`${f}T12:00:00`).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+      const days = el('select', 'gv-mgc-input gv-mgc-days');
+      days.setAttribute('aria-label', 'Día de la bitácora');
+      for (const f of hoja.fechas.length ? hoja.fechas : [hoja.fecha]) {
+        const o = el('option', '', f === hoja.hoy ? `Hoy · ${longDate(f)}` : longDate(f));
+        o.value = f;
+        o.selected = f === hoja.fecha;
+        days.append(o);
+      }
+      days.addEventListener('change', () => {
+        void sync.flush().finally(() => {
+          sync.stop();
+          logView(body, days.value === hoja.hoy ? '' : days.value);
+        });
+      });
+      const status = el('span', 'gv-mgc-muted gv-mgc-status');
       status.setAttribute('role', 'status');
+      status.setAttribute('aria-live', 'polite');
+      const words = el('span', 'gv-mgc-muted gv-mgc-words');
       const stamp = button('gv-mgc-btn', 'Hora', 'Agrega «HH:MM — » donde está el cursor (como en Miguel)');
-      const save = button('gv-mgc-pri', 'Guardar', 'Guardar (Ctrl+S)');
+      const save = button('gv-mgc-pri', 'Guardar', 'Guardar ya (Ctrl+S). Igual se guarda solo a los 2 s');
       const edit = button('gv-mgc-btn', 'Editar texto', 'Editar el texto completo (Markdown, como lo guarda Miguel)');
       edit.setAttribute('aria-pressed', 'false');
-      const sendLink = el('a', 'gv-mgc-btn', 'Enviar en Miguel');
+      const sendLink = el('a', 'gv-mgc-btn', hoja.enviada ? 'Enviada ✓' : 'Enviar en Miguel');
       sendLink.href = `${base}/mensajes`;
       sendLink.target = '_blank';
       sendLink.rel = 'noopener noreferrer';
-      sendLink.title = 'El envío por mail se hace en Miguel';
-      head.append(el('h3', '', `Bitácora del ${date}`), status, edit, stamp, save, sendLink);
+      sendLink.title = hoja.enviada ? 'Ya se envió por mail (en Miguel)' : 'El envío por mail se hace en Miguel';
+      head.append(days, status, words, edit, stamp, save, sendLink);
       // Anotar al final, con la hora (la forma de uso diaria: no hace falta tocar el resto de la hoja)
       const add = el('form', 'gv-mgc-add');
       const addInput = el('input', 'gv-mgc-input');
-      addInput.placeholder = 'Anotar (se agrega al final con la hora)';
+      addInput.placeholder = 'Anotar (se agrega al final con la hora) · Enter';
       addInput.setAttribute('aria-label', 'Anotar en la bitácora');
       const addBtn = el('button', 'gv-mgc-pri', 'Anotar');
       addBtn.type = 'submit';
       add.append(addInput, addBtn);
       const view = el('div', 'gv-mgc-doc');
+      const area = el('textarea', 'gv-mgc-input gv-mgc-sheet');
+      area.setAttribute('aria-label', `Bitácora del ${longDate(hoja.fecha)}`);
+      area.spellcheck = true;
+      area.lang = 'es';
+
+      const STATE_TEXT = (st: SaveState): [string, boolean] =>
+        st.kind === 'saving' ? ['Guardando…', false]
+        : st.kind === 'ok' ? [`Guardada ${ago(st.at)}`, false]
+        : st.kind === 'offline' ? ['Sin conexión con Miguel: queda guardada en esta PC y se sube sola', true]
+        : st.kind === 'rejected' ? [`No se guardó: ${st.message} (queda en esta PC)`, true]
+        : st.kind === 'locked' ? [`${st.message} · queda guardada en esta PC`, true]
+        : ['Sin guardar todavía', false];
+      const draftKey = (f: string): string => `miguelDraft:${f}`;
+      const sync = createLogSync({
+        put: async (f, texto, b) => {
+          const w = await miguel('PUT', `/api/mensajes/bitacora/hoja/${f}`, { texto, ...(b ? { base: b } : {}) });
+          const at = (w.data as { actualizado?: unknown } | null)?.actualizado;
+          return { ok: w.ok, status: w.status, ...(w.error ? { error: w.error } : {}), ...(typeof at === 'string' ? { actualizado: at } : {}) };
+        },
+        loadDraft: async (f) => {
+          const got = (await chrome.storage.local.get(draftKey(f)))[draftKey(f)] as Draft | undefined;
+          return got && typeof got.texto === 'string' && typeof got.en === 'string' ? got : null;
+        },
+        saveDraft: (f, d) => void chrome.storage.local.set({ [draftKey(f)]: d }).catch(() => undefined),
+        dropDraft: (f) => void chrome.storage.local.remove(draftKey(f)).catch(() => undefined),
+        now: () => new Date().toISOString(),
+        setTimer: (fn, ms) => window.setTimeout(fn, ms),
+        clearTimer: (id) => clearTimeout(id as number),
+        onState: (st) => {
+          const [text, warn] = STATE_TEXT(st);
+          status.textContent = text;
+          status.classList.toggle('gv-mgc-warn', warn);
+        },
+      });
+      const opened = await sync.open(hoja);
+      if (!panel || !body.isConnected) return sync.stop();
+      area.value = opened.texto;
+
+      const countNow = (): void => void (words.textContent = `${countWords(area.value)} palabras`);
       // Tildar una tarea en la hoja dibujada: cambia esa línea del texto y se guarda (como el editor de Miguel)
       const onTask = (line: number): void => {
         area.value = toggleTask(area.value, line);
+        changed();
         paint();
-        void doSave();
       };
       const paint = (): void => view.replaceChildren(area.value.trim() ? renderMd(area.value, area.readOnly ? undefined : onTask) : notice('La hoja está vacía.'));
-      const area = el('textarea', 'gv-mgc-input gv-mgc-sheet');
-      area.value = hoja.texto;
-      area.setAttribute('aria-label', `Bitácora del ${date}`);
+      const changed = (): void => {
+        sync.write(area.value);
+        countNow();
+      };
+
       wrap.append(head);
+      if (opened.recovered) wrap.append(notice('Se recuperó lo que escribiste sin conexión y se está subiendo a Miguel.'));
       if (hoja.trabadaPor) {
-        wrap.append(notice(`Primero hay que enviar la bitácora del ${hoja.trabadaPor} (en Miguel). Hasta entonces esta queda de solo lectura.`, 'warn'));
-        area.readOnly = true;
-        stamp.disabled = true;
+        wrap.append(notice(`Primero hay que enviar la bitácora del ${longDate(hoja.trabadaPor)} (en Miguel). Lo que escribas queda en esta PC hasta entonces.`, 'warn'));
+      } else if (old && hoja.enviada) {
+        area.readOnly = true; // hoja vieja ya enviada: solo se mira
         save.disabled = true;
       }
       area.hidden = true;
+      stamp.hidden = true;
       wrap.append(add, view, area);
       body.replaceChildren(wrap);
       paint();
+      countNow();
       if (area.readOnly) add.hidden = true;
       edit.addEventListener('click', () => {
         const editing = area.hidden;
         area.hidden = !editing;
         view.hidden = editing;
-        stamp.hidden = !editing;
+        stamp.hidden = !editing || area.readOnly;
         edit.setAttribute('aria-pressed', String(editing));
         edit.textContent = editing ? 'Ver' : 'Editar texto';
         if (editing) area.focus();
         else paint();
       });
-      stamp.hidden = true;
       add.addEventListener('submit', (e) => {
         e.preventDefault();
         const text = addInput.value.trim();
         if (!text || area.readOnly) return;
         area.value = `${area.value.replace(/\s+$/, '')}\n${time(new Date().toISOString())} — ${text}\n`;
         addInput.value = '';
+        changed();
         paint();
         view.scrollTop = view.scrollHeight;
-        void doSave();
+        void sync.flush(); // lo anotado se sube ya
       });
-
-      const doSave = async (): Promise<void> => {
-        clearTimeout(timer);
-        if (saving || area.readOnly || area.value === saved) return;
-        saving = true;
-        const texto = area.value;
-        status.textContent = 'Guardando…';
-        const w = await miguel('PUT', `/api/mensajes/bitacora/hoja/${hoja.fecha}`, { texto, ...(baseAt ? { base: baseAt } : {}) });
-        saving = false;
-        status.classList.toggle('gv-mgc-warn', !w.ok);
-        if (!w.ok) {
-          status.textContent = w.status === 409 ? `${w.error ?? 'Cambió en otra pestaña'}: copiá tu texto y volvé a abrir la bitácora` : (w.error ?? 'No se pudo guardar.');
-          return;
-        }
-        const at = (w.data as { actualizado?: unknown } | null)?.actualizado;
-        if (typeof at === 'string') baseAt = at;
-        saved = texto;
-        status.textContent = `Guardada ${time(new Date().toISOString())}`;
-        if (area.value !== saved) timer = window.setTimeout(() => void doSave(), AUTOSAVE_MS);
-      };
-
-      area.addEventListener('input', () => {
-        status.textContent = 'Sin guardar';
-        clearTimeout(timer);
-        timer = window.setTimeout(() => void doSave(), AUTOSAVE_MS);
-      });
+      area.addEventListener('input', changed);
       area.addEventListener('keydown', (e) => {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
           e.preventDefault();
-          void doSave();
+          void sync.flush();
         }
       });
-      save.addEventListener('click', () => void doSave());
+      save.addEventListener('click', () => void sync.flush());
       stamp.addEventListener('click', () => {
         const at = area.selectionStart;
         const before = area.value.slice(0, at);
         area.setRangeText(`${before && !before.endsWith('\n') ? '\n' : ''}${time(new Date().toISOString())} — `, at, area.selectionEnd, 'end');
         area.focus();
-        area.dispatchEvent(new Event('input'));
+        changed();
       });
-      cleanups.push(() => void doSave()); // al cerrar o cambiar de pestaña no se pierde lo escrito
+      // Al ocultar la pestaña, al volver la red y al cerrar: se sube lo pendiente (lo local ya está a salvo)
+      const onHide = (): void => {
+        if (document.hidden && sync.dirty()) void sync.flush();
+      };
+      const onOnline = (): void => void sync.flush();
+      document.addEventListener('visibilitychange', onHide);
+      window.addEventListener('online', onOnline);
+      cleanups.push(() => {
+        document.removeEventListener('visibilitychange', onHide);
+        window.removeEventListener('online', onOnline);
+        void sync.flush();
+        sync.stop();
+      });
     });
   };
+
 
   const open = (): void => {
     const rail = document.querySelector<HTMLElement>(RAIL);

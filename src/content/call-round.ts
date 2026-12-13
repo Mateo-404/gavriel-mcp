@@ -281,7 +281,10 @@ export function createCallRound({ isCalling, accountId, repaint, auto, accountNa
         const input = checkboxFor(contact.card, index);
         if (input.checked !== row.included) input.checked = row.included;
         input.disabled = !row.callable;
-        if (!input.isConnected || input.parentElement !== contact.card) contact.card.append(input);
+        // A la izquierda, primero en la fila de la tarjeta (antes del ícono), centrada: no se encima con los botones de la derecha
+        const row0 = contact.card.firstElementChild;
+        const host = row0 instanceof HTMLElement && row0 !== input && getComputedStyle(row0).display.includes('flex') ? row0 : contact.card;
+        if (input.parentElement !== host || host.firstElementChild !== input) host.prepend(input);
       });
       for (const card of [...decorated]) {
         if (seen.has(card)) continue;

@@ -210,3 +210,39 @@ describe('pared de cámaras: reintentos (como la app operador)', () => {
     expect(retryDelay(0, () => 1)).toBe(2400);
   });
 });
+
+describe('pedidos a Miguel: copia vencida al instante', () => {
+  const realFetch = globalThis.fetch;
+  test('lo estable vencido se devuelve ya y se renueva detrás; el armado vencido se pide de nuevo', async () => {
+    const { miguelRequest } = await import('../src/miguel-server');
+    const stub = (globalThis as unknown as { __chromeStub: { data: Record<string, unknown> } }).__chromeStub;
+    stub.data.miguelKey = `mgl_${'b'.repeat(30)}`;
+    let n = 0;
+    const calls: string[] = [];
+    globalThis.fetch = (async (url: string) => {
+      calls.push(url.replace('https://miguel.tumonitoreo.com.ar', ''));
+      return new Response(JSON.stringify({ v: ++n }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    const realNow = Date.now;
+    let t = realNow();
+    Date.now = () => t;
+    try {
+      const a = await miguelRequest('GET', '/api/dispositivos/cuenta/0777');
+      t += 3 * 60_000; // vencida (2 min) pero usable (hasta 6 min)
+      const b = await miguelRequest('GET', '/api/dispositivos/cuenta/0777');
+      expect(b.data).toEqual(a.data); // al instante, la vieja
+      await new Promise((r) => setTimeout(r, 400));
+      const c = await miguelRequest('GET', '/api/dispositivos/cuenta/0777');
+      expect(c.data).not.toEqual(a.data); // ya renovada
+      expect(calls.filter((x) => x.endsWith('/0777'))).toHaveLength(2);
+      await miguelRequest('GET', '/api/hpp/panel/ABC123456/network');
+      t += 90_000;
+      await miguelRequest('GET', '/api/hpp/panel/ABC123456/network');
+      expect(calls.filter((x) => x.endsWith('/network'))).toHaveLength(2); // la red no se muestra vencida
+    } finally {
+      Date.now = realNow;
+      globalThis.fetch = realFetch;
+      delete stub.data.miguelKey;
+    }
+  });
+});
