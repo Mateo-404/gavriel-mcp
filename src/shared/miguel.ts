@@ -5,8 +5,10 @@
  * Seguridad (guía de la API de Miguel, 13/12/2026):
  *  - La clave es personal de cada operador (todo queda a su nombre y auditado), se guarda solo en `chrome.storage.local` de
  *    esa PC, la usa únicamente el fondo de la extensión y nunca llega a la página de Gavriel ni al repositorio.
- *  - Lista cerrada de rutas (`allowedRequest`), todas de lectura: con la clave no se escribe nada en Miguel (nunca
- *    armar, desarmar ni anular zonas). La Mensajería embebe la web de Miguel con la sesión del propio operador.
+ *  - Lista cerrada de rutas (`allowedRequest`). Las únicas escrituras son las de la mensajería, a nombre del operador
+ *    dueño de la clave: mandar un mensaje, marcar mensajes como vistos y guardar su propia bitácora. Nunca armar,
+ *    desarmar, anular zonas, enviar la bitácora por mail ni nada con efecto físico.
+ *  - Cuerpos copiados del servidor de Miguel (mensajes.js, leído el 13/12/2026): `{texto}`, `{ids}` y `{texto, base}`.
  *  - Un 401 detiene todo hasta que el operador cargue otra clave; un 403 no se reintenta.
  */
 
@@ -33,10 +35,15 @@ export function normalizeBase(url: unknown): string | null {
 /** La clave tiene la forma de las de Miguel (`mgl_…`, sin espacios). */
 export const isMiguelKey = (key: unknown): key is string => typeof key === 'string' && /^mgl_[A-Za-z0-9_-]{20,200}$/.test(key);
 
-/** Solo lecturas: la mensajería usa la web de Miguel con la sesión del operador, no la clave. */
-export type Method = 'GET';
+export type Method = 'GET' | 'POST' | 'PUT';
 const SERIAL = '[A-Za-z0-9]{4,40}';
 const NUM = '\\d{1,6}';
+const DATE = '\\d{4}-\\d{2}-\\d{2}';
+/** Id de un canal de Miguel: uuid, «dm:ana|pepe» o de sistema («xxx:nombre»). En la ruta va con encodeURIComponent. */
+const CANAL = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[a-z]{2,10}:[A-Za-z0-9._|-]{1,80})$/;
+export const isCanal = (id: unknown): id is string => typeof id === 'string' && CANAL.test(id);
+/** Ruta de un canal (y su «visto»), o null si el id no es de un canal. */
+export const canalPath = (id: string, visto = false): string | null => (isCanal(id) ? `/api/mensajes/${encodeURIComponent(id)}${visto ? '/visto' : ''}` : null);
 
 const ROUTES: readonly [Method, RegExp][] = [
   ['GET', /^\/api\/me$/],
@@ -44,10 +51,27 @@ const ROUTES: readonly [Method, RegExp][] = [
   ['GET', new RegExp(`^/api/asistente/ficha/${NUM}$`)],
   ['GET', new RegExp(`^/api/dispositivos/cuenta/${NUM}$`)],
   ['GET', new RegExp(`^/api/hpp/panel/${SERIAL}$`)],
+  ['GET', /^\/api\/mensajes$/],
+  ['GET', new RegExp(`^/api/mensajes/bitacora/hoja(\\?fecha=${DATE})?$`)],
+  ['PUT', new RegExp(`^/api/mensajes/bitacora/hoja/${DATE}$`)],
 ];
 
+/** `/api/mensajes/<canal>` (GET y POST) y `/api/mensajes/<canal>/visto` (POST), con el canal validado. */
+function canalRoute(method: unknown, path: string): boolean {
+  const m = /^\/api\/mensajes\/([^/?#]+)(\/visto)?$/.exec(path);
+  if (!m) return false;
+  let id: string;
+  try {
+    id = decodeURIComponent(m[1]!);
+  } catch {
+    return false;
+  }
+  if (!isCanal(id) || canalPath(id) !== `/api/mensajes/${m[1]}`) return false; // una sola forma de escribirlo
+  return m[2] ? method === 'POST' : method === 'GET' || method === 'POST';
+}
+
 export const allowedRequest = (method: unknown, path: unknown): method is Method =>
-  typeof path === 'string' && path.length < 200 && ROUTES.some(([m, re]) => m === method && re.test(path));
+  typeof path === 'string' && path.length < 200 && (ROUTES.some(([m, re]) => m === method && re.test(path)) || canalRoute(method, path));
 
 /** Video en vivo (MJPEG de la app operador de Miguel): grabador y canal. */
 export const videoPath = (serial: string, channel: number): string | null =>
@@ -61,36 +85,6 @@ export function cacheMs(path: string): number {
   if (path.startsWith('/api/hpp/panel/')) return 15_000;
   return 0;
 }
-
-// --- Miguel embebido en Gavriel (Mensajería) -----------------------------------------------------------------------
-
-/** Id de la regla de sesión de declarativeNetRequest (no choca con las de sonidos, que son dinámicas). */
-export const FRAME_RULE_ID = 9100;
-export const GAVRIEL_HOST = 'app.gavriel.com.ar';
-
-/**
- * Regla que deja mostrar Miguel dentro de Gavriel: saca `X-Frame-Options` (y el CSP de solo reporte, que mandaría un
- * reporte por cada carga) únicamente de los cuadros que pide Gavriel o el propio Miguel al navegar dentro del cuadro.
- * Cualquier otro sitio que intente embeber Miguel sigue bloqueado (protección contra clickjacking intacta).
- */
-export function frameRule(base: string): chrome.declarativeNetRequest.Rule {
-  const host = new URL(base).hostname;
-  return {
-    id: FRAME_RULE_ID,
-    priority: 1,
-    action: {
-      type: 'modifyHeaders' as chrome.declarativeNetRequest.RuleActionType,
-      responseHeaders: [
-        { header: 'x-frame-options', operation: 'remove' as chrome.declarativeNetRequest.HeaderOperation },
-        { header: 'content-security-policy-report-only', operation: 'remove' as chrome.declarativeNetRequest.HeaderOperation },
-      ],
-    },
-    condition: { requestDomains: [host], initiatorDomains: [GAVRIEL_HOST, host], resourceTypes: ['sub_frame' as chrome.declarativeNetRequest.ResourceType] },
-  };
-}
-
-/** Página de Miguel que se embebe en «Mensajería» (mensajes y «Mi bitácora» están ahí). */
-export const MESSAGES_PAGE = '/mensajes';
 
 // --- Vínculo con Gavriel: el número de cuenta de 4 dígitos ------------------------------------------------------------
 
@@ -217,6 +211,92 @@ export function channelCount(modelo: string): number {
   const m = /DS-7\d(\d{2})/i.exec(modelo);
   const n = m ? Number(m[1]) : 0;
   return n >= 1 && n <= 64 ? n : 4;
+}
+
+// --- Mensajería (forma de las respuestas de mensajes.js de Miguel) -------------------------------------------------------
+
+export interface Canal {
+  id: string;
+  nombre: string;
+  noLeidos: number;
+  menciones: number;
+  ultimo: string;
+  ultimoEn: string;
+  persona: boolean;
+  enLinea: boolean;
+}
+
+export interface Mensaje {
+  id: string;
+  de: string;
+  texto: string;
+  en: string;
+  bitacora: boolean;
+}
+
+export function parseCanales(raw: unknown): { yo: string; canales: Canal[] } {
+  const r = rec(raw);
+  const ult = (v: unknown) => rec(rec(v).ult);
+  const canales = arr(r.canales)
+    .map(rec)
+    .map((c) => ({ id: str(c.id), nombre: str(c.nombre), noLeidos: Number(c.noLeidos) || 0, menciones: Number(c.menciones) || 0, ultimo: str(ult(c).texto), ultimoEn: str(ult(c).en), persona: false, enLinea: false }));
+  const personas = arr(r.personas)
+    .map(rec)
+    .map((p) => ({ id: str(p.canal), nombre: str(p.usuario), noLeidos: Number(p.noLeidos) || 0, menciones: Number(p.menciones) || 0, ultimo: str(ult(p).texto), ultimoEn: str(ult(p).en), persona: true, enLinea: p.enLinea === true }));
+  return { yo: str(r.yo), canales: [...canales, ...personas].filter((c) => isCanal(c.id)) };
+}
+
+export const parseMensajes = (raw: unknown): Mensaje[] =>
+  arr(rec(raw).mensajes)
+    .map(rec)
+    .map((m) => ({ id: str(m.id), de: str(m.de), texto: str(m.texto), en: str(m.en), bitacora: m.tipo === 'bitacora' }))
+    .filter((m) => m.id);
+
+export interface Hoja {
+  hoy: string;
+  fecha: string;
+  texto: string;
+  /** `actualizado` que se vio al leer: va como `base` al guardar, así no se pisa lo guardado desde otra pestaña. */
+  actualizado: string;
+  /** Fecha de una bitácora anterior sin enviar: hasta enviarla (en Miguel) no se puede guardar esta. */
+  trabadaPor: string;
+}
+
+export function parseHoja(raw: unknown): Hoja {
+  const r = rec(raw);
+  const h = rec(r.hoja);
+  const texto = str(h.texto) || str(r.plantillaInicial); // hoja vacía: la plantilla del día, como en Miguel
+  return { hoy: str(r.hoy), fecha: str(h.fecha) || str(r.hoy), texto, actualizado: str(h.actualizado), trabadaPor: str(r.trabadaPor) };
+}
+
+export const MAX_MESSAGE = 4000; // MAX_TEXTO de Miguel
+
+/** Texto de un mensaje para mandar: sin vacíos y dentro del largo que acepta Miguel. */
+export const cleanMessage = (text: string): string | null => {
+  const t = text.replace(/\r\n/g, '\n').trim();
+  return t && t.length <= MAX_MESSAGE ? t : null;
+};
+
+/** Agrupa mensajes como Miguel: separador por día y un bloque por autor seguido (menos de 5 min entre uno y otro). */
+export function groupMessages(list: readonly Mensaje[]): ({ dia: string } | { de: string; mensajes: Mensaje[] })[] {
+  const out: ({ dia: string } | { de: string; mensajes: Mensaje[] })[] = [];
+  let lastDay = '';
+  let last: { de: string; mensajes: Mensaje[] } | null = null;
+  for (const m of list) {
+    const day = m.en.slice(0, 10);
+    if (day !== lastDay) {
+      out.push({ dia: day });
+      lastDay = day;
+      last = null;
+    }
+    const prev = last?.mensajes.at(-1);
+    if (last && last.de === m.de && prev && Date.parse(m.en) - Date.parse(prev.en) < 5 * 60_000) last.mensajes.push(m);
+    else {
+      last = { de: m.de, mensajes: [m] };
+      out.push(last);
+    }
+  }
+  return out;
 }
 
 /** «hace 3 min» / «hace 2 h» / fecha, para mostrar de cuándo es un dato. */

@@ -4,8 +4,9 @@
 //   MIGUEL_API_KEY=mgl_… bun run build && bun e2e/miguel-live.ts
 //
 // La clave se lee solo de la variable de entorno (nunca de un archivo) y vive en el perfil temporal, que se borra al final.
-// Verifica: la pestaña «Miguel» aparece en la cuenta, trae armado y ficha, el video en vivo de la app operador llega y se
-// mueve, F muestra todas las cámaras, y el cuadro de Mensajería deja de estar bloqueado por X-Frame-Options.
+// Verifica: la pestaña «Miguel» aparece en la cuenta con armado, ficha y equipos; F aprieta «Ver cámaras» de Gavriel y sus
+// <video> pasan a mostrar el video de Miguel (en movimiento, sin el cartel «SIN CONEXIÓN»); la Mensajería lista canales y
+// abre la bitácora. Solo lecturas: no abre ningún canal (eso marcaría leído) ni guarda nada.
 import { spawn, execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -49,8 +50,10 @@ execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyo
 const PAGE = `<!doctype html><html lang="es" class="dark"><meta charset="utf-8"><title>Gavriel</title>
 <style>body{margin:0;font:14px system-ui;background:#0d1210;color:#e8ece9}.app-rail{position:fixed;left:0;top:56px;bottom:0;width:80px;display:flex;flex-direction:column}.app-rail-item{color:inherit;text-decoration:none;padding:8px;text-align:center}main{margin:56px 0 0 90px}[role=tab]{padding:6px 12px;background:none;border:0;color:inherit}[aria-selected=true]{border-bottom:2px solid #a9e6bd}</style>
 <nav aria-label="Navegación principal" class="app-rail"><a href="/" class="app-rail-item relative"><span class="app-rail-label">Inicio</span></a><a href="/monitoring-panel" class="app-rail-item relative active"><span class="app-rail-label">Panel</span></a></nav>
-<main><div id="tabs"><div role="tablist"><button role="tab" aria-selected="true">Historial de eventos</button><button role="tab" aria-selected="false" id="notas">Notas</button></div><div role="tabpanel">Eventos de Gavriel</div></div></main>
-<script>const x = new XMLHttpRequest(); x.open('GET', '/api/accounts/acc1'); x.send();</script></html>`;
+<main><div class="cams"><button id="ver">Ver cámaras</button><div id="grid"></div></div><div id="tabs"><div role="tablist"><button role="tab" aria-selected="true">Historial de eventos</button><button role="tab" aria-selected="false" id="notas">Notas</button></div><div role="tabpanel">Eventos de Gavriel</div></div></main>
+<script>
+document.getElementById('ver').onclick = () => { document.getElementById('grid').innerHTML = [1, 2, 3, 4].map((n) => '<div class="relative min-h-0 flex-1" style="position:relative;height:200px;width:340px;display:inline-block;background:#000"><video muted style="width:100%;height:100%"></video><div><span class="truncate">33501 · Canal ' + n + '</span><div>cuenta</div><span>EN VIVO</span></div><div class="absolute inset-0 flex flex-col" style="position:absolute;inset:0;color:red">SIN CONEXIÓN</div></div>').join(''); };
+const x = new XMLHttpRequest(); x.open('GET', '/api/accounts/acc1'); x.send();</script></html>`;
 const server = createServer({ key: readFileSync(join(scratch, 'k.pem')), cert: readFileSync(join(scratch, 'c.pem')) }, (req, res) => {
   const path = (req.url ?? '/').split('?')[0];
   if (path === '/api/accounts/acc1') {
@@ -112,7 +115,6 @@ try {
   const sw = await cdp(targets.find((t) => t.type === 'service_worker' && t.url.includes(extId)).webSocketDebuggerUrl);
   await sw.evalJs(`chrome.storage.local.set({ miguelKey: ${JSON.stringify(KEY)}, miguelUrl: ${JSON.stringify(BASE)} })`);
   await sleep(800);
-  out.reglaCuadro = await sw.evalJs(`chrome.declarativeNetRequest.getSessionRules().then((r) => r.map((x) => x.condition.initiatorDomains.join(',')))`);
   sw.ws.close();
 
   const page = await cdp(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
@@ -120,44 +122,28 @@ try {
   await page.send('Page.navigate', { url: `https://${HOST}/monitoring-panel/account-analysis?accountId=acc1` });
   out.pestana = await until(() => page.evalJs(`!!document.querySelector('.gv-mg-tab')`), 15_000);
   await page.evalJs(`document.querySelector('.gv-mg-tab').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))`);
-  out.video = await until(() => page.evalJs(`(() => { const i = document.querySelector('.gv-mg-tile img'); return !!i && i.src.startsWith('blob:') && i.naturalWidth > 0; })()`), 30_000);
-  const frame1 = await page.evalJs(`document.querySelector('.gv-mg-tile img').src`);
-  await sleep(2500);
-  out.videoSeMueve = (await page.evalJs(`document.querySelector('.gv-mg-tile img').src`)) !== frame1;
-  out.resolucion = await page.evalJs(`(() => { const i = document.querySelector('.gv-mg-tile img'); return i.naturalWidth + 'x' + i.naturalHeight; })()`);
-  out.secciones = await page.evalJs(`[...document.querySelectorAll('.gv-mg-sec h3')].map((h) => h.textContent)`);
-  out.avisos = await page.evalJs(`[...document.querySelectorAll('.gv-mg .gv-mg-warn')].map((w) => w.textContent)`);
-  out.ocultaGavriel = await page.evalJs(`getComputedStyle(document.querySelector('#tabs > [role=tabpanel]:not(.gv-mg)')).display`);
-  out.panelVisible = await page.evalJs(`(() => { const p = document.querySelector('.gv-mg'); return !!p && getComputedStyle(p).display !== 'none' && p.getBoundingClientRect().height > 100; })()`);
-  writeFileSync(join(scratch, 'una.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
-  // F: todas las cámaras a la vez
-  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70 });
-  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70 });
-  out.mosaico = await page.evalJs(`document.querySelectorAll('.gv-mg-grid .gv-mg-tile').length`);
-  await until(() => page.evalJs(`[...document.querySelectorAll('.gv-mg-grid img')].filter((i) => i.naturalWidth > 0).length >= 2`), 30_000);
-  await sleep(3000);
-  out.mosaicoConVideo = await page.evalJs(`[...document.querySelectorAll('.gv-mg-grid img')].filter((i) => i.naturalWidth > 0).length`);
-  out.mosaicoSinVideo = await page.evalJs(`[...document.querySelectorAll('.gv-mg-grid .gv-mg-off figcaption')].map((c) => c.textContent.split(' · ').pop())`);
-  writeFileSync(join(scratch, 'mosaico.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
-  // Otra pestaña de Gavriel: cierra la de Miguel y corta el video
+  out.secciones = (await until(() => page.evalJs(`document.querySelectorAll('.gv-mg-sec h3').length >= 2`), 20_000)) && (await page.evalJs(`[...document.querySelectorAll('.gv-mg-sec h3')].map((h) => h.textContent)`));
+  out.panelVisible = await page.evalJs(`(() => { const p = document.querySelector('.gv-mg'); return !!p && p.getBoundingClientRect().height > 100; })()`);
   await page.evalJs(`document.getElementById('notas').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`);
   out.cerroAlCambiar = await page.evalJs(`document.querySelector('.gv-mg') === null`);
-  // Mensajería: el cuadro de Miguel ya no queda bloqueado (sin sesión en este perfil muestra el ingreso de Miguel)
+  // F: «Ver cámaras» de Gavriel, y sus <video> con el video de Miguel
+  await page.evalJs(`document.activeElement?.blur()`);
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70 });
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70 });
+  out.cuadros = await until(() => page.evalJs(`document.querySelectorAll('#grid video').length === 4`), 5000);
+  out.conMiguel = (await until(() => page.evalJs(`[...document.querySelectorAll('#grid video')].filter((v) => v.videoWidth > 0 && v.hasAttribute('data-gv-miguel-video')).length >= 2`), 30_000)) && (await page.evalJs(`[...document.querySelectorAll('#grid video')].filter((v) => v.videoWidth > 0).length`));
+  const t1 = await page.evalJs(`[...document.querySelectorAll('#grid video')].map((v) => v.currentTime)`);
+  await sleep(2500);
+  out.seMueve = await page.evalJs(`[...document.querySelectorAll('#grid video')].map((v, i) => v.currentTime > ${JSON.stringify(t1)}[i]).filter(Boolean).length`);
+  out.resolucion = await page.evalJs(`(() => { const v = document.querySelector('#grid video'); return v.videoWidth + 'x' + v.videoHeight; })()`);
+  out.cartelOculto = await page.evalJs(`getComputedStyle(document.querySelector('[data-gv-miguel-video] > .absolute')).display`);
+  writeFileSync(join(scratch, 'camaras.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+  // Mensajería: lista de canales y bitácora (solo lecturas)
   out.itemMenu = await until(() => page.evalJs(`!!document.querySelector('.gv-mgc-nav')`), 10_000);
   await page.evalJs(`document.querySelector('.gv-mgc-nav').click()`);
-  await sleep(4000);
-  const tree = (await page.send('Page.getFrameTree')).result.frameTree;
-  // Sin sesión, /mensajes redirige al ingreso, que se protege con frame-ancestors 'none' (a propósito no se toca).
-  // La regla se prueba con una ruta que solo trae X-Frame-Options: sin la regla quedaría en chrome-error://
-  out.cuadroUrl = (tree.childFrames ?? []).map((f: Json) => f.frame.url.replace(/\?.*/, ''));
-  out.ingresoProtegido = await page.evalJs(`getComputedStyle(document.querySelector('.gv-mgc-hint')).display !== 'none'`);
-  await page.evalJs(`(() => { const f = document.createElement('iframe'); f.id = 'xfo'; f.src = ${JSON.stringify(BASE)} + '/api/me'; document.body.append(f); })()`);
-  await sleep(3000);
-  // Los cuadros de otro origen corren aparte (OOPIF): están en la lista de destinos de Chrome, no en el árbol de la página
-  const frames: Json[] = (await (await fetch('http://127.0.0.1:9334/json/list')).json()).filter((x: Json) => x.type === 'iframe');
-  out.cuadros = frames.map((f) => f.url.replace(/\?.*/, ''));
-  out.cuadroXfo = out.cuadros.find((u: string) => u.endsWith('/api/me')) ?? 'bloqueado';
-  out.cuadroBloqueado = out.cuadroXfo === 'bloqueado';
+  out.canales = (await until(() => page.evalJs(`document.querySelectorAll('.gv-mgc-item').length > 0`), 15_000)) && (await page.evalJs(`document.querySelectorAll('.gv-mgc-item').length`));
+  await page.evalJs(`document.querySelectorAll('.gv-mgc-tab')[1].click()`);
+  out.bitacora = await until(() => page.evalJs(`!!document.querySelector('.gv-mgc-sheet')`), 15_000);
   writeFileSync(join(scratch, 'mensajeria.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
   out.errores = await page.evalJs(`document.documentElement.getAttribute('data-gv-errors')`);
   page.ws.close();
@@ -170,14 +156,12 @@ try {
 }
 console.log(JSON.stringify(out, null, 1));
 console.log('capturas en', scratch);
-assert.ok(out.pestana, 'la pestaña Miguel no apareció');
-assert.ok(out.video, 'no llegó el video en vivo');
-assert.ok(out.videoSeMueve, 'el video no se mueve');
-assert.equal(out.ocultaGavriel, 'none', 'el panel de Gavriel debía ocultarse con la pestaña Miguel abierta');
-assert.ok(out.mosaico >= 2 && out.mosaicoConVideo >= 2, 'F debía mostrar varias cámaras con video');
+assert.ok(out.pestana && out.panelVisible, 'la pestaña Miguel no apareció o no se ve');
+assert.ok(out.secciones, 'la pestaña Miguel no trajo datos');
 assert.ok(out.cerroAlCambiar, 'elegir otra pestaña debía cerrar la de Miguel');
-assert.ok(out.itemMenu && out.ingresoProtegido, 'Mensajería debía abrir el panel con el aviso de iniciar sesión');
-assert.ok(!out.cuadroBloqueado, `la regla debía sacar X-Frame-Options para los cuadros de Gavriel: ${out.cuadroXfo}`);
-assert.ok(out.panelVisible, 'el panel de Miguel debía verse (no quedar oculto con el de Gavriel)');
+assert.ok(out.cuadros, 'F debía apretar «Ver cámaras»');
+assert.ok(out.conMiguel >= 2 && out.seMueve >= 2, 'los cuadros de Gavriel debían mostrar el video de Miguel en movimiento');
+assert.equal(out.cartelOculto, 'none', 'el cartel «SIN CONEXIÓN» de Gavriel debía ocultarse');
+assert.ok(out.itemMenu && out.canales > 0 && out.bitacora, 'la Mensajería debía listar canales y abrir la bitácora');
 assert.equal(out.errores, null, 'no debía haber errores atajados');
-console.log('OK: Miguel en vivo (cámaras, armado y mensajería)');
+console.log('OK: Miguel en vivo (pestaña, cámaras en los cuadros de Gavriel y mensajería)');

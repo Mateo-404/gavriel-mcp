@@ -20,19 +20,22 @@ describe('lista cerrada de pedidos a Miguel', () => {
       expect(allowedRequest('GET', p)).toBe(true);
   });
 
-  test('ninguna escritura: la clave es solo para leer (la mensajería usa la web de Miguel)', () => {
-    expect(allowedRequest('POST', `/api/mensajes/${UUID}`)).toBe(false);
-    expect(allowedRequest('PUT', '/api/mensajes/bitacora/hoja/2026-12-13')).toBe(false);
-    expect(allowedRequest('GET', `/api/mensajes/${UUID}`)).toBe(false);
+  test('mensajería: leer, mandar, marcar visto y guardar la bitácora propia (cuerpos de mensajes.js de Miguel)', async () => {
+    const { canalPath } = await import('../src/shared/miguel');
+    const dm = canalPath('dm:ana|mgariboglio')!;
+    expect(dm).toBe('/api/mensajes/dm%3Aana%7Cmgariboglio');
+    for (const [m, p] of [['GET', '/api/mensajes'], ['GET', `/api/mensajes/${UUID}`], ['POST', `/api/mensajes/${UUID}`], ['POST', `/api/mensajes/${UUID}/visto`], ['GET', dm], ['POST', dm], ['GET', '/api/mensajes/bitacora/hoja'], ['PUT', '/api/mensajes/bitacora/hoja/2026-12-13']] as const)
+      expect(allowedRequest(m, p)).toBe(true);
+    // nada de enviar la bitácora por mail, plantillas, canales, reacciones ni ids sin codificar
+    for (const [m, p] of [['POST', '/api/mensajes/bitacora/hoja/2026-12-13/enviar'], ['POST', '/api/mensajes/canales'], ['PUT', `/api/mensajes/${UUID}`], ['GET', '/api/mensajes/dm:ana|pepe'], ['POST', '/api/mensajes/plantillas'], ['GET', `/api/mensajes/${UUID}/visto`], ['POST', '/api/mensajes/leer-todo']] as const)
+      expect(allowedRequest(m, p)).toBe(false);
   });
 
-  test('regla del cuadro: solo cuadros que pide Gavriel (o Miguel adentro), solo X-Frame-Options y el CSP de reporte', async () => {
-    const { frameRule } = await import('../src/shared/miguel');
-    const r = frameRule('https://miguel.tumonitoreo.com.ar');
-    expect(r.condition.requestDomains).toEqual(['miguel.tumonitoreo.com.ar']);
-    expect(r.condition.initiatorDomains).toEqual(['app.gavriel.com.ar', 'miguel.tumonitoreo.com.ar']);
-    expect(r.condition.resourceTypes).toEqual(['sub_frame']);
-    expect(r.action.responseHeaders!.map((h) => h.header)).toEqual(['x-frame-options', 'content-security-policy-report-only']);
+  test('agrupa por día y por autor seguido (como Miguel)', async () => {
+    const { groupMessages } = await import('../src/shared/miguel');
+    const m = (id: string, de: string, en: string) => ({ id, de, texto: id, en, bitacora: false });
+    const g = groupMessages([m('a', 'ana', '2026-12-12T10:00:00Z'), m('b', 'ana', '2026-12-12T10:02:00Z'), m('c', 'ana', '2026-12-12T10:20:00Z'), m('d', 'yo', '2026-12-13T09:00:00Z')]);
+    expect(g.map((x) => ('dia' in x ? x.dia : x.mensajes.map((y) => y.id).join('')))).toEqual(['2026-12-12', 'ab', 'c', '2026-12-13', 'd']);
   });
 
   test('nunca armar, desarmar, anular, borrar ni tocar claves; nada fuera de la lista', () => {

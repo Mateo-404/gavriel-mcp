@@ -31,6 +31,7 @@ import { createCallMute } from './call-mute';
 import { createVoiceControl } from './voice-control';
 import { activate, createKeyboardAccess } from './keyboard-access';
 import { createMiguelAccount } from './miguel-account';
+import { createMiguelVideoSwap } from './miguel-video-swap';
 import { createMiguelChat } from './miguel-chat';
 import { MIGUEL_KEY, isMiguelKey } from '../shared/miguel';
 import { PRESS_TARGETS } from '../shared/press-targets';
@@ -261,6 +262,14 @@ function main(): void {
     configured: miguelConfigured,
   });
   const miguelChat = createMiguelChat({ configured: miguelConfigured });
+  const miguelVideo = createMiguelVideoSwap({
+    accountNumber: () => {
+      const id = currentAccountId();
+      return (id && dataStore.account(id)?.accountNumber) || null;
+    },
+    configured: miguelConfigured,
+  });
+  miguelVideo.setEnabled(true);
   miguelAccount.setEnabled(true);
   miguelChat.setEnabled(true);
   const indexFeature = createIndexFeature({ sip, repaint: () => schedule() });
@@ -631,9 +640,10 @@ function main(): void {
   const onKeyDown = guard('teclado', (event: KeyboardEvent): void => {
     // Cualquier otra tecla junto con Alt (Alt+Tab, Alt+←…) no es "mantener Alt"
     if (event.key !== 'Alt') cancelPeekTimer();
+    if (miguelChat.onKey(event)) return; // Esc con la Mensajería abierta: la cierra y no vuelve al panel
     if (!keysOn() || event.isComposing || event.repeat || event.metaKey) return;
     if (keyboard.onKey(event)) return; // Enter/Espacio sobre algo que hicimos enfocable con Tab
-    if (miguelAccount.onKey(event)) return; // F en las cámaras de Miguel: todas a la vez / una sola
+    if (miguelVideo.onKey(event)) return; // F en la cuenta: «Ver cámaras» de Gavriel (todas), con el video de Miguel
     // Con la ventana del cierre rápido abierta, Ctrl+Enter y Esc son de ella y de nadie más
     if (closeSelected.onKey(event)) return;
     if (closeWheel.onKey(event)) return;
