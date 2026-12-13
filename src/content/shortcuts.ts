@@ -222,7 +222,8 @@ function main(): void {
   const panel = createPanelActions({ visible, ownText });
   const dialogConfirm = createDialogConfirm({ visible, ownText, toast });
   const sip = createSipClient();
-  const callMute = createCallMute({ sip, toast });
+  // El silencio se conserva entre llamadas de la misma ronda (issue #35); `round` se crea más abajo y se usa recién en una llamada
+  const callMute = createCallMute({ sip, toast, roundKey: () => round.roundAccount() });
   const mediaBar = createMusic();
   const indexFeature = createIndexFeature({ sip, repaint: () => schedule() });
   // Cierre rápido de las cuentas seleccionadas en el panel (Ctrl+clic en las tarjetas y Ctrl+Enter): ver close-selected.ts
