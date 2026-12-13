@@ -30,6 +30,7 @@
       <a href="#panel">Panel de monitoreo</a>
       <a href="#avisos">Avisos</a>
       <a href="#ronda">Ronda de llamadas</a>
+      <a href="#miguel">Miguel</a>
       <a href="#musica">Música</a>
       <a href="#sonidos">Sonidos</a>
       <a href="#mantenimiento">Mantenimiento</a>
@@ -435,6 +436,24 @@
           <input type="checkbox" id="opt-mascot" role="switch">
           <span class="switch" aria-hidden="true"></span>
         </label>
+      </section>
+
+      <section id="miguel" class="block" aria-labelledby="h-miguel">
+        <h2 id="h-miguel">Miguel</h2>
+        <p class="note">Muestra en Gavriel los datos de Miguel: en la cuenta, la pestaña «Miguel» (estado de armado, ficha, equipos y cámaras en vivo); en el menú lateral, «Mensajería» (canales, mensajes y tu bitácora del día). Cada operador carga <strong>su propia clave</strong> (Miguel › tu usuario › Claves de API): todo lo que escribas queda a tu nombre. La clave se guarda solo en esta PC y la usa únicamente la extensión, nunca la página de Gavriel.</p>
+        <form id="miguel-form" class="stack" autocomplete="off">
+          <label class="field" for="miguel-url"><span>Dirección</span>
+            <input id="miguel-url" type="url" inputmode="url" spellcheck="false" placeholder="https://miguel.tumonitoreo.com.ar" required>
+          </label>
+          <label class="field" for="miguel-key"><span>Tu clave de API</span>
+            <input id="miguel-key" type="password" spellcheck="false" autocomplete="off" placeholder="mgl_…" aria-describedby="miguel-state">
+          </label>
+          <div class="actions">
+            <button type="submit" class="btn">Guardar y probar</button>
+            <button type="button" class="btn btn-quiet" id="miguel-clear">Borrar la clave</button>
+          </div>
+        </form>
+        <p class="note" id="miguel-state" role="status" aria-live="polite"></p>
       </section>
 
       <section id="musica" class="block" aria-labelledby="h-musica">

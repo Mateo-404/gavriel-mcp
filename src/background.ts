@@ -11,6 +11,7 @@ import { installDevReload } from './dev-reload';
 import { installActionGate } from './action-gate';
 import { installUpdateCheck } from './updates';
 import { installFontServer } from './font-server';
+import { installMiguelServer } from './miguel-server';
 import { CACHE_RULESET, FONTS_RULESET, PUSH_RULESET, syncSoundRules } from './shared/sound-rules';
 import { SOUND_FILES_INDEX, sanitizeIndex } from './shared/sound-files';
 
@@ -59,6 +60,7 @@ installUpdateCheck(); // ¿hay una versión nueva en GitHub? (al abrir el navega
 installFontServer(); // bytes de las tipografías para las pestañas de Gavriel (sin pasar por su service worker)
 installMediaRouter();
 installVoiceRouter(); // Meet y Discord (permiso opcional)
+installMiguelServer(); // Miguel: datos, mensajes y video, con la clave de esta PC (permiso opcional)
 
 chrome.runtime.onInstalled.addListener(() => void sync());
 chrome.runtime.onStartup.addListener(() => void sync());
