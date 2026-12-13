@@ -29,6 +29,7 @@ import { createEventsNav, FOCUS_ATTR } from './events-nav';
 import { createCallCard } from './call-card';
 import { createCallMute } from './call-mute';
 import { createVoiceControl } from './voice-control';
+import { createKeyboardAccess } from './keyboard-access';
 import { createCallRound } from './call-round';
 import { createRoundReturn } from './round-return';
 import { LOCK_MS, createCallActions } from './call-actions';
@@ -240,6 +241,8 @@ function main(): void {
   const callMute = createCallMute({ sip, toast, roundKey: () => round.roundAccount() });
   const mediaBar = createMusic();
   const voice = createVoiceControl({ toast });
+  // Todo Gavriel con el teclado: modo pistas (F), Tab llega a lo cliqueable y Enter/Espacio lo activan
+  const keyboard = createKeyboardAccess({ toast });
   const indexFeature = createIndexFeature({ sip, repaint: () => schedule() });
   // Cierre rápido de las cuentas seleccionadas en el panel (Ctrl+clic en las tarjetas y Ctrl+Enter): ver close-selected.ts
   const closeSelected = createCloseSelected({
@@ -609,6 +612,7 @@ function main(): void {
     // Cualquier otra tecla junto con Alt (Alt+Tab, Alt+←…) no es "mantener Alt"
     if (event.key !== 'Alt') cancelPeekTimer();
     if (!keysOn() || event.isComposing || event.repeat || event.metaKey) return;
+    if (keyboard.onKey(event)) return; // modo pistas abierto: todas las teclas son suyas
     // Con la ventana del cierre rápido abierta, Ctrl+Enter y Esc son de ella y de nadie más
     if (closeSelected.onKey(event)) return;
     if (closeWheel.onKey(event)) return;
@@ -800,6 +804,12 @@ function main(): void {
         return;
       }
       // «?» fuera de un campo: Ajustes › Atajos en otra pestaña (la de Gavriel no se toca)
+      case 'hints':
+        if (!typing(event)) {
+          consume(event);
+          keyboard.openHints();
+        }
+        return;
       case 'help':
         if (!isEditable(event.target) && !dialogOpen()) {
           consume(event);

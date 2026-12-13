@@ -22,6 +22,12 @@ export const SCOPE_TITLES: Readonly<Record<ShortcutScope, { title: string; where
 
 export const SHORTCUTS: readonly Shortcut[] = [
   {
+    scope: 'llamadas',
+    keys: ['F'],
+    chord: false,
+    description: 'Modo pistas, en cualquier pantalla: cada cosa que se puede cliquear muestra unas letras amarillas; tecleándolas se cliquea (los campos se enfocan). Esc sale. Además Tab llega a todo lo cliqueable y Enter o Espacio lo activan.',
+  },
+  {
     scope: 'cuenta',
     keys: ['.'],
     chord: false,

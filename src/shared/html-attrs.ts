@@ -33,6 +33,8 @@ export const ATTR = {
   /** Texto del indicador mientras dura la tecla líder (Espacio …): solo el número. */
   lead: 'data-gv-lead',
   hint: 'data-gv-hint',
+  /** Elemento cliqueable de Gavriel que la extensión hizo enfocable con Tab (content/keyboard-access.ts). */
+  kb: 'data-gv-kb',
   text: 'data-gv-text',
   focus: 'data-gv-focus',
   round: 'data-gv-round',
