@@ -28,6 +28,7 @@ import { createBadges, type BadgeSpec } from './badges';
 import { createEventsNav, FOCUS_ATTR } from './events-nav';
 import { createCallCard } from './call-card';
 import { createCallMute } from './call-mute';
+import { createVoiceControl } from './voice-control';
 import { createCallRound } from './call-round';
 import { createRoundReturn } from './round-return';
 import { LOCK_MS, createCallActions } from './call-actions';
@@ -238,6 +239,7 @@ function main(): void {
   // El silencio se conserva entre llamadas de la misma ronda (issue #35); `round` se crea más abajo y se usa recién en una llamada
   const callMute = createCallMute({ sip, toast, roundKey: () => round.roundAccount() });
   const mediaBar = createMusic();
+  const voice = createVoiceControl({ toast });
   const indexFeature = createIndexFeature({ sip, repaint: () => schedule() });
   // Cierre rápido de las cuentas seleccionadas en el panel (Ctrl+clic en las tarjetas y Ctrl+Enter): ver close-selected.ts
   const closeSelected = createCloseSelected({
@@ -430,6 +432,7 @@ function main(): void {
     events.refresh();
     callCard.update();
     callMute.update(isCalling());
+    voice.update(isCalling() || round.active() !== null); // Meet/Discord en silencio mientras dura la ronda
     paintRound();
   };
 
@@ -720,6 +723,11 @@ function main(): void {
         }
         return;
       // Alt + M durante una llamada: silenciar o reactivar el micrófono
+      case 'voiceMic':
+      case 'voiceDeafen':
+      case 'voiceCam':
+        if (voice.toggle(command.kind === 'voiceMic' ? 'mic' : command.kind === 'voiceDeafen' ? 'deafen' : 'cam')) consume(event);
+        return;
       case 'mute':
         if (isCalling()) {
           consume(event);
@@ -875,6 +883,7 @@ function main(): void {
   // Lo que depende de varios ajustes mira todos juntos (watchSettings): el orden de llegada ya no importa
   watchSettings(['shortcutsEnabled', 'callRound'], (s) => {
     round.setEnabled(s.shortcutsEnabled && s.callRound);
+    voice.setRoundDeafen(s.voiceRoundDeafen);
     if (!s.shortcutsEnabled) {
       root.removeAttribute(ALT_ATTR);
       events.clear();

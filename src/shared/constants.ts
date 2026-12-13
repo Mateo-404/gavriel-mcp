@@ -77,6 +77,8 @@ export const SWITCH_DEFAULTS = {
    * defecto: si algo falla podría tapar una alarma (ver shared/alarm-gate.ts; sin datos, suena siempre).
    */
   alarmOnlyNew: false,
+  /** Meet y Discord (issue #37, permiso opcional): al empezar una ronda de llamadas los silencia y al terminar los deja como estaban. */
+  voiceRoundDeafen: true,
 } as const;
 
 export type SwitchKey = keyof typeof SWITCH_DEFAULTS;

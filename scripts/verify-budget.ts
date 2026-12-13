@@ -11,16 +11,16 @@ import { gzipSync } from 'node:zlib';
 const KB = 1024;
 /** Tope de gzip por archivo, en bytes (ruta relativa a `dist/`). */
 export const FILE_BUDGET: Record<string, number> = {
-  'content/main.js': 68 * KB, // 66,6 KB en v0.94.0 (atajos propios de teclado y mouse, silencio de la ronda); 64,3 KB en v0.89.0 (Alt+Q, tecla líder, «?», uso de atajos); medido 45,4 KB; 51,8 KB en v0.75.0 (rueda de cierre); 53,8 KB en v0.79.0 (aviso de versión nueva); 55,1 KB en v0.80.0 (resolución en los eventos); 61,0 KB con los 10 mensajes de WhatsApp (≈7 KB son el texto de los mensajes)
+  'content/main.js': 69 * KB, // 68,3 KB en v0.95.0 (Meet y Discord); 66,6 KB en v0.94.0 (atajos propios de teclado y mouse, silencio de la ronda); 64,3 KB en v0.89.0 (Alt+Q, tecla líder, «?», uso de atajos); medido 45,4 KB; 51,8 KB en v0.75.0 (rueda de cierre); 53,8 KB en v0.79.0 (aviso de versión nueva); 55,1 KB en v0.80.0 (resolución en los eventos); 61,0 KB con los 10 mensajes de WhatsApp (≈7 KB son el texto de los mensajes)
   'content/mute.js': 19.5 * KB, // 11,9 KB en v0.58; 14,4 KB en v0.68 (ronda: voz por llamada) + llamada de la ronda desde cualquier pantalla; 18,4 KB en v0.80.0 (recorte de eventos e intervenciones)
   'content/bridge.js': 9 * KB, // 6,9 KB; 8,0 KB en v0.70.7 (tipografías por FontFace: el service worker de Gavriel ya no ve URL chrome-extension://)
   'content/music.js': 4 * KB, // 3,1 KB
-  'background.js': 12 * KB, // 8,7 KB; 11,1 KB en v0.78.0 (comprobación de versión nueva: updater + update-check)
+  'background.js': 13 * KB, // 12,1 KB en v0.95.0 (ruteo de Meet y Discord); 8,7 KB; 11,1 KB en v0.78.0 (comprobación de versión nueva: updater + update-check)
   'options/options.js': 23 * KB, // 21,7 KB en v0.94.0 (personalizar atajos: trae la tabla de teclas para avisar choques); 18,2 KB en v0.90.0 (Espacio G, «/», pestañas); 17,1 KB en v0.86.0 (catálogo de atajos más largo); 12,0 KB; 16,5 KB en v0.78.0 (actualizador: updater + fs-dir + update-ui)
   'content/shortcuts.css': 9.5 * KB, // 8,0 KB (con la rueda de cierre); 8,8 KB en v0.80.0 (WhatsApp y resoluciones)
 };
 /** Tope del total de JS (todo `dist/`), en bytes. Medido ≈ 97 KB; 117,3 KB en v0.78.0. */
-export const TOTAL_JS_BUDGET = 140 * KB; // 139,2 KB en v0.94.0 (atajos propios); 127,4 KB en v0.80.0; 131,1 KB en v0.88.0 (Alt+Q, tecla líder, «?»)
+export const TOTAL_JS_BUDGET = 145 * KB; // 143,5 KB en v0.95.0 (Meet y Discord, con content/voice.js); 139,2 KB en v0.94.0 (atajos propios); 127,4 KB en v0.80.0; 131,1 KB en v0.88.0 (Alt+Q, tecla líder, «?»)
 
 const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {
