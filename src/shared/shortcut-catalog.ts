@@ -23,9 +23,15 @@ export const SCOPE_TITLES: Readonly<Record<ShortcutScope, { title: string; where
 export const SHORTCUTS: readonly Shortcut[] = [
   {
     scope: 'llamadas',
-    keys: ['F'],
+    keys: ['P'],
     chord: false,
-    description: 'Modo pistas, en cualquier pantalla: cada cosa que se puede cliquear muestra unas letras amarillas; tecleándolas se cliquea (los campos se enfocan). Esc sale. Además Tab llega a todo lo cliqueable y Enter o Espacio lo activan.',
+    description: 'Abre o cierra el teléfono (softphone). Escribiendo en un campo es una letra. Tab llega a todo lo cliqueable y Enter o Espacio lo activan.',
+  },
+  {
+    scope: 'panel',
+    keys: ['A', 'S', 'D'],
+    chord: false,
+    description: 'Filtran por Prioridad alta (A), media (S) o baja (D), en el orden de sus tarjetas de arriba, como un clic en ellas. Escribiendo en un campo son letras.',
   },
   {
     scope: 'cuenta',
@@ -105,7 +111,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
     scope: 'llamadas',
     keys: ['Alt', 'M'],
     chord: true,
-    description: 'Durante una llamada, silencia o reactiva tu micrófono (también con el botón del micrófono junto al teléfono flotante).',
+    description: 'Durante una llamada, silencia o reactiva tu micrófono (también M sola, fuera de un campo, o el botón del micrófono junto al teléfono flotante).',
   },
   {
     scope: 'cuenta',

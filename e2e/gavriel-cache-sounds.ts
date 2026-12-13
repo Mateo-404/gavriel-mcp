@@ -467,25 +467,13 @@ try {
   out.dial.otro = await evalJs("document.getElementById('other').value");
   out.dial.marcadorTrasOtro = await evalJs("document.querySelector('input[placeholder=\"Número…\"]').value");
   await evalJs("document.getElementById('dial').remove()");
-  // --- Todo con el teclado: F etiqueta lo cliqueable (un div con onClick y un menú que abre con pointerdown, como Radix);
-  // tecleando la etiqueta se activa; Tab llega al div y Enter lo activa
-  await evalJs(`(() => { document.activeElement?.blur(); window.__kb = { card: 0, menu: 0 };
+  // --- Todo con el teclado: Tab llega a un div con onClick (Shift+Tab desde el botón) y Enter lo activa
+  await evalJs(`(() => { document.activeElement?.blur(); window.__kb = { card: 0 };
     document.body.insertAdjacentHTML('beforeend', '<div id="kbzone" style="position:fixed;top:120px;left:20px;z-index:9999;background:#222;padding:8px"><div id="kbcard" style="cursor:pointer;width:120px;height:30px">Tarjeta</div><button id="kbmenu" type="button">Menú</button></div>');
     document.getElementById('kbcard').addEventListener('click', () => window.__kb.card++);
-    document.getElementById('kbmenu').addEventListener('pointerdown', () => window.__kb.menu++);
     return 'ok'; })()`);
   await sleep(200);
-  await typeKey('f', 'KeyF', 70);
-  await sleep(200);
-  const kbLabels = (await evalJs(`JSON.stringify(['kbcard','kbmenu'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); const tag = [...document.querySelectorAll('.gv-hint')].find((t) => { const m = /translate\\((\\d+)px, (\\d+)px\\)/.exec(t.style.transform); return m && Math.abs(+m[1] - Math.round(r.left)) < 2 && Math.abs(+m[2] - Math.round(r.top)) < 2; }); return tag ? tag.textContent : null; }))`).then((v) => JSON.parse(String(v)))) as (string | null)[];
-  out.keyboard = { labels: kbLabels, hints: await evalJs("document.querySelectorAll('.gv-hint').length") };
-  const typeLabel = async (label: string | null) => { for (const ch of label ?? '') await typeKey(ch, `Key${ch.toUpperCase()}`, ch.toUpperCase().charCodeAt(0)); await sleep(250); };
-  await typeLabel(kbLabels[1] ?? null); // el menú: tiene que recibir pointerdown
-  await typeKey('f', 'KeyF', 70); await sleep(200);
-  const cardLabel = (await evalJs(`(() => { const r = document.getElementById('kbcard').getBoundingClientRect(); const t = [...document.querySelectorAll('.gv-hint')].find((t) => t.style.transform === 'translate(' + Math.round(r.left) + 'px, ' + Math.round(r.top) + 'px)'); return t ? t.textContent : null; })()`)) as string | null;
-  await typeLabel(cardLabel);
-  out.keyboard.tras = await evalJs('JSON.stringify(window.__kb)').then((v) => JSON.parse(String(v)));
-  out.keyboard.capaCerrada = await evalJs("document.querySelector('.gv-hints') === null");
+  out.keyboard = {};
   // Tab hasta la tarjeta y Enter
   await evalJs("document.getElementById('kbmenu').focus()");
   await key('keyDown', 'Tab', 'Tab', 9, 8); await key('keyUp', 'Tab', 'Tab', 9, 8); // Shift+Tab: vuelve a la tarjeta
@@ -592,11 +580,8 @@ console.log(JSON.stringify(out, null, 2));
 // --- verificaciones
 assert.equal(out.error, undefined, out.error);
 assert.ok(out.loadUnpacked?.id, 'la extensión no cargó');
-assert.ok(out.keyboard?.labels?.every((l: string | null) => !!l), `F debía etiquetar la tarjeta y el menú: ${JSON.stringify(out.keyboard)}`);
-assert.deepEqual(out.keyboard.tras, { card: 1, menu: 1 }, 'las etiquetas debían cliquear la tarjeta (click) y el menú (pointerdown)');
-assert.equal(out.keyboard.capaCerrada, true, 'la capa de pistas debía cerrarse al elegir');
 assert.equal(out.keyboard.foco, 'kbcard', 'Shift+Tab debía llegar a la tarjeta (div cliqueable vuelto enfocable)');
-assert.equal(out.keyboard.trasEnter, 2, 'Enter sobre la tarjeta enfocada debía cliquearla');
+assert.equal(out.keyboard.trasEnter, 1, 'Enter sobre la tarjeta enfocada debía cliquearla');
 assert.deepEqual([...out.enabledRulesets].sort(), ['cache', 'fonts', 'push'], 'los conjuntos de reglas de caché y tipografías deben estar activos');
 assert.equal(out.hits['/assets/index-ABCD1234.js'], 1, 'el archivo con hash debía bajarse una sola vez en tres cargas');
 assert.equal(out.hits['/assets/plain.js'], 3, 'el archivo sin hash no debe guardarse (control)');
