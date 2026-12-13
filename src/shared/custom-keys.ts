@@ -30,6 +30,7 @@ export const ACTIONS = {
   media: { label: 'Pausar / seguir la música', command: { kind: 'media' }, defaults: 'Ctrl+Espacio' },
   focusSearch: { label: 'Ir al buscador', command: { kind: 'focusSearch' }, defaults: '/' },
   help: { label: 'Lista de atajos', command: { kind: 'help' }, defaults: '?' },
+  hints: { label: 'Cliquear cualquier cosa con letras (modo pistas)', command: { kind: 'hints' }, defaults: 'F' },
   voiceMic: { label: 'Meet/Discord: silenciar el micrófono', command: { kind: 'voiceMic' }, defaults: 'sin atajo' },
   voiceDeafen: { label: 'Discord: ensordecer', command: { kind: 'voiceDeafen' }, defaults: 'sin atajo' },
   voiceCam: { label: 'Meet/Discord: cámara', command: { kind: 'voiceCam' }, defaults: 'sin atajo' },

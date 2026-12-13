@@ -1,3 +1,9 @@
+/* Todo con el teclado (content/keyboard-access.ts): foco siempre visible aunque Gavriel lo quite, y el modo pistas (F) */
+html[data-gv-keys] :focus-visible { outline: 2px solid var(--ring, #5297ff) !important; outline-offset: 2px !important; }
+.gv-hints { position: fixed; inset: 0; z-index: 2147483646; pointer-events: none; }
+.gv-hint { position: absolute; top: 0; left: 0; padding: 1px 4px; border-radius: 4px; background: #ffd400; color: #111; border: 1px solid #7a6400; font: 700 12px/1.2 ui-monospace, monospace; text-transform: uppercase; box-shadow: 0 1px 3px rgb(0 0 0 / 0.5); }
+.gv-hint b { color: #a06000; }
+
 /* Gavriel Tools - atajos. Los indicadores viven dentro de cada componente
    (junto al botón de llamar, dentro de Colgar/Atender/Llamar) y no capturan clics. */
 
@@ -517,7 +523,11 @@ html[data-gv-noanim] .gv-media-pop { transition: none !important; }
 [data-gv-round="once"] { box-shadow: inset 4px 0 0 #eab308, 0 0 0 1px color-mix(in srgb, #eab308 60%, transparent) !important; background-color: color-mix(in srgb, #eab308 12%, transparent) !important; }
 [data-gv-round="twice"] { box-shadow: inset 4px 0 0 #ef4444, 0 0 0 1px color-mix(in srgb, #ef4444 65%, transparent) !important; background-color: color-mix(in srgb, #ef4444 14%, transparent) !important; }
 [data-gv-round="off"] { opacity: 0.5; }
-.gv-round-check { position: absolute; right: 14px; bottom: 10px; width: 16px; height: 16px; margin: 0; cursor: pointer; accent-color: var(--primary, #a9e6bd); }
+.gv-round-pick { position: absolute; right: 10px; bottom: 8px; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 10px 2px 8px; border-radius: 999px; border: 1px solid var(--border, #3a3a3a); background: var(--background, #111); font: 600 12px/1 inherit; cursor: pointer; user-select: none; }
+.gv-round-pick.gv-off { opacity: 0.75; text-decoration: line-through; }
+.gv-round-pick:has(input:disabled) { cursor: not-allowed; opacity: 0.5; text-decoration: none; }
+.gv-round-pick:focus-within { outline: 2px solid var(--ring, #a9e6bd); outline-offset: 2px; }
+.gv-round-check { width: 18px; height: 18px; margin: 0; cursor: pointer; accent-color: var(--primary, #a9e6bd); }
 .gv-round-check:disabled { cursor: not-allowed; opacity: 0.4; }
 .gv-round-bar {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap;

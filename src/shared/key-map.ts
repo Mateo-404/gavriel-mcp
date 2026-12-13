@@ -43,7 +43,9 @@ export type KeyCommand =
   /** Meet/Discord (issue #37): solo con atajo propio, no tienen tecla de fábrica. */
   | { kind: 'voiceMic' }
   | { kind: 'voiceDeafen' }
-  | { kind: 'voiceCam' };
+  | { kind: 'voiceCam' }
+  /** F: modo pistas (etiquetas para cliquear cualquier cosa con el teclado, content/keyboard-access.ts). */
+  | { kind: 'hints' };
 
 /** Convierte un KeyboardEvent en lo único que la tabla mira. */
 export const keyOf = (e: KeyboardEvent): KeyLike => ({
@@ -63,6 +65,7 @@ const SINGLE: Readonly<Record<string, KeyCommand>> = {
   KeyN: { kind: 'copyLastContact', bare: true },
   KeyW: { kind: 'whatsapp' },
   KeyX: { kind: 'closeWheel' },
+  KeyF: { kind: 'hints' },
 };
 
 /** Fila base de Vim: H izquierda, J abajo, K arriba, L derecha. */
