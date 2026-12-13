@@ -51,6 +51,13 @@
 
         <div class="catalog" id="catalog" aria-label="Lista de atajos"></div>
         <p class="note">En Windows, <kbd>Alt</kbd>+<kbd>Shift</kbd> también cambia el idioma del teclado si tenés más de uno instalado: para copiar el nombre usá <kbd>N</kbd>.</p>
+        <details class="usage" id="custom-keys-box">
+          <summary>Personalizar atajos (teclado y mouse)</summary>
+          <p class="note">Asigná a cada acción la tecla, combinación o botón del mouse (rueda, atrás, adelante) que te quede más cómodo. Se guarda en tu usuario de Chrome. Una acción con atajo propio deja de usar el de fábrica. No se aceptan el clic principal ni el derecho, ni los atajos del navegador. Sin Alt ni Ctrl, el atajo solo anda fuera de los campos de texto.</p>
+          <ol id="custom-keys" class="ck-list"></ol>
+          <p class="note" id="custom-keys-status" role="status" aria-live="polite"></p>
+          <button type="button" class="btn btn-quiet" id="custom-keys-reset">Volver todos a los de fábrica</button>
+        </details>
         <details class="usage" id="usage">
           <summary>Cuánto usás cada atajo</summary>
           <p class="note">Solo la cantidad de veces, guardada en esta PC (nada de cuentas ni horarios). Sirve para decidir qué atajos quedan.</p>

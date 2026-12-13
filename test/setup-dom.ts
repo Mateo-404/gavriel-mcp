@@ -6,6 +6,7 @@ GlobalRegistrator.register({ url: 'https://app.gavriel.com.ar/monitoring-panel' 
 type Listener = (changes: Record<string, unknown>, area: string) => void;
 const listeners: Listener[] = [];
 const data: Record<string, unknown> = {};
+const syncData: Record<string, unknown> = {};
 
 export const chromeStub = {
   gets: 0,
@@ -39,6 +40,12 @@ Object.assign(globalThis, {
         remove: async (keys: string | string[]) => {
           for (const key of Array.isArray(keys) ? keys : [keys]) delete data[key];
         },
+      },
+      // Atajos propios (shared/custom-keys.ts): sync aparte, vacío salvo que el test lo llene
+      sync: {
+        get: async (key: string) => (key in syncData ? { [key]: syncData[key] } : {}),
+        set: async (patch: Record<string, unknown>) => void Object.assign(syncData, patch),
+        remove: async (key: string) => void delete syncData[key],
       },
       onChanged: { addListener: (fn: Listener) => listeners.push(fn) },
     },

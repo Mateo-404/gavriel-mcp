@@ -21,6 +21,7 @@
  */
 import { ATTR } from '../shared/html-attrs';
 import { type KeyCommand, classifyKey, keyOf } from '../shared/key-map';
+import { CUSTOM_KEYS_KEY, type CustomKeys, bindingOfMouse, customActionFor, needsOutsideField, resolveKey, sanitizeCustomKeys, ACTIONS } from '../shared/custom-keys';
 import { readSettings, writeSettings } from '../shared/storage';
 import { accountIdFromLocation } from '../shared/routes';
 import { createBadges, type BadgeSpec } from './badges';
@@ -76,6 +77,7 @@ const ALT_SHIFT_HINT_UNTIL = Date.parse('2026-12-25T23:59:59-03:00');
 import { createApiRequester } from './account-index';
 import { installPanelHide } from './panel-hide';
 import { guard, watchDom } from './runtime';
+import { fault } from '../shared/fault';
 import { bindSettings, settingsNow, watchSettings } from './settings-sync';
 import { createSipClient } from './sip';
 import { type AutoMode, createAutoRound } from './auto-round';
@@ -127,6 +129,17 @@ function main(): void {
     if (document.hidden) flushUsage();
   });
   window.addEventListener('pagehide', flushUsage);
+  // Atajos propios del usuario (issue #36, Ajustes › Atajos): chrome.storage.sync, siguen al usuario de Chrome
+  let customKeys: CustomKeys = {};
+  const loadCustomKeys = (value: unknown): void => {
+    customKeys = sanitizeCustomKeys(value);
+  };
+  (chrome.storage.sync?.get(CUSTOM_KEYS_KEY) ?? Promise.resolve({} as Record<string, unknown>))
+    .then((saved) => loadCustomKeys(saved[CUSTOM_KEYS_KEY]))
+    .catch((error: unknown) => fault('atajos-propios', error));
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'sync' && changes[CUSTOM_KEYS_KEY]) loadCustomKeys(changes[CUSTOM_KEYS_KEY].newValue);
+  });
   let altShiftHinted = false;
   const roundOn = (): boolean => settingsNow().callRound;
   const autoOn = (): boolean => settingsNow().autoRound;
@@ -598,8 +611,11 @@ function main(): void {
     if (closeWheel.onKey(event)) return;
     if (whatsapp.onKey(event)) return;
     if (leader.onKey(event)) return;
-    const command = classifyKey(keyOf(event));
-    if (!command) return;
+    const resolved = resolveKey(customKeys, keyOf(event), classifyKey);
+    if (!resolved) return;
+    const { command } = resolved;
+    // Atajo propio sin Alt ni Ctrl: como las letras solas, nunca mientras se escribe
+    if (resolved.custom && needsOutsideField(resolved.custom) && typing(event)) return;
     runCommand(command, event);
     // Se cuenta solo si el atajo actuó (consumió la tecla); copiar el nombre y mantener Alt no la consumen a propósito
     if (event.defaultPrevented || ((command.kind === 'copyLastContact' || command.kind === 'altHold') && currentAccountId())) {
@@ -612,6 +628,21 @@ function main(): void {
       );
     }
   });
+
+  // Botones del mouse asignados por el usuario (rueda, atrás, adelante): el clic principal y el derecho nunca se toman
+  const onMouseButton = guard('mouse-atajo', (event: MouseEvent): void => {
+    if (!keysOn()) return;
+    const b = bindingOfMouse(event);
+    const action = b ? customActionFor(customKeys, b) : null;
+    if (!action) return;
+    event.preventDefault(); // que «atrás» no navegue ni la rueda abra el desplazamiento automático
+    event.stopPropagation();
+    if (event.type !== 'mousedown') return; // mouseup/auxclick: solo se frena, la acción ya corrió en mousedown
+    const proxy = new KeyboardEvent('keydown', { cancelable: true });
+    runCommand(ACTIONS[action].command, proxy);
+    if (proxy.defaultPrevented) countUse(`${action}:mouse`);
+  });
+  for (const type of ['mousedown', 'mouseup', 'auxclick'] as const) window.addEventListener(type, onMouseButton, true);
 
   const filterBy = (position: number | null): void => {
     if (!position || !events.active()) return;
