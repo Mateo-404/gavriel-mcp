@@ -30,6 +30,9 @@ export const ACTIONS = {
   media: { label: 'Pausar / seguir la música', command: { kind: 'media' }, defaults: 'Ctrl+Espacio' },
   focusSearch: { label: 'Ir al buscador', command: { kind: 'focusSearch' }, defaults: '/' },
   help: { label: 'Lista de atajos', command: { kind: 'help' }, defaults: '?' },
+  voiceMic: { label: 'Meet/Discord: silenciar el micrófono', command: { kind: 'voiceMic' }, defaults: 'sin atajo' },
+  voiceDeafen: { label: 'Discord: ensordecer', command: { kind: 'voiceDeafen' }, defaults: 'sin atajo' },
+  voiceCam: { label: 'Meet/Discord: cámara', command: { kind: 'voiceCam' }, defaults: 'sin atajo' },
 } as const satisfies Record<string, { label: string; command: KeyCommand; defaults: string }>;
 
 export type ActionId = keyof typeof ACTIONS;

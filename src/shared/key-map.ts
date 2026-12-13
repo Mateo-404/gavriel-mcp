@@ -39,7 +39,11 @@ export type KeyCommand =
   | { kind: 'goto'; path: string }
   | { kind: 'accountTab'; position: number }
   /** «T»: la pestaña siguiente de la cuenta (Shift+T, la anterior). */
-  | { kind: 'nextTab'; back: boolean };
+  | { kind: 'nextTab'; back: boolean }
+  /** Meet/Discord (issue #37): solo con atajo propio, no tienen tecla de fábrica. */
+  | { kind: 'voiceMic' }
+  | { kind: 'voiceDeafen' }
+  | { kind: 'voiceCam' };
 
 /** Convierte un KeyboardEvent en lo único que la tabla mira. */
 export const keyOf = (e: KeyboardEvent): KeyLike => ({

@@ -19,6 +19,7 @@ const ENTRYPOINTS = [
   'src/content/main.ts', // cuenta + atajos: un solo script, un solo observador
   'src/content/mute.ts',
   'src/content/music.ts', // pestañas de Spotify Web / YouTube Music
+  'src/content/voice.ts', // pestañas de Meet / Discord (solo con el permiso opcional, ver voice-router.ts)
   'src/options/options.ts',
   'src/popup/popup.ts',
 ];

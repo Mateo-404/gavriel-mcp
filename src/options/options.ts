@@ -15,6 +15,7 @@ import './auto-round-log-ui'; // registro del avance automático de la ronda
 import './index-clear-ui'; // botón «Borrar índice»
 import './update-ui'; // buscar e instalar versiones nuevas sin comandos
 import './custom-keys-ui'; // atajos propios de cada usuario (teclado y mouse)
+import './voice-ui'; // permiso opcional de Meet y Discord
 
 /**
  * Id del <input> de cada interruptor en options.html. Es exhaustivo: si se agrega un ajuste en SWITCH_DEFAULTS y falta acá,
@@ -50,6 +51,7 @@ const SWITCH_IDS: Record<Exclude<SwitchKey, 'muteEnabled'>, string> = {
   leaderKey: 'opt-leader',
   observationTip: 'opt-obstip',
   alarmOnlyNew: 'opt-alarmnew',
+  voiceRoundDeafen: 'opt-voiceround',
 };
 const SWITCHES = (Object.entries(SWITCH_IDS) as [keyof typeof SWITCH_IDS, string][]).map(([key, id]) => ({ key, id }));
 

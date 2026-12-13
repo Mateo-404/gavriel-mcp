@@ -5,6 +5,7 @@
  */
 import { readSettings, touches } from './shared/storage';
 import { installMediaRouter } from './media-router';
+import { installVoiceRouter } from './voice-router';
 import { installNotifications } from './notifications';
 import { installDevReload } from './dev-reload';
 import { installActionGate } from './action-gate';
@@ -57,6 +58,7 @@ installActionGate();
 installUpdateCheck(); // ¿hay una versión nueva en GitHub? (al abrir el navegador)
 installFontServer(); // bytes de las tipografías para las pestañas de Gavriel (sin pasar por su service worker)
 installMediaRouter();
+installVoiceRouter(); // Meet y Discord (permiso opcional)
 
 chrome.runtime.onInstalled.addListener(() => void sync());
 chrome.runtime.onStartup.addListener(() => void sync());

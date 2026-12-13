@@ -5,6 +5,7 @@
   "description": "Gavriel más rápido y sin ruido: atajos de teclado, llamadas con un toque, sonidos silenciados y carga veloz del panel de monitoreo.",
   "homepage_url": "https://github.com/Mateo-404/gavriel-mcp/tree/gavriel-extension",
   "permissions": ["storage", "scripting", "declarativeNetRequest", "notifications"],
+  "optional_host_permissions": ["https://meet.google.com/*", "https://discord.com/*"],
   "declarative_net_request": {
     "rule_resources": [
       { "id": "cache", "enabled": true, "path": "rules/cache.json" },
