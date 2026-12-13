@@ -1,10 +1,12 @@
 /**
  * Botón de silencio del micrófono durante una llamada: un círculo flotante a la izquierda del botón
  * del teléfono. Solo existe mientras hay una llamada. Alt+M hace lo mismo desde el teclado.
- * Al terminar la llamada se reactiva el micrófono, para que la próxima empiece con sonido.
+ * Al terminar la llamada se reactiva el micrófono; si se cortó silenciada dentro de una ronda, la próxima llamada de esa misma
+ * ronda arranca silenciada otra vez y lo avisa (issue #35, ver shared/round-mute.ts).
  */
 import { ATTR } from '../shared/html-attrs';
 import type { SipClient } from './sip';
+import { EMPTY_ROUND_MUTE, type RoundMuteMemory, onCallEnd, onCallStart } from '../shared/round-mute';
 
 const FAB = 'button[aria-label="Abrir softphone"], button[aria-label="Minimizar softphone"]';
 const GAP_PX = 10;
@@ -19,8 +21,18 @@ export interface CallMute {
   setEnabled: (on: boolean) => void;
 }
 
-export function createCallMute({ sip, toast }: { sip: SipClient; toast: (message: string) => void }): CallMute {
+export function createCallMute({
+  sip,
+  toast,
+  roundKey = () => null,
+}: {
+  sip: SipClient;
+  toast: (message: string) => void;
+  /** Cuenta de la ronda en marcha (o null): el silencio se conserva entre llamadas de la misma ronda. */
+  roundKey?: () => string | null;
+}): CallMute {
   let enabled = true;
+  let memory: RoundMuteMemory = EMPTY_ROUND_MUTE;
   let wasCalling = false;
   let muted = false;
   let button: HTMLButtonElement | undefined;
@@ -45,6 +57,19 @@ export function createCallMute({ sip, toast }: { sip: SipClient; toast: (message
     toast(muted ? 'Micrófono silenciado' : 'Micrófono activado');
     paint();
     return true;
+  };
+
+  /** Silencia la llamada que empieza (alternar hasta quedar silenciado: el softphone solo sabe alternar). */
+  const muteAgain = async (): Promise<void> => {
+    let state = await sip.toggleMute();
+    if (state === false) state = await sip.toggleMute();
+    if (state !== true) {
+      toast('No pude silenciar la llamada: el micrófono está ACTIVO');
+      return;
+    }
+    muted = true;
+    toast('Micrófono SILENCIADO, como en la llamada anterior de la ronda (Alt+M para activarlo)');
+    paint();
   };
 
   const ensure = (): HTMLButtonElement => {
@@ -83,10 +108,19 @@ export function createCallMute({ sip, toast }: { sip: SipClient; toast: (message
       } else {
         button?.remove();
       }
-      if (wasCalling && !calling && muted) {
-        muted = false;
-        void sip.unmute(); // la próxima llamada empieza con sonido
-        paint();
+      if (!wasCalling && calling) {
+        // Misma ronda que la llamada anterior, que se cortó silenciada: esta arranca silenciada (issue #35)
+        const start = onCallStart(memory, roundKey());
+        memory = start.memory;
+        if (start.mute && enabled) void muteAgain();
+      }
+      if (wasCalling && !calling) {
+        memory = onCallEnd(muted, roundKey());
+        if (muted) {
+          muted = false;
+          void sip.unmute(); // fuera de la ronda la próxima llamada empieza con sonido
+          paint();
+        }
       }
       wasCalling = calling;
     },
