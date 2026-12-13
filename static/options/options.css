@@ -221,3 +221,8 @@ input:focus-visible + .switch { outline: 2px solid var(--ring); outline-offset: 
 }
 .q-count { margin: 0; padding: 8px 0 0; min-height: 1.4em; font-size: 13px; color: var(--muted); }
 [hidden] { display: none !important; }
+
+.ck-list { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
+.ck-row { display: grid; grid-template-columns: 1fr auto auto auto auto; gap: 8px; align-items: center; }
+.ck-key { white-space: nowrap; }
+#custom-keys-status.bad { color: var(--danger); }
