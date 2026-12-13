@@ -3,9 +3,8 @@
  * las pestañas de Gavriel (copia sus clases). Muestra, de Miguel y solo en lectura:
  *  - estado de armado de cada panel Hik de la cuenta (con la hora del dato y aviso si Miguel no respondió);
  *  - ficha: eventos de 72 h por tipo, fallas técnicas, servicios abiertos, deuda;
- *  - equipos con su estado en línea;
- *  - cámaras en vivo (el video MJPEG de la app operador de Miguel): una grande con selector de canal, F = todas a la vez
- *    (mosaico), F de nuevo = volver; un clic en el mosaico abre esa. El video corre solo con la pestaña abierta y visible.
+ *  - equipos con su estado en línea.
+ * Las cámaras no van acá: el video de Miguel entra en la columna «Cámaras» de Gavriel (miguel-video-swap.ts).
  *
  * El vínculo con Gavriel es el número de cuenta de 4 dígitos (Miguel lo usa igual). Nada de esto toca Gavriel.
  */
@@ -18,26 +17,19 @@ import {
   MIGUEL_KEY,
   ago,
   armingText,
-  channelCount,
   panelsOf,
   parseArming,
   parseEquipos,
   parseFicha,
-  videoRecorders,
 } from '../shared/miguel';
-import { miguel, playCamera } from './miguel-client';
+import { miguel } from './miguel-client';
 import { guard, watchDom } from './runtime';
 
 const ACCOUNT_ROUTE = /^\/monitoring-panel\/account-analysis\/?$/;
 const TAB_CLASS = 'gv-mg-tab';
 const PANEL_CLASS = 'gv-mg';
 const ON_CLASS = 'gv-mg-on';
-const MOSAIC_MAX = 9;
-const FPS_SINGLE = 6;
-const FPS_MOSAIC = 1;
-const RETRIES = 3;
 const STATUS_TEXT: Readonly<Record<string, string>> = { active: 'Activa', inactive: 'Inactiva', suspended: 'Suspendida', disabled: 'Dada de baja' };
-const RETRY_MS = 5000;
 
 interface Deps {
   /** Número de cuenta de Gavriel de la cuenta abierta (4 dígitos), o null si todavía no se sabe. */
@@ -48,8 +40,6 @@ interface Deps {
 
 export interface MiguelAccount {
   setEnabled: (on: boolean) => void;
-  /** F dentro de las cámaras: mosaico / una sola. true si la consumió. */
-  onKey: (event: KeyboardEvent) => boolean;
   /** Para los tests: una pasada ya. */
   scan: () => void;
 }
@@ -77,22 +67,11 @@ export function createMiguelAccount({ accountNumber, configured }: Deps): Miguel
   let panel: HTMLElement | null = null;
   let shownFor: string | null = null;
   let hasKey: boolean | null = null;
-  /** Cámaras: grabador + canal de cada una, la elegida y el modo. */
-  let cams: { serial: string; channel: number; label: string }[] = [];
-  let current = 0;
-  let mosaic = false;
-  let stops: (() => void)[] = [];
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && MIGUEL_KEY in changes) hasKey = null; // se vuelve a mirar si cambia la clave
   });
 
-  const stopVideo = (): void => {
-    stops.forEach((s) => s());
-    stops = [];
-  };
-
   const close = (): void => {
-    stopVideo();
     panel?.remove();
     panel = null;
     shownFor = null;
@@ -100,96 +79,6 @@ export function createMiguelAccount({ accountNumber, configured }: Deps): Miguel
     document.querySelector(`.${TAB_CLASS}`)?.setAttribute('aria-selected', 'false');
     document.querySelector(`.${TAB_CLASS}`)?.setAttribute('data-state', 'inactive');
   };
-
-  // --- Cámaras ------------------------------------------------------------------------------------------------------
-
-  const renderCams = (box: HTMLElement): void => {
-    stopVideo();
-    box.replaceChildren();
-    if (cams.length === 0) {
-      box.append(el('p', 'gv-mg-muted', 'Esta cuenta no tiene cámaras con video en vivo en Miguel.'));
-      return;
-    }
-    const bar = el('div', 'gv-mg-cambar');
-    bar.setAttribute('role', 'toolbar');
-    bar.setAttribute('aria-label', 'Cámaras');
-    const toggle = el('button', 'gv-mg-btn', mosaic ? 'Una sola (F)' : `Todas a la vez (F)`);
-    toggle.type = 'button';
-    toggle.addEventListener('click', () => setMosaic(!mosaic));
-    bar.append(toggle);
-    if (!mosaic) {
-      cams.forEach((c, i) => {
-        const b = el('button', 'gv-mg-chip', c.label);
-        b.type = 'button';
-        b.setAttribute('aria-pressed', String(i === current));
-        b.addEventListener('click', () => {
-          current = i;
-          renderCams(box);
-        });
-        bar.append(b);
-      });
-    }
-    box.append(bar);
-    const grid = el('div', mosaic ? 'gv-mg-grid' : 'gv-mg-one');
-    const list = mosaic ? cams.slice(0, MOSAIC_MAX) : [cams[current]!];
-    list.forEach((c) => {
-      const tile = el('figure', 'gv-mg-tile');
-      const img = el('img');
-      img.alt = c.label;
-      img.decoding = 'async';
-      const cap = el('figcaption', '', c.label);
-      tile.append(img, cap);
-      if (mosaic) {
-        tile.tabIndex = 0;
-        tile.setAttribute('role', 'button');
-        const pick = () => {
-          current = cams.indexOf(c);
-          setMosaic(false);
-        };
-        tile.addEventListener('click', pick);
-        tile.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            pick();
-          }
-        });
-      }
-      grid.append(tile);
-      // El grabador a veces no entrega un canal a tiempo: se reintenta solo (hasta RETRIES veces, cada RETRY_MS)
-      let tries = 0;
-      let retry: number | undefined;
-      let stopPlay = (): void => {};
-      const play = (): void => {
-        stopPlay = playCamera(img, c.serial, c.channel, mosaic ? FPS_MOSAIC : FPS_SINGLE, (message) => {
-          stopPlay();
-          tile.classList.add('gv-mg-off');
-          if (tries++ < RETRIES) {
-            cap.textContent = `${c.label} · ${message} Reintentando…`;
-            retry = window.setTimeout(() => {
-              tile.classList.remove('gv-mg-off');
-              cap.textContent = c.label;
-              play();
-            }, RETRY_MS);
-          } else cap.textContent = `${c.label} · ${message}`;
-        });
-      };
-      play();
-      stops.push(() => {
-        clearTimeout(retry);
-        stopPlay();
-      });
-    });
-    box.append(grid);
-    if (mosaic && cams.length > MOSAIC_MAX) box.append(el('p', 'gv-mg-muted', `Se ven las primeras ${MOSAIC_MAX} de ${cams.length}. Elegí las demás con «Una sola».`));
-  };
-
-  const setMosaic = (on: boolean): void => {
-    mosaic = on;
-    const box = panel?.querySelector<HTMLElement>('.gv-mg-cams');
-    if (box) renderCams(box);
-  };
-
-  // --- Secciones ----------------------------------------------------------------------------------------------------
 
   const section = (title: string): [HTMLElement, HTMLElement] => {
     const s = el('section', 'gv-mg-sec');
@@ -271,15 +160,6 @@ export function createMiguelAccount({ accountNumber, configured }: Deps): Miguel
     }
     body.append(armS);
     const eq = equipos.ok ? parseEquipos(equipos.data) : [];
-    const recorders = videoRecorders(eq);
-    cams = recorders.flatMap((r) =>
-      Array.from({ length: channelCount(r.modelo) }, (_, i) => ({ serial: r.serial, channel: i + 1, label: `${recorders.length > 1 ? `${r.nombre || r.serial} · ` : ''}Cámara ${i + 1}` })),
-    );
-    current = Math.min(current, Math.max(0, cams.length - 1));
-    const [camS, camB] = section('Cámaras en vivo');
-    camB.className = 'gv-mg-cams';
-    body.append(camS);
-    renderCams(camB);
 
     if (ficha.ok) {
       const [s, b] = section('Ficha');
@@ -358,34 +238,17 @@ export function createMiguelAccount({ accountNumber, configured }: Deps): Miguel
     list.append(tab);
   });
 
-  const onVisibility = (): void => {
-    if (!panel) return;
-    const box = panel.querySelector<HTMLElement>('.gv-mg-cams');
-    if (document.hidden) stopVideo();
-    else if (box) renderCams(box);
-  };
-
   return {
     setEnabled(on) {
       enabled = on;
       if (on && !stop) {
         stop = watchDom(scan, { delayMs: 300, fallbackMs: 3000, routes: ACCOUNT_ROUTE, name: 'miguel' });
-        document.addEventListener('visibilitychange', onVisibility);
       } else if (!on && stop) {
         stop();
         stop = null;
         close();
         document.querySelector(`.${TAB_CLASS}`)?.remove();
-        document.removeEventListener('visibilitychange', onVisibility);
       }
-    },
-    onKey(event) {
-      if (!panel || cams.length === 0 || event.code !== 'KeyF' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat) return false;
-      const t = event.target;
-      if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return false;
-      event.preventDefault();
-      setMosaic(!mosaic);
-      return true;
     },
     scan,
   };

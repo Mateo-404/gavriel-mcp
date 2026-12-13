@@ -45,7 +45,7 @@ afterEach(() => {
 });
 
 describe('pestaña Miguel en la cuenta', () => {
-  test('aparece junto a las de Gavriel; muestra armado, ficha y cámaras; F = todas; otra pestaña la cierra y corta el video', async () => {
+  test('aparece junto a las de Gavriel; muestra armado, ficha y equipos; otra pestaña la cierra', async () => {
     document.body.innerHTML = `<div id="tabs"><div role="tablist"><button role="tab" class="t" aria-selected="true">Historial de eventos</button><button role="tab" class="t" id="notas">Notas</button></div><div role="tabpanel">eventos</div></div>`;
     const mg = createMiguelAccount({ accountNumber: () => '0100', configured: async () => true });
     mg.setEnabled(true);
@@ -54,24 +54,18 @@ describe('pestaña Miguel en la cuenta', () => {
     const tab = document.querySelector<HTMLElement>('.gv-mg-tab')!;
     expect(tab.className).toContain('t'); // con el estilo de las pestañas de Gavriel
     tab.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-    expect(await until(() => !!document.querySelector('.gv-mg-tile'))).toBe(true);
+    expect(await until(() => /Equipos/.test(document.querySelector('.gv-mg')?.textContent ?? ''))).toBe(true);
     const text = document.querySelector('.gv-mg')!.textContent!;
     expect(text).toContain('Armada total');
     expect(text).toContain('Anuladas: Patio');
     expect(text).toContain('BUR 3');
     expect(text).toMatch(/Dato de Miguel/);
     expect(document.getElementById('tabs')!.classList.contains('gv-mg-on')).toBe(true); // el panel de Gavriel se oculta
-    expect(streams).toEqual([{ serial: 'NVR1', channel: 1, fps: 6 }]);
-    // F: las 4 cámaras del DS-7104 a la vez
-    const f = new KeyboardEvent('keydown', { code: 'KeyF', key: 'f', bubbles: true, cancelable: true });
-    expect(mg.onKey(f)).toBe(true);
-    expect(document.querySelectorAll('.gv-mg-grid .gv-mg-tile').length).toBe(4);
+    expect(streams).toEqual([]); // las cámaras van en la columna de Gavriel, no acá
     // Solo lecturas
     expect(sent.every((s) => s.method === 'GET')).toBe(true);
-    // Otra pestaña de Gavriel: se cierra la de Miguel y se corta el video
     document.getElementById('notas')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     expect(document.querySelector('.gv-mg')).toBeNull();
-    expect(disconnected).toBeGreaterThan(0);
     mg.setEnabled(false);
   });
 
@@ -88,7 +82,7 @@ describe('pestaña Miguel en la cuenta', () => {
 });
 
 describe('mensajería en el menú lateral', () => {
-  test('ítem con el estilo de Gavriel (enlace, sin marcar); abre la web de Miguel embebida y se marca activo; Esc cierra', async () => {
+  test('ítem con el estilo de Gavriel; abre canales, mensajes agrupados, manda con Enter, marca visto; Esc cierra', async () => {
     document.body.innerHTML = `<nav aria-label="Navegación principal" class="app-rail"><a href="/" class="app-rail-item relative active"><i class="pi pi-home"></i><span class="app-rail-label">Inicio</span></a><a href="/x" class="app-rail-item relative"><i class="pi pi-map"></i><span class="app-rail-label">Mapa</span></a></nav>`;
     const chat = createMiguelChat({ configured: async () => true });
     chat.setEnabled(true);
@@ -97,19 +91,89 @@ describe('mensajería en el menú lateral', () => {
     const item = document.querySelector<HTMLAnchorElement>('.gv-mgc-nav')!;
     expect(item.tagName).toBe('A'); // como los de Gavriel: un botón llevaba el fondo gris de Chrome
     expect(item.classList.contains('app-rail-item')).toBe(true);
-    expect(item.classList.contains('active')).toBe(false); // no copia el «activo» del ítem de la pantalla actual
-    expect(item.querySelector('i.pi.pi-comments')).not.toBeNull();
-    expect(item.querySelector('.app-rail-label')!.textContent).toBe('Mensajería');
-    expect(item.href).toBe('https://miguel.tumonitoreo.com.ar/mensajes'); // Ctrl+clic: Miguel en otra pestaña
-    item.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
-    const frame = document.querySelector<HTMLIFrameElement>('.gv-mgc iframe')!;
-    expect(frame.src).toBe('https://miguel.tumonitoreo.com.ar/mensajes');
-    expect(item.classList.contains('active')).toBe(true);
-    expect(item.getAttribute('aria-expanded')).toBe('true');
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    expect(document.querySelector('.gv-mgc')).toBeNull();
     expect(item.classList.contains('active')).toBe(false);
-    expect(sent).toEqual([]); // la mensajería no usa la clave
+    expect(item.querySelector('i.pi.pi-comments')).not.toBeNull();
+    item.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    expect(item.classList.contains('active')).toBe(true);
+    expect(await until(() => !!document.querySelector('.gv-mgc-item'))).toBe(true);
+    expect(document.querySelector('.gv-mgc-badge')!.textContent).toBe('1');
+    document.querySelector<HTMLButtonElement>('.gv-mgc-item')!.click();
+    expect(await until(() => !!document.querySelector('.gv-mgc-bub'))).toBe(true);
+    expect(document.querySelector('.gv-mgc-who')!.textContent).toBe('ana');
+    expect(document.querySelector('.gv-mgc-text')!.textContent).toBe('hola equipo');
+    expect(await until(() => sent.some((x) => x.path === `/api/mensajes/${UUID}/visto`))).toBe(true);
+    expect(sent.find((x) => x.path.endsWith('/visto'))!.body).toEqual({ ids: ['m1'] });
+    const input = document.querySelector<HTMLTextAreaElement>('.gv-mgc-compose')!;
+    input.value = '  listo  ';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(await until(() => sent.some((x) => x.method === 'POST' && x.path === `/api/mensajes/${UUID}`))).toBe(true);
+    expect(sent.find((x) => x.method === 'POST' && x.path === `/api/mensajes/${UUID}`)!.body).toEqual({ texto: 'listo' });
+    let gavrielSawEsc = false;
+    const gavriel = () => (gavrielSawEsc = true);
+    document.addEventListener('keydown', gavriel, true); // el «Volver a panel» de Gavriel
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    document.removeEventListener('keydown', gavriel, true);
+    expect(document.querySelector('.gv-mgc')).toBeNull();
+    expect(gavrielSawEsc).toBe(false);
+    expect(item.classList.contains('active')).toBe(false);
     chat.setEnabled(false);
+  });
+
+  test('bitácora: plantilla si está vacía, autoguardado con base', async () => {
+    DATA['/api/mensajes/bitacora/hoja'] = { hoy: '2026-12-13', hoja: { fecha: '2026-12-13', texto: '', actualizado: 'T1' }, plantillaInicial: '## Turno', trabadaPor: null };
+    document.body.innerHTML = `<nav aria-label="Navegación principal"><a href="/x" class="app-rail-item relative">x</a></nav>`;
+    const chat = createMiguelChat({ configured: async () => true });
+    chat.setEnabled(true);
+    chat.scan();
+    expect(await until(() => !!document.querySelector('.gv-mgc-nav'))).toBe(true);
+    chat.toggle();
+    [...document.querySelectorAll<HTMLButtonElement>('.gv-mgc-tab')][1]!.click();
+    expect(await until(() => !!document.querySelector('.gv-mgc-sheet'))).toBe(true);
+    const area = document.querySelector<HTMLTextAreaElement>('.gv-mgc-sheet')!;
+    expect(area.value).toBe('## Turno');
+    area.value = '## Turno\nTodo tranquilo';
+    area.dispatchEvent(new Event('input'));
+    area.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true }));
+    expect(await until(() => sent.some((x) => x.method === 'PUT'))).toBe(true);
+    expect(sent.find((x) => x.method === 'PUT')).toEqual({ method: 'PUT', path: '/api/mensajes/bitacora/hoja/2026-12-13', body: { texto: '## Turno\nTodo tranquilo', base: 'T1' } });
+    chat.setEnabled(false);
+  });
+});
+
+describe('video de Miguel en los cuadros de Gavriel', () => {
+  const tile = (ch: number, live = true) =>
+    `<div class="relative min-h-0 flex-1"><video></video><div><span class="truncate">33501 · Canal ${ch}</span><div>0100 · Cuenta</div>${live ? '<span>EN VIVO</span>' : ''}</div><div class="absolute inset-0 flex flex-col">SIN CONEXIÓN</div></div>`;
+
+  test('pide el grabador de la cuenta y abre el video del canal del rótulo, solo en vivo', async () => {
+    const { createMiguelVideoSwap } = await import('../../src/content/miguel-video-swap');
+    const proto = HTMLCanvasElement.prototype as unknown as { getContext: unknown };
+    const real = proto.getContext;
+    proto.getContext = () => ({ drawImage() {} }); // happy-dom no trae canvas 2D
+    document.body.innerHTML = tile(2) + tile(3, false);
+    const swap = createMiguelVideoSwap({ accountNumber: () => '0100', configured: async () => true });
+    swap.setEnabled(true);
+    swap.scan();
+    expect(await until(() => streams.length > 0)).toBe(true);
+    expect(sent.map((x) => x.path)).toContain('/api/dispositivos/cuenta/0100');
+    expect(streams).toEqual([{ serial: 'NVR1', channel: 2, fps: 8 }]); // el canal 3 está en grabación: queda Gavriel
+    swap.setEnabled(false);
+    expect(disconnected).toBe(1);
+    proto.getContext = real;
+  });
+
+  test('F aprieta «Ver cámaras» de Gavriel; no con el foco en un campo', async () => {
+    const { createMiguelVideoSwap } = await import('../../src/content/miguel-video-swap');
+    document.body.innerHTML = '<button>Ver cámaras</button><input>';
+    let clicks = 0;
+    document.querySelector('button')!.addEventListener('click', () => clicks++);
+    const swap = createMiguelVideoSwap({ accountNumber: () => null, configured: async () => true });
+    const key = (target: Element) => {
+      const e = new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', bubbles: true, cancelable: true });
+      Object.defineProperty(e, 'target', { value: target });
+      return swap.onKey(e);
+    };
+    expect(key(document.querySelector('input')!)).toBe(false);
+    expect(key(document.body)).toBe(true);
+    expect(clicks).toBe(1);
   });
 });

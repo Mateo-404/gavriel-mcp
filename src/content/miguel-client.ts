@@ -23,13 +23,13 @@ export async function miguel(method: Method, path: string, body?: unknown): Prom
 }
 
 /**
- * Video en vivo de una cámara (MJPEG de la app operador de Miguel) en un <img>: cada cuadro llega del fondo y se muestra con
- * una URL de blob que se libera al llegar el siguiente. Devuelve la función para cortarlo.
+ * Cuadros del video en vivo de Miguel ya decodificados (ImageBitmap, fuera del hilo principal), para pintarlos en un canvas.
+ * El que recibe el cuadro lo tiene que cerrar (`bitmap.close()`). Devuelve la función para cortarlo.
  */
-export function playCamera(img: HTMLImageElement, serial: string, channel: number, fps: number, onError: (message: string) => void): () => void {
+export function streamFrames(serial: string, channel: number, fps: number, onFrame: (frame: ImageBitmap) => void, onError: (message: string) => void): () => void {
   let port: chrome.runtime.Port | null = null;
-  let url = '';
   let stopped = false;
+  let decoding = false;
   try {
     port = chrome.runtime.connect({ name: MIGUEL_VIDEO_PORT });
   } catch {
@@ -40,13 +40,15 @@ export function playCamera(img: HTMLImageElement, serial: string, channel: numbe
     const m = asRecord(raw);
     if (stopped || !m) return;
     if (typeof m.frame === 'string') {
+      if (decoding) return; // si la PC va atrasada se saltea el cuadro en lugar de acumularlos
+      decoding = true;
       const bin = atob(m.frame);
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const next = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
-      img.src = next;
-      if (url) URL.revokeObjectURL(url);
-      url = next;
+      createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }))
+        .then((bmp) => (stopped ? bmp.close() : onFrame(bmp)))
+        .catch(() => undefined)
+        .finally(() => (decoding = false));
     } else if (typeof m.error === 'string') onError(m.error);
   });
   port.onDisconnect.addListener(() => {
@@ -56,7 +58,5 @@ export function playCamera(img: HTMLImageElement, serial: string, channel: numbe
   return () => {
     stopped = true;
     port?.disconnect();
-    if (url) URL.revokeObjectURL(url);
-    url = '';
   };
 }

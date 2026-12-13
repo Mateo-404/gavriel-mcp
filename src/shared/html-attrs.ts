@@ -33,6 +33,8 @@ export const ATTR = {
   /** Texto del indicador mientras dura la tecla líder (Espacio …): solo el número. */
   lead: 'data-gv-lead',
   hint: 'data-gv-hint',
+  /** Cuadro de cámara de Gavriel que muestra el video de Miguel (miguel-video-swap.ts). */
+  miguelVideo: 'data-gv-miguel-video',
   /** Elemento cliqueable de Gavriel que la extensión hizo enfocable con Tab (content/keyboard-access.ts). */
   kb: 'data-gv-kb',
   text: 'data-gv-text',
