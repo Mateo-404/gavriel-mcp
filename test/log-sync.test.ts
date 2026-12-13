@@ -118,3 +118,19 @@ describe('bitácora: guardado sin perder nada (como Miguel)', () => {
     expect(countWords('')).toBe(0);
   });
 });
+
+describe('bitácora: datos de la hoja', () => {
+  test('shiftOf, longDate, sheetState y splitTimes', async () => {
+    const { shiftOf, longDate, sheetState, splitTimes } = await import('../src/shared/log-sync');
+    expect([shiftOf('06:00'), shiftOf('13:59'), shiftOf('14:00'), shiftOf('22:00'), shiftOf('03:10')]).toEqual(['mañana', 'mañana', 'tarde', 'noche', 'noche']);
+    expect(longDate('2026-12-13', new Date('2026-12-13T12:00:00Z'))).toBe('domingo 13 de diciembre');
+    expect(longDate('2025-12-13', new Date('2026-12-13T12:00:00Z'))).toContain('2025');
+    const base = { fecha: '2026-12-12', hoy: '2026-12-13', trabadaPor: '', enviada: false };
+    expect(sheetState(base, 'algo')).toBe('late');
+    expect(sheetState({ ...base, enviada: true }, 'algo')).toBe('sent');
+    expect(sheetState({ ...base, trabadaPor: '2026-12-11' }, '')).toBe('locked');
+    expect(sheetState({ ...base, fecha: '2026-12-13' }, ' ')).toBe('empty');
+    expect(sheetState({ ...base, fecha: '2026-12-13' }, 'x')).toBe('draft');
+    expect(splitTimes('22:10 — llamé a las 9:05')).toEqual([{ v: '22:10', time: true }, { v: ' — llamé a las ', time: false }, { v: '9:05', time: true }]);
+  });
+});

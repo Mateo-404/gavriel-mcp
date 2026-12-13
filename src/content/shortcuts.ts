@@ -31,6 +31,7 @@ import { createCallMute } from './call-mute';
 import { createVoiceControl } from './voice-control';
 import { activate, createKeyboardAccess } from './keyboard-access';
 import { createMiguelAccount } from './miguel-account';
+import { createMiguelLock } from './miguel-lock';
 import { createMiguelVideoSwap } from './miguel-video-swap';
 import { createMiguelChat } from './miguel-chat';
 import { MIGUEL_KEY, isMiguelKey } from '../shared/miguel';
@@ -269,6 +270,14 @@ function main(): void {
     },
     configured: miguelConfigured,
   });
+  // Candado de armado junto al nombre de la cuenta (dato de Miguel)
+  createMiguelLock({
+    accountNumber: () => {
+      const id = currentAccountId();
+      return (id && dataStore.account(id)?.accountNumber) || null;
+    },
+    configured: miguelConfigured,
+  }).setEnabled(true);
   miguelVideo.setEnabled(true);
   miguelAccount.setEnabled(true);
   miguelChat.setEnabled(true);

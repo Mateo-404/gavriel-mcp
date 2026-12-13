@@ -257,3 +257,24 @@ describe('video de Miguel en los cuadros de Gavriel', () => {
     proto.getContext = real;
   });
 });
+
+describe('candado junto al nombre de la cuenta', () => {
+  test('naranja y cerrado si está armada; nada fuera de la cuenta; solo lecturas', async () => {
+    const { createMiguelLock } = await import('../../src/content/miguel-lock');
+    const before = location.pathname + location.search;
+    history.replaceState(null, '', '/monitoring-panel/account-analysis?accountId=x');
+    document.body.innerHTML = '<div class="layout-topbar"><div class="flex"><h1>1-CASA (HIK AX)</h1></div></div>';
+    const lock = createMiguelLock({ accountNumber: () => '0100', configured: async () => true });
+    lock.setEnabled(true);
+    expect(await until(() => !!document.querySelector('.gv-lock'))).toBe(true);
+    const node = document.querySelector<HTMLElement>('.gv-lock')!;
+    expect(node.classList.contains('gv-lock-armed')).toBe(true);
+    expect(node.previousElementSibling?.tagName).toBe('H1');
+    expect(node.getAttribute('aria-label')).toBe('Alarma armada');
+    expect(document.querySelector('h1')!.textContent).toBe('1-CASA (HIK AX)'); // el título de Gavriel no se toca
+    expect(sent.every((x) => x.method === 'GET')).toBe(true);
+    lock.setEnabled(false);
+    expect(document.querySelector('.gv-lock')).toBeNull();
+    history.replaceState(null, '', before);
+  });
+});

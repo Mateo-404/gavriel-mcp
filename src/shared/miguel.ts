@@ -376,3 +376,27 @@ export function ago(iso: string, now = Date.now()): string {
   if (s < 86_400) return `hace ${Math.round(s / 3600)} h`;
   return new Date(t).toLocaleDateString('es-AR');
 }
+
+// --- Candado junto al nombre de la cuenta ------------------------------------------------------------------------------
+
+export type LockState = 'armed' | 'partial' | 'disarmed' | 'alarm' | 'unknown';
+
+/**
+ * Estado del candado a partir del armado de los paneles Hik de la cuenta: en alarma si alguna área lo está; armada si
+ * todas las áreas con dato están armadas; parcial si hay de las dos; desarmada si ninguna; sin dato si no hay áreas.
+ */
+export function lockState(panels: readonly (Arming | null)[]): LockState {
+  const areas = panels.flatMap((a) => a?.areas ?? []).filter((x) => x.arming);
+  if (areas.length === 0) return 'unknown';
+  if (areas.some((x) => x.alarm || x.arming === 'alarm')) return 'alarm';
+  const armed = areas.filter((x) => x.arming !== 'disarm').length;
+  return armed === 0 ? 'disarmed' : armed === areas.length ? 'armed' : 'partial';
+}
+
+export const LOCK_TEXT: Readonly<Record<LockState, string>> = {
+  armed: 'Alarma armada',
+  partial: 'Alarma armada en parte',
+  disarmed: 'Alarma desarmada',
+  alarm: 'Alarma disparada',
+  unknown: 'Sin dato de armado en Miguel',
+};

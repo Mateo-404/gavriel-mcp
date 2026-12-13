@@ -1,4 +1,46 @@
-.gv-mgc-days { width: auto; max-width: 260px; padding: 4px 8px; font-weight: 600; text-transform: capitalize; }
+.gv-lock { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; border-radius: 8px; }
+.gv-lock-armed, .gv-lock-partial { color: #E69F00; background: color-mix(in srgb, #E69F00 14%, transparent); }
+.gv-lock-disarmed { color: #56B4E9; background: color-mix(in srgb, #56B4E9 14%, transparent); }
+.gv-lock-alarm { color: #ff6b70; background: color-mix(in srgb, #ff6b70 16%, transparent); }
+.gv-lock-unknown { color: var(--muted-foreground, #9a9a9a); }
+/* Mi bitácora: un cuaderno de turno. Lo único que llama la atención es la columna de horas; el resto calla. */
+.gv-mgc.gv-mgc-full { top: 0 !important; left: 0 !important; z-index: 2147482000; border-left: 0; }
+.gv-mgc-log { flex: 1; min-height: 0; min-width: 0; width: 100%; display: flex; flex-direction: column; }
+.gv-mgc-logbar { flex: none; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 16px; border-bottom: 1px solid var(--mgc-line); }
+.gv-mgc-days { width: auto; max-width: 280px; padding: 5px 10px; font-weight: 600; }
+.gv-mgc-modes { display: inline-flex; border: 1px solid var(--mgc-line); border-radius: 8px; overflow: hidden; }
+.gv-mgc-modes button { font: inherit; font-size: 13px; min-height: 30px; padding: 0 12px; border: 0; background: transparent; color: var(--mgc-mut); cursor: pointer; }
+.gv-mgc-modes button:hover:not([aria-pressed=true]) { background: var(--mgc-alto); color: var(--mgc-txt); }
+.gv-mgc-modes button[aria-pressed=true] { background: color-mix(in srgb, var(--mgc-ok) 18%, transparent); color: var(--mgc-ok); font-weight: 700; }
+.gv-mgc-logstate { margin-left: auto; font-size: 12.5px; color: var(--mgc-mut); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gv-mgc-logstate.warn { color: #f5c26b; } .gv-mgc-logstate.bad { color: var(--mgc-bad); }
+.gv-mgc-logscroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: clamp(12px, 2vw, 24px) clamp(8px, 1.5vw, 16px) 48px; }
+.gv-mgc-lognotes:empty { display: none; }
+.gv-mgc-lognotes { margin: 0 0 14px; display: grid; gap: 10px; }
+.gv-mgc-alert { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border: 1px solid var(--mgc-line); border-left: 3px solid var(--mgc-line); border-radius: 8px; background: var(--mgc-panel); }
+.gv-mgc-alert p { flex: 1; min-width: 220px; margin: 0; }
+.gv-mgc-alert.bad { border-left-color: var(--mgc-bad); } .gv-mgc-alert.ok { border-left-color: var(--mgc-ok); } .gv-mgc-alert.warn { border-left-color: #f5c26b; }
+.gv-mgc-sheetcard { margin: 0; background: var(--mgc-panel); border: 1px solid var(--mgc-line); border-radius: 6px; padding: clamp(20px, 3vw, 40px) clamp(16px, 4vw, 56px) 32px; min-height: 60vh; font: 400 16px/1.65 "Open Sans", system-ui, sans-serif; }
+.gv-mgc-sheetcard:focus-within { border-color: color-mix(in srgb, var(--mgc-ok) 35%, var(--mgc-line)); }
+.gv-mgc-sheettitle { margin: 0 0 20px; padding-bottom: 14px; border-bottom: 1px solid var(--mgc-line); font: 600 22px/1.25 "Open Sans", system-ui, sans-serif; color: var(--mgc-txt); }
+.gv-mgc-sheettitle .res { color: var(--mgc-mut); font-weight: 400; }
+.gv-mgc-sheetcard .gv-mgc-doc { flex: none; overflow: visible; padding: 0; border: 0; border-radius: 0; background: none; }
+.gv-mgc-entry { display: grid; grid-template-columns: 4.2em 1fr; gap: 0 14px; align-items: baseline; padding: 3px 0; border-left: 2px solid transparent; }
+.gv-mgc-entry + .gv-mgc-entry { border-top: 1px dashed color-mix(in srgb, var(--mgc-line) 55%, transparent); }
+.gv-mgc-entry p { margin: 0; }
+.gv-mgc-at { font: 600 .86em/1.9 system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--mgc-ok); text-align: right; }
+.gv-mgc-hora { font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--mgc-ok) 80%, var(--mgc-txt)); }
+.gv-mgc-sheet { display: block; width: 100%; min-height: 55vh; resize: vertical; border: 0; outline: none; background: transparent; color: var(--mgc-txt); font: 15px/1.7 "Open Sans", system-ui, sans-serif; padding: 0; }
+.gv-mgc-sheetcard .gv-mgc-add { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--mgc-line); display: flex; gap: 8px; }
+.gv-mgc-sheetcard .gv-mgc-add .gv-mgc-input { flex: 1; }
+.gv-mgc-logfoot { flex: none; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 6px 16px; border-top: 1px solid var(--mgc-line); font-size: 12px; color: var(--mgc-mut); min-height: 32px; }
+.gv-mgc-keys { margin-left: auto; display: flex; gap: 14px; }
+.gv-mgc-keys kbd { font: 600 11px/1 system-ui, sans-serif; padding: 2px 6px; border: 1px solid var(--mgc-line); border-bottom-width: 2px; border-radius: 4px; color: var(--mgc-txt); }
+.gv-mgc-menu { position: absolute; z-index: 5; margin-top: 40px; display: grid; min-width: 200px; padding: 4px; border: 1px solid var(--mgc-line); border-radius: 8px; background: var(--mgc-panel); box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+.gv-mgc-menu button { font: inherit; text-align: left; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--mgc-txt); cursor: pointer; }
+.gv-mgc-menu button:hover, .gv-mgc-menu button:focus-visible { background: var(--mgc-alto); }
+@media (max-width: 720px) { .gv-mgc-keys { display: none; } .gv-mgc-entry { grid-template-columns: 3.6em 1fr; gap: 0 8px; } }
+@media (prefers-reduced-motion: reduce) { .gv-mgc * { transition: none !important; } }
 .gv-mgc-words { font-variant-numeric: tabular-nums; }
 .gv-wall { position: fixed; inset: 0; z-index: 2147483000; display: flex; flex-direction: column; background: #000; color: #f7f7f7; font: 14px/1.4 system-ui, sans-serif; }
 .gv-wall-head { display: flex; align-items: center; gap: 14px; padding: 6px 12px; background: rgba(0, 0, 0, .75); border-bottom: 1px solid #262626; }
@@ -65,7 +107,7 @@
 .gv-mgc-side { width: 260px; flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px 8px; border-right: 1px solid var(--mgc-line); background: var(--mgc-panel); }
 .gv-mgc-side .gv-mgc-input { background: var(--mgc-bg); }
 .gv-mgc-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; overscroll-behavior: contain; }
-.gv-mgc-group { margin: 10px 8px 4px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--mgc-mut); }
+.gv-mgc-group { margin: 14px 8px 4px; font-size: 12px; font-weight: 600; color: var(--mgc-mut); }
 .gv-mgc-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--mgc-txt); font: inherit; text-align: left; cursor: pointer; }
 .gv-mgc-item:hover { background: var(--mgc-alto); }
 .gv-mgc-item[aria-current="true"] { background: rgba(191, 136, 223, .18); }
@@ -99,11 +141,6 @@
 .gv-mgc-note { margin: auto; padding: 24px; text-align: center; color: var(--mgc-mut); }
 .gv-mgc-muted { color: var(--mgc-mut); font-size: 13px; }
 .gv-mgc .gv-mgc-warn { color: var(--mgc-bad); }
-.gv-mgc-log { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 16px; max-width: 980px; margin: 0 auto; width: 100%; }
-.gv-mgc-loghead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.gv-mgc-loghead h3 { font-size: 16px; font-weight: 600; margin-right: auto; }
-.gv-mgc-log .gv-mgc-note { margin: 0; padding: 8px 12px; text-align: left; border: 1px solid var(--mgc-bad); border-radius: 8px; }
-.gv-mgc-sheet { flex: 1; min-height: 240px; resize: none; padding: 14px 16px; line-height: 1.6; font-size: 14px; font-variant-numeric: tabular-nums; }
 .gv-mgc-sheet[readonly] { opacity: .7; }
 /* Todo con el teclado (content/keyboard-access.ts): foco siempre visible aunque Gavriel lo quite */
 html[data-gv-keys] :focus-visible { outline: 2px solid var(--ring, #5297ff) !important; outline-offset: 2px !important; }
