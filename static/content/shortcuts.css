@@ -635,10 +635,6 @@ html[data-gv-noanim] .gv-media-pop { transition: none !important; }
 [data-gv-round="once"] { box-shadow: inset 4px 0 0 #eab308, 0 0 0 1px color-mix(in srgb, #eab308 60%, transparent) !important; background-color: color-mix(in srgb, #eab308 12%, transparent) !important; }
 [data-gv-round="twice"] { box-shadow: inset 4px 0 0 #ef4444, 0 0 0 1px color-mix(in srgb, #ef4444 65%, transparent) !important; background-color: color-mix(in srgb, #ef4444 14%, transparent) !important; }
 [data-gv-round="off"] { opacity: 0.5; }
-.gv-round-pick { position: absolute; right: 10px; bottom: 8px; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 10px 2px 8px; border-radius: 999px; border: 1px solid var(--border, #3a3a3a); background: var(--background, #111); font: 600 12px/1 inherit; cursor: pointer; user-select: none; }
-.gv-round-pick.gv-off { opacity: 0.75; text-decoration: line-through; }
-.gv-round-pick:has(input:disabled) { cursor: not-allowed; opacity: 0.5; text-decoration: none; }
-.gv-round-pick:focus-within { outline: 2px solid var(--ring, #a9e6bd); outline-offset: 2px; }
 .gv-round-check { width: 18px; height: 18px; margin: 0; cursor: pointer; accent-color: var(--primary, #a9e6bd); }
 .gv-round-check:disabled { cursor: not-allowed; opacity: 0.4; }
 .gv-round-bar {

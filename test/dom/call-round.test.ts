@@ -91,23 +91,24 @@ describe('ronda de llamadas (DOM)', () => {
     expect(round.peek(contacts)).toEqual({ position: 3, round: 1 }); // salta al destildado
   });
 
-  test('pastilla grande «Llamar / No llamar»; Shift+clic aplica lo mismo a todos desde el último tocado', () => {
+  test('la casilla del tilde va sola (sin texto) y Shift+clic aplica lo mismo desde el último tocado', () => {
     const { contacts, heading } = mount(['A', 'B', 'C', 'D', 'E']);
     round.paint(contacts, heading);
-    const pill = (i: number) => contacts[i]!.card.querySelector<HTMLLabelElement>('.gv-round-pick')!;
-    expect(pill(0).textContent).toBe('Llamar');
-    // clic normal en B (la pastilla entera, no solo el tilde)
-    pill(1).click();
+    const check = (i: number) => contacts[i]!.card.querySelector<HTMLInputElement>('.gv-round-check')!;
+    expect(contacts[0]!.card.querySelector('.gv-round-pick')).toBeNull(); // la tarjeta no suma ningún rótulo
+    expect(contacts.every((c) => c.card.textContent?.trim() === '')).toBe(true);
+    // clic normal en B
+    check(1).click();
     round.paint(contacts, heading);
     expect(states(contacts)).toEqual(['', 'off', '', '', '']);
-    expect(pill(1).textContent).toBe('No llamar');
+    expect(check(1).checked).toBe(false);
     // Shift+clic en D: B, C y D quedan fuera
-    pill(3).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
+    check(3).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
     round.paint(contacts, heading);
     expect(states(contacts)).toEqual(['', 'off', 'off', 'off', '']);
     // Shift+clic hacia atrás desde D hasta A para volver a incluir
-    pill(0).click(); // A sale
-    pill(3).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true })); // D entra: A..D entran
+    check(0).click(); // A sale
+    check(3).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true })); // D entra: A..D entran
     round.paint(contacts, heading);
     expect(states(contacts)).toEqual(['', '', '', '', '']);
   });
