@@ -188,3 +188,25 @@ describe('pedidos a Miguel: eficiencia', () => {
     }
   });
 });
+
+describe('pared de cámaras: tamaño', () => {
+  test('wallFit elige columnas con cuadros de la forma del video, que entran enteros', async () => {
+    const { wallFit } = await import('../src/content/miguel-wall');
+    for (const [n, w, h] of [[8, 1920, 1000], [4, 1920, 1000], [1, 1920, 1000], [16, 1366, 700], [8, 800, 1200]] as const) {
+      const f = wallFit(n, w, h, 16 / 9);
+      expect(f.w * f.cols).toBeLessThanOrEqual(w);
+      expect(f.h * Math.ceil(n / f.cols)).toBeLessThanOrEqual(h);
+      expect(Math.abs(f.w / f.h - 16 / 9)).toBeLessThan(0.05);
+    }
+    expect(wallFit(8, 1920, 1000, 16 / 9).cols).toBe(3);
+  });
+});
+
+describe('pared de cámaras: reintentos (como la app operador)', () => {
+  test('retryDelay: 2, 4, 8, 16 y luego 30 s, con ±20 %', async () => {
+    const { retryDelay } = await import('../src/content/miguel-wall');
+    expect([0, 1, 2, 3, 4, 9].map((n) => retryDelay(n, () => 0.5))).toEqual([2000, 4000, 8000, 16000, 30000, 30000]);
+    expect(retryDelay(0, () => 0)).toBe(1600);
+    expect(retryDelay(0, () => 1)).toBe(2400);
+  });
+});
