@@ -38,6 +38,8 @@ const RAIL = 'nav[aria-label="Navegación principal"]';
 /** Sin el aviso de Miguel (SSE) se consulta cada 15 s; con el aviso solo una vez cada 5 min por las dudas. */
 const FALLBACK_MS = 15_000;
 const SAFETY_TICKS = 20;
+/** La tarjeta redondeada donde Gavriel dibuja cada pantalla (a la derecha del menú, debajo de la barra superior). */
+const CONTENT = '.layout-content';
 const LOG_MODE_KEY = 'gv.miguel.bitacora.modo';
 const HINT = 'Enter manda · Shift+Enter baja de línea';
 
@@ -737,24 +739,63 @@ export function createMiguelChat({ configured }: Deps): MiguelChat {
     const rail = document.querySelector<HTMLElement>(RAIL);
     const r = rail?.getBoundingClientRect();
     panel = el('section', 'gv-mgc');
+    // Módulo aparte: la barra superior dice «Mensajería» (no la cuenta de atrás) y en el menú solo queda marcado su ítem
+    document.documentElement.setAttribute(ATTR.miguelChatOpen, '');
+    const heading = document.querySelector<HTMLElement>('.layout-topbar h1');
+    if (heading) {
+      const own = el('span', `${heading.className} gv-mgc-title`, 'Mensajería');
+      own.setAttribute(ATTR.hint, '');
+      heading.after(own);
+      panelCleanups.push(() => own.remove());
+    }
+    panelCleanups.push(() => document.documentElement.removeAttribute(ATTR.miguelChatOpen));
     panel.setAttribute(ATTR.hint, '');
     panel.setAttribute('aria-label', 'Mensajería de Miguel');
     // Sobre el área de trabajo: a la derecha del menú y debajo de la barra superior (no los tapa). Sigue al menú en vivo:
     // si se despliega o se pliega (hamburguesa), el panel se corre con él y no deja huecos
+    // Como nativo: calza exacto sobre la tarjeta de contenido de Gavriel (.layout-content), con su mismo radio, borde y
+    // fondo. Sin esa tarjeta, a la derecha del menú. Sigue a los dos si cambian de tamaño (menú desplegado o plegado).
+    const card = document.querySelector<HTMLElement>(CONTENT);
     const fit = (): void => {
-      const box = document.querySelector<HTMLElement>(RAIL)?.getBoundingClientRect();
-      panel?.style.setProperty('--gv-mgc-left', `${Math.round(box?.right ?? 0)}px`);
-      panel?.style.setProperty('--gv-mgc-top', `${Math.round(box?.top ?? 0)}px`);
+      if (!panel) return;
+      const box = card?.isConnected ? card.getBoundingClientRect() : null;
+      const side = document.querySelector<HTMLElement>(RAIL)?.getBoundingClientRect();
+      // La tarjeta puede ser más alta que la pantalla (Gavriel desplaza la página): el panel queda dentro de lo visible,
+      // con el mismo margen que Gavriel deja entre la barra superior y la tarjeta
+      const vw = document.documentElement.clientWidth;
+      const vh = document.documentElement.clientHeight;
+      const topLimit = side?.top ?? 0;
+      const gap = box ? Math.max(0, Math.min(24, box.top - topLimit)) : 0;
+      const top = box ? Math.max(box.top, topLimit + gap) : (side?.top ?? 0);
+      // si la tarjeta sigue más abajo de la pantalla, el panel llega al borde (como la tarjeta, que se corta ahí)
+      const bottom = box ? Math.min(box.bottom, vh) : vh;
+      panel.classList.toggle('gv-mgc-cut', !!box && box.bottom > vh);
+      panel.style.setProperty('--gv-mgc-left', `${Math.round(box?.left ?? side?.right ?? 0)}px`);
+      panel.style.setProperty('--gv-mgc-top', `${Math.round(top)}px`);
+      panel.style.setProperty('--gv-mgc-right', box ? `${Math.max(0, Math.round(vw - box.right))}px` : '0px');
+      panel.style.setProperty('--gv-mgc-bottom', `${Math.max(0, Math.round(vh - bottom))}px`);
+      panel.classList.toggle('gv-mgc-card', !!box);
+      if (box && card) {
+        const cs = getComputedStyle(card);
+        panel.style.setProperty('--gv-mgc-radius', cs.borderRadius);
+        panel.style.setProperty('--gv-mgc-cardbg', cs.backgroundColor);
+        panel.style.setProperty('--gv-mgc-cardline', cs.borderTopColor);
+      }
     };
     void r;
     fit();
-    if (rail && typeof ResizeObserver === 'function') {
+    if (typeof ResizeObserver === 'function') {
       const ro = new ResizeObserver(fit);
-      ro.observe(rail);
+      if (rail) ro.observe(rail);
+      if (card) ro.observe(card);
       panelCleanups.push(() => ro.disconnect());
     }
     window.addEventListener('resize', fit);
-    panelCleanups.push(() => window.removeEventListener('resize', fit));
+    window.addEventListener('scroll', fit, { passive: true, capture: true });
+    panelCleanups.push(() => {
+      window.removeEventListener('resize', fit);
+      window.removeEventListener('scroll', fit, { capture: true });
+    });
     const head = el('header', 'gv-mgc-head');
     const tabs = el('div', 'gv-mgc-tabs');
     tabs.setAttribute('role', 'tablist');
