@@ -1,0 +1,107 @@
+/**
+ * Candado junto al nombre de la cuenta (barra superior de Gavriel): armada en naranja (candado cerrado), desarmada en azul
+ * (candado abierto), parcial en naranja con el candado abierto, disparada en rojo y sin dato en gris. Colores Okabe-Ito
+ * (aptos para daltonismo). El dato sale del armado de los paneles Hik de la cuenta en Miguel (solo lectura, con caché en
+ * el fondo) y se renueva cada 30 s con la pestaña visible. Va como hermano del título (no se toca el texto de React).
+ */
+import { ATTR } from '../shared/html-attrs';
+import { LOCK_TEXT, type LockState, lockState, panelsOf, parseArming } from '../shared/miguel';
+import { miguel } from './miguel-client';
+import { watchDom } from './runtime';
+
+const REFRESH_MS = 30_000;
+const TITLE = '.layout-topbar h1';
+const SVG_NS = 'http://www.w3.org/2000/svg';
+/** Candado de lucide (el mismo juego de íconos de Gavriel), cerrado y abierto. */
+const SHACKLE: Readonly<Record<'closed' | 'open', string>> = { closed: 'M7 11V7a5 5 0 0 1 10 0v4', open: 'M7 11V7a5 5 0 0 1 9.9-1' };
+
+interface Deps {
+  accountNumber: () => string | null;
+  configured: () => Promise<boolean>;
+}
+
+export interface MiguelLock {
+  setEnabled: (on: boolean) => void;
+}
+
+function lockIcon(state: LockState): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: '18', height: '18', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+  const body = document.createElementNS(SVG_NS, 'rect');
+  for (const [k, v] of Object.entries({ x: '3', y: '11', width: '18', height: '11', rx: '2', ry: '2' })) body.setAttribute(k, v);
+  const shackle = document.createElementNS(SVG_NS, 'path');
+  shackle.setAttribute('d', SHACKLE[state === 'armed' || state === 'alarm' ? 'closed' : 'open']);
+  svg.append(body, shackle);
+  return svg;
+}
+
+export function createMiguelLock({ accountNumber, configured }: Deps): MiguelLock {
+  let stopWatch: (() => void) | null = null;
+  let shownFor: string | null = null;
+  let state: LockState | null = null;
+  let checkedAt = 0;
+  let loading = false;
+  let node: HTMLElement | null = null;
+
+  const paint = (): void => {
+    const title = document.querySelector<HTMLElement>(TITLE);
+    if (!title || !state) return void node?.remove();
+    node ??= document.createElement('span');
+    node.className = `gv-lock gv-lock-${state}`;
+    node.setAttribute(ATTR.hint, '');
+    node.setAttribute('role', 'img');
+    node.setAttribute('aria-label', LOCK_TEXT[state]);
+    node.title = `${LOCK_TEXT[state]} (dato de Miguel)`;
+    node.replaceChildren(lockIcon(state));
+    if (node.previousElementSibling !== title) title.after(node);
+  };
+
+  const load = async (n: string): Promise<void> => {
+    loading = true;
+    try {
+      if (!(await configured())) return void (state = null);
+      const paneles = await miguel('GET', '/api/paneles');
+      const hik = paneles.ok ? panelsOf(paneles.data, n).filter((p) => p.marca === 'hpp') : [];
+      const arms = await Promise.all(hik.map(async (p) => {
+        const r = await miguel('GET', `/api/hpp/panel/${p.id}`);
+        return r.ok ? parseArming(r.data) : null;
+      }));
+      if (shownFor !== n) return;
+      state = hik.length ? lockState(arms) : null; // sin panel Hik en Miguel no se muestra nada (no se inventa)
+      checkedAt = Date.now();
+    } finally {
+      loading = false;
+      paint();
+    }
+  };
+
+  const scan = (): void => {
+    const n = /\/account-analysis/.test(location.pathname) ? accountNumber() : null;
+    if (n !== shownFor) {
+      shownFor = n;
+      state = null;
+      checkedAt = 0;
+    }
+    if (!n) return void node?.remove();
+    paint();
+    if (!loading && !document.hidden && Date.now() - checkedAt > REFRESH_MS) void load(n);
+  };
+
+  let timer: number | undefined;
+  return {
+    setEnabled(on) {
+      if (on && !stopWatch) {
+        stopWatch = watchDom(scan, { delayMs: 300, fallbackMs: 5000, name: 'miguel-lock' });
+        timer = window.setInterval(scan, REFRESH_MS);
+        document.addEventListener('visibilitychange', scan);
+        scan();
+      } else if (!on && stopWatch) {
+        stopWatch();
+        stopWatch = null;
+        clearInterval(timer);
+        document.removeEventListener('visibilitychange', scan);
+        node?.remove();
+      }
+    },
+  };
+}

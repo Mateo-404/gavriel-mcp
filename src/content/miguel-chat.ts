@@ -29,7 +29,7 @@ import {
   parseMensajes,
 } from '../shared/miguel';
 import { type Inline, chipText, parseBlocks, toggleTask } from '../shared/miguel-md';
-import { type Draft, type SaveState, countWords, createLogSync } from '../shared/log-sync';
+import { type Draft, type SaveState, countWords, createLogSync, longDate, sheetState, shiftOf, splitTimes } from '../shared/log-sync';
 import { miguel, subscribeChanges } from './miguel-client';
 import { guard, watchDom } from './runtime';
 
@@ -38,6 +38,7 @@ const RAIL = 'nav[aria-label="Navegación principal"]';
 /** Sin el aviso de Miguel (SSE) se consulta cada 15 s; con el aviso solo una vez cada 5 min por las dudas. */
 const FALLBACK_MS = 15_000;
 const SAFETY_TICKS = 20;
+const LOG_MODE_KEY = 'gv.miguel.bitacora.modo';
 const HINT = 'Enter manda · Shift+Enter baja de línea';
 
 interface Deps {
@@ -83,9 +84,15 @@ function dayLabel(day: string): string {
 }
 
 /** Markdown de Miguel a DOM (sin innerHTML: el texto nunca se interpreta como HTML). */
+/** Texto con las horas pintadas aparte («22:10» en menta y tabular, como la hoja de Miguel). */
+function withTimes(parent: HTMLElement, text: string): void {
+  for (const p of splitTimes(text)) parent.append(p.time ? el('span', 'gv-mgc-hora', p.v) : p.v);
+}
+
 function inline(parent: HTMLElement, list: Inline[]): void {
   for (const x of list) {
-    if (x.t !== 'chip') parent.append(x.t === 'text' ? x.v : el(x.t === 'b' ? 'strong' : 's', '', x.v));
+    if (x.t === 'text') withTimes(parent, x.v);
+    else if (x.t !== 'chip') parent.append(el(x.t === 'b' ? 'strong' : 's', '', x.v));
     else {
       const chip = el('span', `gv-mgc-chip ${x.tipo}`, chipText(x.tipo, x.v));
       if (x.tipo === 'estado') chip.dataset.estado = x.v;
@@ -121,6 +128,17 @@ function renderMd(md: string, onTask?: (line: number) => void): HTMLElement {
       ul.append(li);
       continue;
     }
+    const first = b.c[0];
+    const entry = b.t === 'p' && first?.t === 'text' ? /^((?:[01]?\d|2[0-3]):[0-5]\d)\s*[—–-]\s*/.exec(first.v) : null;
+    if (entry) {
+      // Anotación del turno: la hora va en su columna (el ojo recorre la hoja por horas)
+      const row = el('div', 'gv-mgc-entry');
+      const text = el('p');
+      inline(text, [{ t: 'text', v: first!.t === 'text' ? first!.v.slice(entry[0].length) : '' }, ...b.c.slice(1)]);
+      row.append(el('time', 'gv-mgc-at', entry[1]!), text);
+      root.append(row);
+      continue;
+    }
     const node = el(b.t === 'h' ? 'h4' : 'p');
     inline(node, b.c);
     root.append(node);
@@ -141,6 +159,8 @@ export function createMiguelChat({ configured }: Deps): MiguelChat {
   let openedAt = '';
   /** Lo que hay que apagar al cerrar el panel o cambiar de pestaña (temporizadores, guardado pendiente). */
   const cleanups: (() => void)[] = [];
+  /** Lo que vive mientras el panel está abierto (no se limpia al cambiar de pestaña). */
+  const panelCleanups: (() => void)[] = [];
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && (MIGUEL_KEY in changes || MIGUEL_URL in changes)) hasKey = null; // se vuelve a mirar
   });
@@ -162,7 +182,9 @@ export function createMiguelChat({ configured }: Deps): MiguelChat {
     if (e.key !== 'Escape' || !panel) return false;
     e.preventDefault();
     e.stopImmediatePropagation();
-    close();
+    if (panel.querySelector('.gv-mgc-menu')) panel.querySelector('.gv-mgc-menu')?.remove(); // primero el menú de Exportar
+    else if (panel.classList.contains('gv-mgc-full')) panel.classList.remove('gv-mgc-full'); // después la pantalla completa
+    else close();
     return true;
   };
   const onKeyListener = (e: KeyboardEvent): void => void onKey(e);
@@ -170,6 +192,7 @@ export function createMiguelChat({ configured }: Deps): MiguelChat {
   function close(): void {
     if (!panel) return;
     runCleanups();
+    for (const fn of panelCleanups.splice(0)) fn();
     panel.remove();
     panel = null;
     window.removeEventListener('keydown', onKeyListener, true);
@@ -401,66 +424,105 @@ export function createMiguelChat({ configured }: Deps): MiguelChat {
 
   // --- Mi bitácora ----------------------------------------------------------------------------------------------------
 
+  /** Modo de la hoja recordado (como Miguel): «hoja» (dibujada, con Anotar) o «md» (el texto en Markdown). */
+  let logMode: 'hoja' | 'md' = localStorage.getItem(LOG_MODE_KEY) === 'md' ? 'md' : 'hoja';
+
   const logView = (body: HTMLElement, fecha = ''): void => {
     body.replaceChildren(notice('Cargando la bitácora…'));
     void miguel('GET', `/api/mensajes/bitacora/hoja${fecha ? `?fecha=${fecha}` : ''}`).then(async (r) => {
       if (!panel || !body.isConnected) return;
-      if (!r.ok) return void body.replaceChildren(notice(r.error ?? 'Miguel no responde.', 'warn'));
+      if (!r.ok) {
+        const retry = button('gv-mgc-btn', 'Reintentar');
+        retry.addEventListener('click', () => logView(body, fecha));
+        const n = notice(r.error ?? 'Miguel no responde.', 'warn');
+        n.append(' ', retry);
+        return void body.replaceChildren(n);
+      }
       const hoja = parseHoja(r.data);
-      const old = hoja.fecha !== hoja.hoy;
+      const goTo = (f: string): void => {
+        void sync.flush().finally(() => {
+          sync.stop();
+          logView(body, f === hoja.hoy ? '' : f);
+        });
+      };
 
-      const wrap = el('section', 'gv-mgc-log');
-      const head = el('header', 'gv-mgc-loghead');
-      const longDate = (f: string): string => new Date(`${f}T12:00:00`).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+      // --- Barra: hojas anteriores, modo, estado, pantalla completa, exportar, enviar --------------------------------------
+      const root = el('section', 'gv-mgc-log');
+      const bar = el('header', 'gv-mgc-logbar');
       const days = el('select', 'gv-mgc-input gv-mgc-days');
-      days.setAttribute('aria-label', 'Día de la bitácora');
+      days.setAttribute('aria-label', 'Hojas anteriores');
+      days.title = 'Hojas anteriores';
       for (const f of hoja.fechas.length ? hoja.fechas : [hoja.fecha]) {
         const o = el('option', '', f === hoja.hoy ? `Hoy · ${longDate(f)}` : longDate(f));
         o.value = f;
         o.selected = f === hoja.fecha;
         days.append(o);
       }
-      days.addEventListener('change', () => {
-        void sync.flush().finally(() => {
-          sync.stop();
-          logView(body, days.value === hoja.hoy ? '' : days.value);
-        });
-      });
-      const status = el('span', 'gv-mgc-muted gv-mgc-status');
+      days.addEventListener('change', () => goTo(days.value));
+      const modes = el('div', 'gv-mgc-modes');
+      modes.setAttribute('role', 'group');
+      modes.setAttribute('aria-label', 'Cómo ver el texto');
+      const hojaBtn = button('', 'Hoja', 'La hoja dibujada, con «Anotar» al final');
+      const mdBtn = button('', 'Markdown', 'Ver y escribir el texto completo en Markdown (como lo guarda Miguel)');
+      modes.append(hojaBtn, mdBtn);
+      const status = el('span', 'gv-mgc-logstate');
       status.setAttribute('role', 'status');
       status.setAttribute('aria-live', 'polite');
-      const words = el('span', 'gv-mgc-muted gv-mgc-words');
-      const stamp = button('gv-mgc-btn', 'Hora', 'Agrega «HH:MM — » donde está el cursor (como en Miguel)');
-      const save = button('gv-mgc-pri', 'Guardar', 'Guardar ya (Ctrl+S). Igual se guarda solo a los 2 s');
-      const edit = button('gv-mgc-btn', 'Editar texto', 'Editar el texto completo (Markdown, como lo guarda Miguel)');
-      edit.setAttribute('aria-pressed', 'false');
-      const sendLink = el('a', 'gv-mgc-btn', hoja.enviada ? 'Enviada ✓' : 'Enviar en Miguel');
-      sendLink.href = `${base}/mensajes`;
-      sendLink.target = '_blank';
-      sendLink.rel = 'noopener noreferrer';
-      sendLink.title = hoja.enviada ? 'Ya se envió por mail (en Miguel)' : 'El envío por mail se hace en Miguel';
-      head.append(days, status, words, edit, stamp, save, sendLink);
-      // Anotar al final, con la hora (la forma de uso diaria: no hace falta tocar el resto de la hoja)
+      const full = button('gv-mgc-btn', '⤢', 'Pantalla completa (Ctrl+Mayús+F)');
+      full.setAttribute('aria-keyshortcuts', 'Control+Shift+F');
+      const exportBtn = button('gv-mgc-btn', 'Exportar', 'Bajar la hoja en Markdown (.md) o imprimirla / guardarla en PDF');
+      const send = el('a', 'gv-mgc-pri', hoja.enviada ? 'Enviada ✓' : 'Enviar en Miguel');
+      send.href = `${base}/mensajes`;
+      send.target = '_blank';
+      send.rel = 'noopener noreferrer';
+      send.title = hoja.enviada ? 'Ya se envió (los envíos se hacen en Miguel)' : 'El envío por mail o a un canal se hace en Miguel';
+      bar.append(days, modes, status, full, exportBtn, send);
+
+      // --- La hoja ---------------------------------------------------------------------------------------------------------
+      const scroll = el('div', 'gv-mgc-logscroll');
+      const notes = el('div', 'gv-mgc-lognotes');
+      const sheet = el('article', 'gv-mgc-sheetcard');
+      const title = el('h1', 'gv-mgc-sheettitle');
+      const view = el('div', 'gv-mgc-doc');
+      const area = el('textarea', 'gv-mgc-sheet');
+      area.setAttribute('aria-label', `Bitácora del ${longDate(hoja.fecha)}`);
+      area.spellcheck = true;
+      area.lang = 'es';
       const add = el('form', 'gv-mgc-add');
       const addInput = el('input', 'gv-mgc-input');
-      addInput.placeholder = 'Anotar (se agrega al final con la hora) · Enter';
+      addInput.placeholder = 'Anotar: se agrega al final con la hora · Enter';
       addInput.setAttribute('aria-label', 'Anotar en la bitácora');
       const addBtn = el('button', 'gv-mgc-pri', 'Anotar');
       addBtn.type = 'submit';
       add.append(addInput, addBtn);
-      const view = el('div', 'gv-mgc-doc');
-      const area = el('textarea', 'gv-mgc-input gv-mgc-sheet');
-      area.setAttribute('aria-label', `Bitácora del ${longDate(hoja.fecha)}`);
-      area.spellcheck = true;
-      area.lang = 'es';
+      sheet.append(title, view, area, add);
+      scroll.append(notes, sheet);
+      const foot = el('footer', 'gv-mgc-logfoot');
+      const words = el('span', 'gv-mgc-words');
+      const keys = el('span', 'gv-mgc-keys');
+      for (const [k, d] of [['Ctrl ;', 'hora'], ['Ctrl S', 'guardar'], ['Ctrl ⇧ F', 'pantalla completa']] as const) {
+        const item = el('span');
+        item.append(el('kbd', '', k), ` ${d}`);
+        keys.append(item);
+      }
+      foot.append(words, keys);
+      root.append(bar, scroll, foot);
 
-      const STATE_TEXT = (st: SaveState): [string, boolean] =>
-        st.kind === 'saving' ? ['Guardando…', false]
-        : st.kind === 'ok' ? [`Guardada ${ago(st.at)}`, false]
-        : st.kind === 'offline' ? ['Sin conexión con Miguel: queda guardada en esta PC y se sube sola', true]
-        : st.kind === 'rejected' ? [`No se guardó: ${st.message} (queda en esta PC)`, true]
-        : st.kind === 'locked' ? [`${st.message} · queda guardada en esta PC`, true]
-        : ['Sin guardar todavía', false];
+      // --- Guardado sin pérdidas (shared/log-sync.ts, copia de useBitacora de Miguel) ---------------------------------------
+      let offline = !navigator.onLine;
+      let lastState: SaveState = { kind: 'idle' };
+      const paintState = (): void => {
+        const st = lastState;
+        const [text, cls] =
+          st.kind === 'saving' ? ['Guardando…', '']
+          : st.kind === 'ok' ? [`Guardada ${ago(st.at)}`, 'ok']
+          : st.kind === 'offline' ? ['Sin conexión: queda en esta PC y se sube sola', 'warn']
+          : st.kind === 'rejected' ? [`No se guardó: ${st.message}`, 'bad']
+          : st.kind === 'locked' ? ['Trabada: lo escrito queda en esta PC', 'warn']
+          : ['Sin cambios', ''];
+        status.textContent = `${offline && st.kind !== 'offline' ? '⚠ sin red · ' : ''}${text}`;
+        status.className = `gv-mgc-logstate ${offline ? 'warn' : cls}`;
+      };
       const draftKey = (f: string): string => `miguelDraft:${f}`;
       const sync = createLogSync({
         put: async (f, texto, b) => {
@@ -478,94 +540,197 @@ export function createMiguelChat({ configured }: Deps): MiguelChat {
         setTimer: (fn, ms) => window.setTimeout(fn, ms),
         clearTimer: (id) => clearTimeout(id as number),
         onState: (st) => {
-          const [text, warn] = STATE_TEXT(st);
-          status.textContent = text;
-          status.classList.toggle('gv-mgc-warn', warn);
+          lastState = st;
+          paintState();
+          if (st.kind === 'locked') paintNotes();
         },
       });
       const opened = await sync.open(hoja);
       if (!panel || !body.isConnected) return sync.stop();
       area.value = opened.texto;
 
-      const countNow = (): void => void (words.textContent = `${countWords(area.value)} palabras`);
-      // Tildar una tarea en la hoja dibujada: cambia esa línea del texto y se guarda (como el editor de Miguel)
+      // --- Pintado -------------------------------------------------------------------------------------------------------
+      const stamp = (): string => time(new Date().toISOString());
+      const readOnly = (): boolean => sheetState(hoja, area.value) === 'sent' && hoja.fecha !== hoja.hoy;
+      const paintTitle = (): void => {
+        title.replaceChildren(`Mi bitácora del ${longDate(hoja.fecha)}`);
+        if (hoja.fecha === hoja.hoy) title.append(el('span', 'res', `, turno ${shiftOf(stamp())}`));
+      };
+      const action = (text: string, kind: 'bad' | 'ok' | 'warn', label: string, fn: () => void): HTMLElement => {
+        const box = el('div', `gv-mgc-alert ${kind}`);
+        box.setAttribute('role', kind === 'bad' ? 'alert' : 'status');
+        const go = button('gv-mgc-pri', label);
+        go.addEventListener('click', fn);
+        box.append(el('p', '', text), go);
+        return box;
+      };
+      const openMiguel = (): void => void window.open(`${base}/mensajes`, '_blank', 'noopener');
+      const paintNotes = (): void => {
+        notes.replaceChildren();
+        const st = sheetState(hoja, area.value);
+        if (opened.recovered) notes.append(action('Se recuperó lo que escribiste sin conexión y se está subiendo a Miguel.', 'ok', 'Entendido', () => ((opened.recovered = false), paintNotes())));
+        if (st === 'locked') notes.append(action(`Tenés la hoja del ${longDate(hoja.trabadaPor)} sin enviar. Enviala (en Miguel) y vas a poder guardar esta; mientras, lo que escribas queda en esta PC.`, 'bad', `Ir a la hoja del ${longDate(hoja.trabadaPor)}`, () => goTo(hoja.trabadaPor)));
+        else if (st === 'late') notes.append(action(`Esta hoja es del ${longDate(hoja.fecha)} y todavía no se envió. La de hoy queda bloqueada hasta que la envíes.`, 'bad', 'Enviar en Miguel', openMiguel));
+        else if (st === 'sent' && hoja.fecha !== hoja.hoy) notes.append(action('Esta hoja ya se envió y queda de solo lectura. Si seguís con tu turno, empezá la de hoy.', 'ok', 'Ir a la de hoy', () => goTo(hoja.hoy)));
+      };
       const onTask = (line: number): void => {
         area.value = toggleTask(area.value, line);
         changed();
-        paint();
+        paintView();
       };
-      const paint = (): void => view.replaceChildren(area.value.trim() ? renderMd(area.value, area.readOnly ? undefined : onTask) : notice('La hoja está vacía.'));
+      const paintView = (): void => view.replaceChildren(area.value.trim() ? renderMd(area.value, readOnly() ? undefined : onTask) : notice(readOnly() ? 'La hoja está vacía.' : 'La hoja está vacía. Escribí abajo y apretá Enter: se anota con la hora.'));
+      const paintWords = (): void => {
+        const n = countWords(area.value);
+        words.textContent = n ? `${n} ${n === 1 ? 'palabra' : 'palabras'}` : 'Sin texto todavía';
+      };
+      const paintMode = (): void => {
+        const md = logMode === 'md';
+        hojaBtn.setAttribute('aria-pressed', String(!md));
+        mdBtn.setAttribute('aria-pressed', String(md));
+        view.hidden = md;
+        area.hidden = !md;
+        add.hidden = md || readOnly();
+        area.readOnly = readOnly();
+        if (!md) paintView();
+      };
       const changed = (): void => {
         sync.write(area.value);
-        countNow();
+        paintWords();
       };
+      const setMode = (m: 'hoja' | 'md'): void => {
+        if (m === logMode) return;
+        logMode = m;
+        localStorage.setItem(LOG_MODE_KEY, m);
+        paintMode();
+        (m === 'md' ? area : addInput).focus({ preventScroll: true });
+      };
+      paintTitle();
+      paintNotes();
+      paintWords();
+      paintMode();
+      paintState();
+      body.replaceChildren(root);
+      if (!readOnly()) (logMode === 'md' ? area : addInput).focus({ preventScroll: true });
 
-      wrap.append(head);
-      if (opened.recovered) wrap.append(notice('Se recuperó lo que escribiste sin conexión y se está subiendo a Miguel.'));
-      if (hoja.trabadaPor) {
-        wrap.append(notice(`Primero hay que enviar la bitácora del ${longDate(hoja.trabadaPor)} (en Miguel). Lo que escribas queda en esta PC hasta entonces.`, 'warn'));
-      } else if (old && hoja.enviada) {
-        area.readOnly = true; // hoja vieja ya enviada: solo se mira
-        save.disabled = true;
-      }
-      area.hidden = true;
-      stamp.hidden = true;
-      wrap.append(add, view, area);
-      body.replaceChildren(wrap);
-      paint();
-      countNow();
-      if (area.readOnly) add.hidden = true;
-      edit.addEventListener('click', () => {
-        const editing = area.hidden;
-        area.hidden = !editing;
-        view.hidden = editing;
-        stamp.hidden = !editing || area.readOnly;
-        edit.setAttribute('aria-pressed', String(editing));
-        edit.textContent = editing ? 'Ver' : 'Editar texto';
-        if (editing) area.focus();
-        else paint();
-      });
+      // --- Acciones ------------------------------------------------------------------------------------------------------
+      hojaBtn.addEventListener('click', () => setMode('hoja'));
+      mdBtn.addEventListener('click', () => setMode('md'));
       add.addEventListener('submit', (e) => {
         e.preventDefault();
         const text = addInput.value.trim();
-        if (!text || area.readOnly) return;
-        area.value = `${area.value.replace(/\s+$/, '')}\n${time(new Date().toISOString())} — ${text}\n`;
+        if (!text || readOnly()) return;
+        area.value = `${area.value.replace(/\s+$/, '')}${area.value.trim() ? '\n' : ''}${stamp()} — ${text}\n`;
         addInput.value = '';
         changed();
-        paint();
-        view.scrollTop = view.scrollHeight;
+        paintView();
+        scroll.scrollTop = scroll.scrollHeight;
         void sync.flush(); // lo anotado se sube ya
       });
       area.addEventListener('input', changed);
-      area.addEventListener('keydown', (e) => {
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-          e.preventDefault();
-          void sync.flush();
-        }
-      });
-      save.addEventListener('click', () => void sync.flush());
-      stamp.addEventListener('click', () => {
+      const insertTime = (): void => {
         const at = area.selectionStart;
         const before = area.value.slice(0, at);
-        area.setRangeText(`${before && !before.endsWith('\n') ? '\n' : ''}${time(new Date().toISOString())} — `, at, area.selectionEnd, 'end');
-        area.focus();
+        area.setRangeText(`${before && !before.endsWith('\n') ? '\n' : ''}${stamp()} — `, at, area.selectionEnd, 'end');
         changed();
+      };
+      const toggleFull = (): void => {
+        const on = !panel?.classList.contains('gv-mgc-full');
+        panel?.classList.toggle('gv-mgc-full', on);
+        full.textContent = on ? '⤡' : '⤢';
+        full.title = on ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa (Ctrl+Mayús+F)';
+      };
+      full.addEventListener('click', toggleFull);
+      const onKeys = (e: KeyboardEvent): void => {
+        const mod = e.ctrlKey || e.metaKey;
+        if (mod && e.shiftKey && e.key.toLowerCase() === 'f') {
+          e.preventDefault();
+          e.stopPropagation();
+          toggleFull();
+        } else if (mod && !e.shiftKey && e.key.toLowerCase() === 's') {
+          e.preventDefault();
+          e.stopPropagation();
+          void sync.flush();
+        } else if (mod && e.key === ';' && document.activeElement === area && !area.readOnly) {
+          e.preventDefault();
+          insertTime();
+        } else if (mod && e.key === ';' && document.activeElement === addInput) {
+          e.preventDefault();
+          addInput.setRangeText(`${stamp()} `, addInput.selectionStart ?? 0, addInput.selectionEnd ?? 0, 'end');
+        }
+      };
+      root.addEventListener('keydown', onKeys);
+      exportBtn.addEventListener('click', () => {
+        const menu = el('div', 'gv-mgc-menu');
+        menu.setAttribute('role', 'menu');
+        const md = button('', 'Markdown (.md)', 'El texto con el formato que guarda la bitácora');
+        const pdf = button('', 'Imprimir o PDF', 'Se abre la impresora del navegador: elegí «Guardar como PDF»');
+        md.setAttribute('role', 'menuitem');
+        pdf.setAttribute('role', 'menuitem');
+        menu.append(md, pdf);
+        const off = (): void => {
+          menu.remove();
+          document.removeEventListener('pointerdown', outside, true);
+        };
+        const outside = (ev: Event): void => {
+          if (!menu.contains(ev.target as Node)) off();
+        };
+        md.addEventListener('click', () => {
+          const blob = new Blob([area.value], { type: 'text/markdown;charset=utf-8' });
+          const link = el('a');
+          link.href = URL.createObjectURL(blob);
+          link.download = `bitacora-${hoja.fecha}.md`;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+          off();
+        });
+        pdf.addEventListener('click', () => {
+          off();
+          const w = window.open('', '_blank', 'noopener=no,width=820,height=900');
+          if (!w) return;
+          w.document.title = `Bitácora del ${longDate(hoja.fecha)}`;
+          const style = w.document.createElement('style');
+          style.textContent = 'body{font:16px/1.65 "Open Sans",system-ui,sans-serif;max-width:720px;margin:32px auto;color:#111}h1{font-size:22px;border-bottom:1px solid #ccc;padding-bottom:12px}.gv-mgc-hora{color:#2f7a4f;font-variant-numeric:tabular-nums}.gv-mgc-chip{border:1px solid #bbb;border-radius:6px;padding:0 4px}.gv-mgc-box{border:0;background:none}';
+          w.document.head.append(style);
+          w.document.body.append(title.cloneNode(true), renderMd(area.value));
+          w.focus();
+          w.print();
+        });
+        exportBtn.after(menu);
+        setTimeout(() => document.addEventListener('pointerdown', outside, true));
       });
       // Al ocultar la pestaña, al volver la red y al cerrar: se sube lo pendiente (lo local ya está a salvo)
       const onHide = (): void => {
         if (document.hidden && sync.dirty()) void sync.flush();
       };
-      const onOnline = (): void => void sync.flush();
+      const onOnline = (): void => {
+        offline = false;
+        paintState();
+        void sync.flush();
+      };
+      const onOffline = (): void => {
+        offline = true;
+        paintState();
+      };
+      // La hora del estado («hace 3 min») y el turno cambian solos
+      const tick = window.setInterval(() => {
+        paintState();
+        paintTitle();
+      }, 60_000);
       document.addEventListener('visibilitychange', onHide);
       window.addEventListener('online', onOnline);
+      window.addEventListener('offline', onOffline);
       cleanups.push(() => {
+        clearInterval(tick);
         document.removeEventListener('visibilitychange', onHide);
         window.removeEventListener('online', onOnline);
+        window.removeEventListener('offline', onOffline);
+        panel?.classList.remove('gv-mgc-full');
         void sync.flush();
         sync.stop();
       });
     });
   };
+
 
 
   const open = (): void => {
@@ -574,9 +739,22 @@ export function createMiguelChat({ configured }: Deps): MiguelChat {
     panel = el('section', 'gv-mgc');
     panel.setAttribute(ATTR.hint, '');
     panel.setAttribute('aria-label', 'Mensajería de Miguel');
-    // Sobre el área de trabajo: a la derecha del menú y debajo de la barra superior (no los tapa)
-    panel.style.setProperty('--gv-mgc-left', `${Math.round(r?.right ?? 0)}px`);
-    panel.style.setProperty('--gv-mgc-top', `${Math.round(r?.top ?? 0)}px`);
+    // Sobre el área de trabajo: a la derecha del menú y debajo de la barra superior (no los tapa). Sigue al menú en vivo:
+    // si se despliega o se pliega (hamburguesa), el panel se corre con él y no deja huecos
+    const fit = (): void => {
+      const box = document.querySelector<HTMLElement>(RAIL)?.getBoundingClientRect();
+      panel?.style.setProperty('--gv-mgc-left', `${Math.round(box?.right ?? 0)}px`);
+      panel?.style.setProperty('--gv-mgc-top', `${Math.round(box?.top ?? 0)}px`);
+    };
+    void r;
+    fit();
+    if (rail && typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(fit);
+      ro.observe(rail);
+      panelCleanups.push(() => ro.disconnect());
+    }
+    window.addEventListener('resize', fit);
+    panelCleanups.push(() => window.removeEventListener('resize', fit));
     const head = el('header', 'gv-mgc-head');
     const tabs = el('div', 'gv-mgc-tabs');
     tabs.setAttribute('role', 'tablist');

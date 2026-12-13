@@ -153,3 +153,40 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
 
 /** Palabras de la hoja (como el contador de Miguel). */
 export const countWords = (t: string): number => (t.match(/[\p{L}\p{N}]+/gu) ?? []).length;
+
+/** Turno de una hora «HH:MM», como Miguel: mañana 6–14, tarde 14–22, noche el resto. */
+export const shiftOf = (hhmm: string): 'mañana' | 'tarde' | 'noche' => {
+  const h = Number(hhmm.slice(0, 2));
+  return h >= 6 && h < 14 ? 'mañana' : h >= 14 && h < 22 ? 'tarde' : 'noche';
+};
+
+/** «domingo 13 de diciembre» (sin la coma de es-AR, como Miguel); con el año si no es el actual. */
+export function longDate(fecha: string, now = new Date()): string {
+  const d = new Date(`${fecha}T12:00:00Z`);
+  if (Number.isNaN(d.getTime())) return fecha;
+  const year = d.getUTCFullYear() !== now.getFullYear();
+  return d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' }).replace(',', '');
+}
+
+export type SheetState = 'locked' | 'late' | 'sent' | 'draft' | 'empty';
+
+/** Estado de la hoja como lo muestra Miguel: trabada, atrasada (vieja sin enviar con texto), enviada, borrador o vacía. */
+export function sheetState(h: { fecha: string; hoy: string; trabadaPor: string; enviada: boolean }, texto: string): SheetState {
+  if (h.trabadaPor) return 'locked';
+  const hasText = texto.trim().length > 0;
+  if (h.fecha < h.hoy && !h.enviada && hasText) return 'late';
+  return h.enviada ? 'sent' : hasText ? 'draft' : 'empty';
+}
+
+/** Partes de un texto con las horas («22:10») separadas, para pintarlas aparte. */
+export function splitTimes(text: string): { v: string; time: boolean }[] {
+  const out: { v: string; time: boolean }[] = [];
+  let last = 0;
+  for (const m of text.matchAll(/\b(?:[01]?\d|2[0-3]):[0-5]\d\b/g)) {
+    if (m.index > last) out.push({ v: text.slice(last, m.index), time: false });
+    out.push({ v: m[0], time: true });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push({ v: text.slice(last), time: false });
+  return out;
+}

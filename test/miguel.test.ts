@@ -246,3 +246,16 @@ describe('pedidos a Miguel: copia vencida al instante', () => {
     }
   });
 });
+
+describe('candado de armado', () => {
+  test('lockState: armada, desarmada, parcial, disparada y sin dato', async () => {
+    const { lockState } = await import('../src/shared/miguel');
+    const a = (...arming: string[]) => ({ areas: arming.map((x, i) => ({ name: `A${i}`, arming: x, alarm: false })), alarmZones: [], bypassed: [], openZones: [], lowBattery: [], offlineZones: [], faultyZones: [], tamperedZones: [], acPower: null, faults: 0, tamper: false, network: '' });
+    expect(lockState([a('away', 'stay')])).toBe('armed');
+    expect(lockState([a('disarm', 'disarm')])).toBe('disarmed');
+    expect(lockState([a('away', 'disarm')])).toBe('partial');
+    expect(lockState([a('away'), { ...a('away'), areas: [{ name: 'X', arming: 'away', alarm: true }] }])).toBe('alarm');
+    expect(lockState([null])).toBe('unknown');
+    expect(lockState([])).toBe('unknown');
+  });
+});
