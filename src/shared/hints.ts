@@ -5,7 +5,8 @@
  * Las etiquetas salen de la fila base (sin mover la mano) y tienen todas el mismo largo, así ninguna es el comienzo de otra:
  * tecleada la última letra se activa sin esperar ni apretar Enter.
  */
-export const HINT_CHARS = 'asdfjklghqweruio';
+/** Las 26 letras, la fila base primero: con hasta 26 cosas a la vista cada una se toca con una sola tecla. */
+export const HINT_CHARS = 'asdfjklghqweruiopzxcvbnmty';
 
 /** `n` etiquetas distintas del mismo largo (el mínimo que alcanza). */
 export function hintLabels(n: number, chars = HINT_CHARS): string[] {

@@ -6,7 +6,7 @@ const key = (k: string, extra: KeyboardEventInit = {}): KeyboardEvent => new Key
 
 /** happy-dom no calcula cajas: cada elemento recibe una de 40×20 en su lugar. */
 function boxes(): void {
-  let y = 0;
+  let y = 100; // debajo de la franja superior de Gavriel
   for (const el of document.body.querySelectorAll<HTMLElement>('*')) {
     const top = (y += 30);
     el.getBoundingClientRect = () => ({ left: 10, top, right: 50, bottom: top + 20, width: 40, height: 20, x: 10, y: top, toJSON: () => ({}) }) as DOMRect;
@@ -111,4 +111,16 @@ test('dos etiquetas en el mismo lugar: la segunda se corre a la derecha', async 
   expect(placeHint(placed, 100, 50)).toEqual([100, 50]);
   expect(placeHint(placed, 102, 60)).toEqual([126, 60]); // 10 px más abajo igual pisaba
   expect(placeHint(placed, 100, 90)).toEqual([100, 90]); // lejos: queda en su lugar
+});
+
+test('solo lo útil: una etiqueta por tarjeta, sin menú lateral ni iconos sin nombre; los campos siempre', async () => {
+  const { usefulHints } = await import('../../src/content/keyboard-access');
+  document.body.innerHTML = `
+    <nav><a id="menu" href="/x">Cuentas</a><div role="tab" id="tab">Contactos</div></nav>
+    <div id="card" role="button">Cuenta<button id="badge">ARM</button><input id="campo"></div>
+    <button id="icon"></button>
+    <button id="ok" aria-label="Guardar"></button>`;
+  boxes(); // todos por debajo de la franja superior
+  const all = ['menu', 'tab', 'card', 'badge', 'campo', 'icon', 'ok'].map((id) => document.getElementById(id)!);
+  expect(usefulHints(all).map((el) => el.id)).toEqual(['tab', 'card', 'campo', 'ok']);
 });
