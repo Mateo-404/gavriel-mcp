@@ -51,6 +51,7 @@ const ROUTES: readonly [Method, RegExp][] = [
   ['GET', new RegExp(`^/api/asistente/ficha/${NUM}$`)],
   ['GET', new RegExp(`^/api/dispositivos/cuenta/${NUM}$`)],
   ['GET', new RegExp(`^/api/hpp/panel/${SERIAL}$`)],
+  ['GET', new RegExp(`^/api/hpp/panel/${SERIAL}/network$`)],
   ['GET', /^\/api\/mensajes$/],
   ['GET', new RegExp(`^/api/mensajes/bitacora/hoja(\\?fecha=${DATE})?$`)],
   ['PUT', new RegExp(`^/api/mensajes/bitacora/hoja/${DATE}$`)],
@@ -120,18 +121,29 @@ export interface Arming {
   bypassed: string[];
   openZones: string[];
   lowBattery: string[];
+  offlineZones: string[];
+  faultyZones: string[];
+  tamperedZones: string[];
   acPower: boolean | null;
   faults: number;
+  tamper: boolean;
+  /** Medio por el que el panel está en línea según el equipo: `mobile`, `wifi`, `wired` o ''. */
+  network: string;
 }
 
 const ARMING_TEXT: Readonly<Record<string, string>> = { disarm: 'Desarmada', away: 'Armada total', stay: 'Armada parcial', arm: 'Armada', alarm: 'En alarma' };
 export const armingText = (code: string): string => ARMING_TEXT[code] ?? (code || 'Sin dato');
+
+/** Estados de zona tal como los nombra Miguel (su propia ficha usa la misma lista). */
+const OFFLINE = ['offline', 'heartbeatabnormal', 'inestable'];
+const FAULTY = ['breakdown', 'unformatted'];
 
 export function parseArming(raw: unknown): Arming {
   const r = rec(raw);
   const host = rec(r.host);
   const zones = arr(r.zones).map(rec);
   const name = (z: Record<string, unknown>) => str(z.name) || `Zona ${str(z.id)}`;
+  const status = (z: Record<string, unknown>) => str(z.status).toLowerCase();
   return {
     areas: arr(r.areas)
       .map(rec)
@@ -139,12 +151,51 @@ export function parseArming(raw: unknown): Arming {
       .map((a) => ({ name: str(a.name) || `Partición ${str(a.id)}`, arming: str(a.arming), alarm: a.alarm === true })),
     alarmZones: zones.filter((z) => z.alarm === true).map(name),
     bypassed: zones.filter((z) => z.bypassed === true || z.shielded === true).map(name),
-    openZones: zones.filter((z) => str(z.status).toLowerCase() === 'trigger' || str(z.sensorStatus).toLowerCase() === 'open').map(name),
+    openZones: zones.filter((z) => status(z) === 'trigger' || str(z.sensorStatus).toLowerCase() === 'open').map(name),
     lowBattery: zones.filter((z) => str(z.charge).toLowerCase() === 'lowpower' || (typeof z.chargeValue === 'number' && z.chargeValue > 0 && z.chargeValue < 20)).map(name),
+    offlineZones: zones.filter((z) => OFFLINE.includes(status(z))).map(name),
+    faultyZones: zones.filter((z) => FAULTY.includes(status(z))).map(name),
+    tamperedZones: zones.filter((z) => z.tamperEvident === true).map(name),
     acPower: typeof host.ACConnect === 'boolean' ? host.ACConnect : null,
     faults: typeof host.faultNum === 'number' ? host.faultNum : 0,
+    tamper: host.tamperEvident === true,
+    network: str(host.EzvizNetwork),
   };
 }
+
+// --- Red, batería y enlaces del panel (`/api/hpp/panel/<serial>/network`) ------------------------------------------------
+
+export interface PanelNet {
+  battery: { percent: number | null; voltage: string; status: string } | null;
+  wifi: { ssid: string; signal: number | null } | null;
+  cellular: { enabled: boolean; operador: string; apn: string; dataMB: number | null } | null;
+  /** Canales ISUP (enlace directo al receptor de la central): registrado o no. */
+  isup: { server: string; registered: boolean }[];
+  ip: { address: string; gateway: string } | null;
+}
+
+/** Lo que el equipo informa de su enlace y su batería; cada dato que el modelo no expone queda null. */
+export function parseNet(raw: unknown): PanelNet {
+  const r = rec(raw);
+  const bat = rec(r.battery);
+  const wifi = rec(r.wifi);
+  const cel = rec(r.cellular);
+  const ip = rec(r.ip);
+  const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  return {
+    battery: r.battery && typeof r.battery === 'object' ? { percent: num(bat.percent), voltage: str(bat.voltage), status: str(bat.status) } : null,
+    wifi: r.wifi && typeof r.wifi === 'object' ? { ssid: str(wifi.ssid), signal: num(wifi.signal) } : null,
+    cellular: r.cellular && typeof r.cellular === 'object' ? { enabled: cel.enabled === true, operador: str(cel.operador), apn: str(cel.apn), dataMB: num(cel.dataMB) } : null,
+    isup: arr(r.isup)
+      .map(rec)
+      .filter((x) => str(x.server) !== '')
+      .map((x) => ({ server: str(x.server), registered: x.registered === true })),
+    ip: r.ip && typeof r.ip === 'object' ? { address: str(ip.address), gateway: str(ip.gateway) } : null,
+  };
+}
+
+/** Nombre del medio por el que el panel está en línea (lo informa el propio equipo). */
+export const NETWORK_TEXT: Readonly<Record<string, string>> = { mobile: 'Celular', wifi: 'WiFi', wired: 'LAN' };
 
 // --- Ficha de la cuenta --------------------------------------------------------------------------------------------------
 
