@@ -117,7 +117,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
     scope: 'cuenta',
     keys: ['Alt', 'Enter'],
     chord: true,
-    description: 'Ronda de llamadas: llama al siguiente contacto tildado (si hay una llamada en curso, la corta y llama al siguiente). Dos rondas como máximo; Alt+N reintenta a mano sin mover la ronda. En «Automático» (botón sobre los contactos) sigue sola con la misma cuenta de 5 s cuando cortás vos, cuando no conecta, no hay timbrado o se cumple la duración elegida; si hablaste vos, no toca nada.',
+    description: 'Ronda de llamadas (también Enter solo, en la cuenta, sin llamada en curso y sin estar en un botón o campo): llama al siguiente contacto tildado (si hay una llamada en curso, la corta y llama al siguiente). Dos rondas como máximo; Alt+N reintenta a mano sin mover la ronda. En «Automático» (botón sobre los contactos) sigue sola con la misma cuenta de 5 s cuando cortás vos, cuando no conecta, no hay timbrado o se cumple la duración elegida; si hablaste vos, no toca nada.',
   },
   {
     scope: 'cuenta',
