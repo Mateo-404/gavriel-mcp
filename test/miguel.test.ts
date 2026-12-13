@@ -2,12 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import {
   allowedRequest,
   channelCount,
-  cleanMessage,
   isMiguelKey,
   normalizeBase,
   panelsOf,
   parseArming,
-  parseCanales,
   sameAccount,
   videoPath,
   videoRecorders,
@@ -18,14 +16,23 @@ const UUID = '5267906e-8a85-42d8-82b9-ead8dfec1a23';
 
 describe('lista cerrada de pedidos a Miguel', () => {
   test('lecturas permitidas', () => {
-    for (const p of ['/api/me', '/api/paneles', '/api/asistente/ficha/0100', '/api/dispositivos/cuenta/3344', '/api/hpp/panel/Q14709273', '/api/mensajes', `/api/mensajes/${UUID}`, '/api/mensajes/bitacora/hoja', '/api/mensajes/bitacora/hoja?fecha=2026-12-13'])
+    for (const p of ['/api/me', '/api/paneles', '/api/asistente/ficha/0100', '/api/dispositivos/cuenta/3344', '/api/hpp/panel/Q14709273'])
       expect(allowedRequest('GET', p)).toBe(true);
   });
 
-  test('solo tres escrituras: mandar un mensaje, marcar visto y guardar la bitácora del día', () => {
-    expect(allowedRequest('POST', `/api/mensajes/${UUID}`)).toBe(true);
-    expect(allowedRequest('POST', `/api/mensajes/${UUID}/visto`)).toBe(true);
-    expect(allowedRequest('PUT', '/api/mensajes/bitacora/hoja/2026-12-13')).toBe(true);
+  test('ninguna escritura: la clave es solo para leer (la mensajería usa la web de Miguel)', () => {
+    expect(allowedRequest('POST', `/api/mensajes/${UUID}`)).toBe(false);
+    expect(allowedRequest('PUT', '/api/mensajes/bitacora/hoja/2026-12-13')).toBe(false);
+    expect(allowedRequest('GET', `/api/mensajes/${UUID}`)).toBe(false);
+  });
+
+  test('regla del cuadro: solo cuadros que pide Gavriel (o Miguel adentro), solo X-Frame-Options y el CSP de reporte', async () => {
+    const { frameRule } = await import('../src/shared/miguel');
+    const r = frameRule('https://miguel.tumonitoreo.com.ar');
+    expect(r.condition.requestDomains).toEqual(['miguel.tumonitoreo.com.ar']);
+    expect(r.condition.initiatorDomains).toEqual(['app.gavriel.com.ar', 'miguel.tumonitoreo.com.ar']);
+    expect(r.condition.resourceTypes).toEqual(['sub_frame']);
+    expect(r.action.responseHeaders!.map((h) => h.header)).toEqual(['x-frame-options', 'content-security-policy-report-only']);
   });
 
   test('nunca armar, desarmar, anular, borrar ni tocar claves; nada fuera de la lista', () => {
@@ -116,20 +123,6 @@ describe('vínculo con Gavriel y datos', () => {
     expect(videoRecorders(eq).map((e) => e.serial)).toEqual(['A']);
   });
 
-  test('canales y personas de la mensajería', () => {
-    const r = parseCanales({ yo: 'yo', canales: [{ id: 'c1', nombre: 'General', noLeidos: 2, ult: { texto: 'hola', en: '2026-12-13T10:00:00Z' } }], personas: [{ usuario: 'ana', canal: 'p1', enLinea: true }] });
-    expect(r.yo).toBe('yo');
-    expect(r.canales.map((c) => [c.id, c.persona, c.noLeidos])).toEqual([
-      ['c1', false, 2],
-      ['p1', true, 0],
-    ]);
-  });
-
-  test('mensaje a mandar: sin vacíos y con tope', () => {
-    expect(cleanMessage('  hola \r\n ')).toBe('hola');
-    expect(cleanMessage('   ')).toBeNull();
-    expect(cleanMessage('x'.repeat(4001))).toBeNull();
-  });
 });
 
 describe('video MJPEG', () => {

@@ -35,6 +35,9 @@ const ON_CLASS = 'gv-mg-on';
 const MOSAIC_MAX = 9;
 const FPS_SINGLE = 6;
 const FPS_MOSAIC = 1;
+const RETRIES = 3;
+const STATUS_TEXT: Readonly<Record<string, string>> = { active: 'Activa', inactive: 'Inactiva', suspended: 'Suspendida', disabled: 'Dada de baja' };
+const RETRY_MS = 5000;
 
 interface Deps {
   /** Número de cuenta de Gavriel de la cuenta abierta (4 dígitos), o null si todavía no se sabe. */
@@ -132,7 +135,7 @@ export function createMiguelAccount({ accountNumber, configured }: Deps): Miguel
     list.forEach((c) => {
       const tile = el('figure', 'gv-mg-tile');
       const img = el('img');
-      img.alt = `Cámara ${c.label}`;
+      img.alt = c.label;
       img.decoding = 'async';
       const cap = el('figcaption', '', c.label);
       tile.append(img, cap);
@@ -152,10 +155,29 @@ export function createMiguelAccount({ accountNumber, configured }: Deps): Miguel
         });
       }
       grid.append(tile);
-      stops.push(playCamera(img, c.serial, c.channel, mosaic ? FPS_MOSAIC : FPS_SINGLE, (message) => {
-        tile.classList.add('gv-mg-off');
-        cap.textContent = `${c.label} · ${message}`;
-      }));
+      // El grabador a veces no entrega un canal a tiempo: se reintenta solo (hasta RETRIES veces, cada RETRY_MS)
+      let tries = 0;
+      let retry: number | undefined;
+      let stopPlay = (): void => {};
+      const play = (): void => {
+        stopPlay = playCamera(img, c.serial, c.channel, mosaic ? FPS_MOSAIC : FPS_SINGLE, (message) => {
+          stopPlay();
+          tile.classList.add('gv-mg-off');
+          if (tries++ < RETRIES) {
+            cap.textContent = `${c.label} · ${message} Reintentando…`;
+            retry = window.setTimeout(() => {
+              tile.classList.remove('gv-mg-off');
+              cap.textContent = c.label;
+              play();
+            }, RETRY_MS);
+          } else cap.textContent = `${c.label} · ${message}`;
+        });
+      };
+      play();
+      stops.push(() => {
+        clearTimeout(retry);
+        stopPlay();
+      });
     });
     box.append(grid);
     if (mosaic && cams.length > MOSAIC_MAX) box.append(el('p', 'gv-mg-muted', `Se ven las primeras ${MOSAIC_MAX} de ${cams.length}. Elegí las demás con «Una sola».`));
@@ -206,7 +228,7 @@ export function createMiguelAccount({ accountNumber, configured }: Deps): Miguel
   const fichaBlock = (f: Ficha): HTMLElement => {
     const box = el('div', 'gv-mg-card');
     const rows: [string, string][] = [
-      ['Estado', f.estado || '—'],
+      ['Estado', STATUS_TEXT[f.estado] ?? (f.estado || '—')],
       ['Eventos 72 h', `${f.eventos72h}${f.porTipo.length ? ` (${f.porTipo.map((t) => `${t.nombre} ${t.n}`).join(', ')})` : ''}`],
       ['Fallas técnicas', String(f.fallasTecnicas)],
       ['Servicios abiertos', String(f.serviciosAbiertos)],
@@ -248,26 +270,27 @@ export function createMiguelAccount({ accountNumber, configured }: Deps): Miguel
       armB.append(armingBlock(p, r.ok ? parseArming(r.data) : null, r.ok ? null : r.error ?? 'Miguel no respondió: el estado puede no ser el actual.', new Date().toISOString()));
     }
     body.append(armS);
-
-    if (ficha.ok) {
-      const [s, b] = section('Ficha');
-      b.append(fichaBlock(parseFicha(ficha.data)));
-      body.append(s);
-    }
     const eq = equipos.ok ? parseEquipos(equipos.data) : [];
-    if (eq.length) {
-      const [s, b] = section(`Equipos (${eq.length})`);
-      b.append(equiposBlock(eq));
-      body.append(s);
-    }
-    cams = videoRecorders(eq).flatMap((r) =>
-      Array.from({ length: channelCount(r.modelo) }, (_, i) => ({ serial: r.serial, channel: i + 1, label: `${videoRecorders(eq).length > 1 ? `${r.nombre || r.serial} · ` : ''}Cámara ${i + 1}` })),
+    const recorders = videoRecorders(eq);
+    cams = recorders.flatMap((r) =>
+      Array.from({ length: channelCount(r.modelo) }, (_, i) => ({ serial: r.serial, channel: i + 1, label: `${recorders.length > 1 ? `${r.nombre || r.serial} · ` : ''}Cámara ${i + 1}` })),
     );
     current = Math.min(current, Math.max(0, cams.length - 1));
     const [camS, camB] = section('Cámaras en vivo');
     camB.className = 'gv-mg-cams';
     body.append(camS);
     renderCams(camB);
+
+    if (ficha.ok) {
+      const [s, b] = section('Ficha');
+      b.append(fichaBlock(parseFicha(ficha.data)));
+      body.append(s);
+    }
+    if (eq.length) {
+      const [s, b] = section(`Equipos (${eq.length})`);
+      b.append(equiposBlock(eq));
+      body.append(s);
+    }
   };
 
   const open = (tab: HTMLElement, list: HTMLElement): void => {

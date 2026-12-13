@@ -2,7 +2,7 @@
 html[data-gv-keys] :focus-visible { outline: 2px solid var(--ring, #5297ff) !important; outline-offset: 2px !important; }
 
 /* Miguel (content/miguel-account.ts y miguel-chat.ts): con los colores del tema de Gavriel */
-.gv-mg-on > [role="tabpanel"] { display: none !important; }
+.gv-mg-on > [role="tabpanel"]:not(.gv-mg) { display: none !important; }
 .gv-mg { padding: 12px 4px; color: var(--foreground, #e8ece9); }
 .gv-mg-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .gv-mg-head h2 { font-size: 16px; font-weight: 600; margin: 0; flex: 1; }
@@ -34,27 +34,17 @@ html[data-gv-keys] :focus-visible { outline: 2px solid var(--ring, #5297ff) !imp
 .gv-mg-tile figcaption { position: absolute; left: 6px; bottom: 6px; font-size: 12px; padding: 1px 6px; border-radius: 4px; background: rgb(0 0 0 / .6); color: #fff; }
 .gv-mg-grid .gv-mg-tile { cursor: pointer; }
 .gv-mg-off img { opacity: .2; }
-.gv-mgc { position: fixed; inset: 64px 16px 16px 96px; z-index: 2147483000; display: flex; flex-direction: column; background: var(--background, #0d1210); color: var(--foreground, #e8ece9); border: 1px solid var(--border, #2a3330); border-radius: 12px; box-shadow: 0 20px 60px rgb(0 0 0 / .5); padding: 12px 16px; }
-.gv-mgc-tabs { display: flex; gap: 4px; }
-.gv-mgc-tab { font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 8px; border: 0; background: transparent; color: var(--muted-foreground, #9aa5a0); cursor: pointer; }
-.gv-mgc-tab[aria-selected="true"] { background: var(--secondary, #1d2522); color: inherit; }
-.gv-mgc-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.gv-mgc-chat { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px 1fr; gap: 12px; }
-.gv-mgc-list { overflow: auto; border-right: 1px solid var(--border, #2a3330); padding-right: 8px; }
-.gv-mgc-list h4 { font-size: 12px; text-transform: uppercase; color: var(--muted-foreground, #9aa5a0); margin: 10px 0 4px; }
-.gv-mgc-item { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 8px; font: inherit; font-size: 13px; text-align: left; padding: 5px 8px; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
-.gv-mgc-item:hover, .gv-mgc-item[aria-current="true"] { background: var(--secondary, #1d2522); }
-.gv-mgc-badge { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--primary, #a9e6bd); color: var(--primary-foreground, #00170e); font-size: 11px; font-weight: 700; text-align: center; }
-.gv-mgc-main { min-height: 0; display: flex; flex-direction: column; gap: 8px; }
-.gv-mgc-feed { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 6px; }
-.gv-mgc-msg { max-width: 75%; padding: 6px 10px; border-radius: 10px; background: var(--secondary, #1d2522); }
-.gv-mgc-mine { align-self: flex-end; background: color-mix(in srgb, var(--primary, #a9e6bd) 22%, transparent); }
-.gv-mgc-meta { font-size: 11px; color: var(--muted-foreground, #9aa5a0); }
-.gv-mgc-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
-.gv-mgc-form, .gv-mgc-log { display: flex; gap: 8px; align-items: flex-end; }
-.gv-mgc-log { flex-direction: column; align-items: stretch; }
-.gv-mgc-form[hidden] { display: none; }
-.gv-mgc textarea { flex: 1; font: inherit; font-size: 14px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border, #2a3330); background: var(--card, #141a18); color: inherit; resize: vertical; }
+.gv-mg-tile img:not([src]) { visibility: hidden; }
+.gv-mgc { position: fixed; z-index: 40; top: var(--gv-mgc-top, 56px); left: var(--gv-mgc-left, 80px); right: 0; bottom: 0; display: flex; flex-direction: column; background: var(--background, #0d1210); color: var(--foreground, #e8ece9); border-left: 1px solid var(--border, #2a3330); }
+.gv-mgc-head { display: flex; align-items: center; gap: 10px; padding: 8px 16px; border-bottom: 1px solid var(--border, #2a3330); }
+.gv-mgc-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.gv-mgc-sub { flex: 1; font-size: 12px; color: var(--muted-foreground, #9aa5a0); }
+.gv-mgc-btn { font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--border, #2a3330); background: transparent; color: inherit; cursor: pointer; text-decoration: none; }
+.gv-mgc-btn:hover { background: var(--accent, #1d2522); }
+.gv-mgc-frame { flex: 1; width: 100%; border: 0; background: var(--background, #0d1210); }
+.gv-mgc-loading { position: absolute; top: 50%; left: 0; right: 0; text-align: center; color: var(--muted-foreground, #9aa5a0); pointer-events: none; }
+.gv-mgc-hint { margin: 0; padding: 6px 16px; font-size: 12px; color: var(--muted-foreground, #9aa5a0); border-bottom: 1px solid var(--border, #2a3330); }
+.gv-mgc-hint a { color: var(--primary, #a9e6bd); }
 
 /* Gavriel Tools - atajos. Los indicadores viven dentro de cada componente
    (junto al botón de llamar, dentro de Colgar/Atender/Llamar) y no capturan clics. */

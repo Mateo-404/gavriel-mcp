@@ -88,25 +88,28 @@ describe('pestaña Miguel en la cuenta', () => {
 });
 
 describe('mensajería en el menú lateral', () => {
-  test('botón en el menú; canales y mensajes; Enter manda a nombre del operador; Esc cierra', async () => {
-    document.body.innerHTML = `<nav aria-label="Navegación principal"><a href="/x" class="n">Mapa</a></nav>`;
-    const chat = createMiguelChat({ configured: async () => true, toast: () => {} });
+  test('ítem con el estilo de Gavriel (enlace, sin marcar); abre la web de Miguel embebida y se marca activo; Esc cierra', async () => {
+    document.body.innerHTML = `<nav aria-label="Navegación principal" class="app-rail"><a href="/" class="app-rail-item relative active"><i class="pi pi-home"></i><span class="app-rail-label">Inicio</span></a><a href="/x" class="app-rail-item relative"><i class="pi pi-map"></i><span class="app-rail-label">Mapa</span></a></nav>`;
+    const chat = createMiguelChat({ configured: async () => true });
     chat.setEnabled(true);
     chat.scan();
     expect(await until(() => !!document.querySelector('.gv-mgc-nav'))).toBe(true);
-    document.querySelector<HTMLElement>('.gv-mgc-nav')!.click();
-    expect(await until(() => !!document.querySelector('.gv-mgc-item'))).toBe(true);
-    expect(document.querySelector('.gv-mgc-badge')!.textContent).toBe('1');
-    document.querySelector<HTMLElement>('.gv-mgc-item')!.click();
-    expect(await until(() => document.querySelector('.gv-mgc-feed')!.textContent!.includes('hola equipo'))).toBe(true);
-    expect(sent.some((s) => s.method === 'POST' && s.path === `/api/mensajes/${UUID}/visto`)).toBe(true);
-    const box = document.querySelector<HTMLTextAreaElement>('.gv-mgc-form textarea')!;
-    box.value = 'en camino';
-    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-    expect(await until(() => sent.some((s) => s.method === 'POST' && s.path === `/api/mensajes/${UUID}`))).toBe(true);
-    expect(sent.find((s) => s.method === 'POST' && s.path === `/api/mensajes/${UUID}`)!.body).toEqual({ texto: 'en camino' });
-    document.querySelector('.gv-mgc')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    const item = document.querySelector<HTMLAnchorElement>('.gv-mgc-nav')!;
+    expect(item.tagName).toBe('A'); // como los de Gavriel: un botón llevaba el fondo gris de Chrome
+    expect(item.classList.contains('app-rail-item')).toBe(true);
+    expect(item.classList.contains('active')).toBe(false); // no copia el «activo» del ítem de la pantalla actual
+    expect(item.querySelector('i.pi.pi-comments')).not.toBeNull();
+    expect(item.querySelector('.app-rail-label')!.textContent).toBe('Mensajería');
+    expect(item.href).toBe('https://miguel.tumonitoreo.com.ar/mensajes'); // Ctrl+clic: Miguel en otra pestaña
+    item.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    const frame = document.querySelector<HTMLIFrameElement>('.gv-mgc iframe')!;
+    expect(frame.src).toBe('https://miguel.tumonitoreo.com.ar/mensajes');
+    expect(item.classList.contains('active')).toBe(true);
+    expect(item.getAttribute('aria-expanded')).toBe('true');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     expect(document.querySelector('.gv-mgc')).toBeNull();
+    expect(item.classList.contains('active')).toBe(false);
+    expect(sent).toEqual([]); // la mensajería no usa la clave
     chat.setEnabled(false);
   });
 });
