@@ -104,3 +104,11 @@ describe('todo con el teclado', () => {
     expect(toasts[0]).toContain('No hay nada');
   });
 });
+
+test('dos etiquetas en el mismo lugar: la segunda se corre a la derecha', async () => {
+  const { placeHint } = await import('../../src/content/keyboard-access');
+  const placed: [number, number][] = [];
+  expect(placeHint(placed, 100, 50)).toEqual([100, 50]);
+  expect(placeHint(placed, 102, 60)).toEqual([126, 60]); // 10 px más abajo igual pisaba
+  expect(placeHint(placed, 100, 90)).toEqual([100, 90]); // lejos: queda en su lugar
+});

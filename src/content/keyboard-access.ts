@@ -99,6 +99,25 @@ export function clickables(doc: Document, inViewport: boolean): HTMLElement[] {
   return out.filter((el) => !out.some((other) => other !== el && el.contains(other) && !el.matches(INTERACTIVE))).slice(0, MAX_HINTS);
 }
 
+/** Tamaño aproximado de una etiqueta de 2 letras, para que no se pisen. */
+const TAG_W = 26;
+const TAG_H = 18;
+
+/**
+ * Lugar de la etiqueta: arriba a la izquierda del elemento; si pisa a otra ya puesta (una tarjeta y un enlace adentro, por
+ * ejemplo), se corre a la derecha hasta quedar libre.
+ */
+export function placeHint(placed: [number, number][], x: number, y: number): [number, number] {
+  let nx = x;
+  for (let guard = 0; guard < 40; guard++) {
+    const hit = placed.find(([px, py]) => Math.abs(px - nx) < TAG_W && Math.abs(py - y) < TAG_H);
+    if (!hit) break;
+    nx = hit[0] + TAG_W;
+  }
+  placed.push([nx, y]);
+  return [nx, y];
+}
+
 export function createKeyboardAccess({ toast, doc = document }: { toast: (message: string) => void; doc?: Document }): KeyboardAccess {
   let layer: HTMLElement | null = null;
   let targets: HTMLElement[] = [];
@@ -137,12 +156,14 @@ export function createKeyboardAccess({ toast, doc = document }: { toast: (messag
     layer.setAttribute(ATTR.hint, '');
     layer.setAttribute('aria-hidden', 'true'); // ayuda visual: los lectores de pantalla ya tienen Tab
     const frag = doc.createDocumentFragment();
+    const placed: [number, number][] = [];
     targets.forEach((el, i) => {
       const r = el.getBoundingClientRect();
       const tag = doc.createElement('span');
       tag.className = 'gv-hint';
       tag.textContent = labels[i]!;
-      tag.style.transform = `translate(${Math.max(0, Math.round(r.left))}px, ${Math.max(0, Math.round(r.top))}px)`;
+      const [x, y] = placeHint(placed, Math.max(0, Math.round(r.left)), Math.max(0, Math.round(r.top)));
+      tag.style.transform = `translate(${x}px, ${y}px)`;
       frag.append(tag);
     });
     layer.append(frag);
