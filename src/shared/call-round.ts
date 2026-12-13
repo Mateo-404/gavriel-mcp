@@ -86,6 +86,17 @@ export function toggleRow(state: RoundState, index: number): RoundState {
   return { ...state, rows };
 }
 
+/**
+ * Shift+clic: todos los contactos entre `from` y `to` (incluidos, en cualquier orden) quedan dentro o fuera de la ronda, como el
+ * que se acaba de tocar. Los que no se pueden llamar no cambian.
+ */
+export function setRange(state: RoundState, from: number, to: number, included: boolean): RoundState {
+  const lo = Math.max(0, Math.min(from, to));
+  const hi = Math.min(state.rows.length - 1, Math.max(from, to));
+  if (hi < lo) return state;
+  return { ...state, rows: state.rows.map((row, i) => (i >= lo && i <= hi && row.callable ? { ...row, included } : row)) };
+}
+
 /** Todos tildados, sin llamadas y en la ronda 1. */
 export const resetRound = (state: RoundState): RoundState => ({
   rows: state.rows.map((row) => ({ ...row, included: true, calls: 0 })),

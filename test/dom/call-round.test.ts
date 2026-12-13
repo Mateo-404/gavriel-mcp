@@ -91,6 +91,27 @@ describe('ronda de llamadas (DOM)', () => {
     expect(round.peek(contacts)).toEqual({ position: 3, round: 1 }); // salta al destildado
   });
 
+  test('pastilla grande «Llamar / No llamar»; Shift+clic aplica lo mismo a todos desde el último tocado', () => {
+    const { contacts, heading } = mount(['A', 'B', 'C', 'D', 'E']);
+    round.paint(contacts, heading);
+    const pill = (i: number) => contacts[i]!.card.querySelector<HTMLLabelElement>('.gv-round-pick')!;
+    expect(pill(0).textContent).toBe('Llamar');
+    // clic normal en B (la pastilla entera, no solo el tilde)
+    pill(1).click();
+    round.paint(contacts, heading);
+    expect(states(contacts)).toEqual(['', 'off', '', '', '']);
+    expect(pill(1).textContent).toBe('No llamar');
+    // Shift+clic en D: B, C y D quedan fuera
+    pill(3).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
+    round.paint(contacts, heading);
+    expect(states(contacts)).toEqual(['', 'off', 'off', 'off', '']);
+    // Shift+clic hacia atrás desde D hasta A para volver a incluir
+    pill(0).click(); // A sale
+    pill(3).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true })); // D entra: A..D entran
+    round.paint(contacts, heading);
+    expect(states(contacts)).toEqual(['', '', '', '', '']);
+  });
+
   test('«Reiniciar ronda» vuelve a tildar todo y a la ronda 1', () => {
     const { contacts, heading } = mount(['A', 'B']);
     round.paint(contacts, heading);
