@@ -20,7 +20,7 @@ export const FILE_BUDGET: Record<string, number> = {
   'content/shortcuts.css': 12 * KB, // 11,0 KB en v0.100.0 (mensajería nativa); 9,9 KB en v0.99.0 (Miguel); 8,0 KB (con la rueda de cierre); 8,8 KB en v0.80.0 (WhatsApp y resoluciones)
 };
 /** Tope del total de JS (todo `dist/`), en bytes. Medido ≈ 97 KB; 117,3 KB en v0.78.0. */
-export const TOTAL_JS_BUDGET = 168 * KB; // 165,2 KB en v0.100.5 (salud del panel en la pestaña Miguel); 162,8 KB en v0.100.4; 162,2 KB en v0.100.0; 157,5 KB en v0.99.0 (Miguel); 146,0 KB en v0.96.0 (todo con el teclado); 143,5 KB en v0.95.0 (Meet y Discord, con content/voice.js); 139,2 KB en v0.94.0 (atajos propios); 127,4 KB en v0.80.0; 131,1 KB en v0.88.0 (Alt+Q, tecla líder, «?»)
+export const TOTAL_JS_BUDGET = 172 * KB; // 168,7 KB en v0.102.0 (bitácora sin pérdidas, copia vencida al instante); 165,2 KB en v0.100.5 (salud del panel en la pestaña Miguel); 162,8 KB en v0.100.4; 162,2 KB en v0.100.0; 157,5 KB en v0.99.0 (Miguel); 146,0 KB en v0.96.0 (todo con el teclado); 143,5 KB en v0.95.0 (Meet y Discord, con content/voice.js); 139,2 KB en v0.94.0 (atajos propios); 127,4 KB en v0.80.0; 131,1 KB en v0.88.0 (Alt+Q, tecla líder, «?»)
 
 const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {

@@ -86,6 +86,7 @@ export function cacheMs(path: string): number {
   if (path === '/api/paneles') return 10 * 60_000;
   if (path === '/api/me') return 5 * 60_000;
   if (path.startsWith('/api/asistente/') || path.startsWith('/api/dispositivos/')) return 2 * 60_000;
+  if (/^\/api\/hpp\/panel\/[^/]+\/network$/.test(path)) return 60_000; // red, batería y SIM cambian poco
   if (path.startsWith('/api/hpp/panel/')) return 15_000;
   return 0;
 }
@@ -314,13 +315,25 @@ export interface Hoja {
   actualizado: string;
   /** Fecha de una bitácora anterior sin enviar: hasta enviarla (en Miguel) no se puede guardar esta. */
   trabadaPor: string;
+  /** Días con hoja (para ver las anteriores), del más nuevo al más viejo, y si esta ya se envió por mail. */
+  fechas: string[];
+  enviada: boolean;
 }
 
 export function parseHoja(raw: unknown): Hoja {
   const r = rec(raw);
   const h = rec(r.hoja);
   const texto = str(h.texto) || str(r.plantillaInicial); // hoja vacía: la plantilla del día, como en Miguel
-  return { hoy: str(r.hoy), fecha: str(h.fecha) || str(r.hoy), texto, actualizado: str(h.actualizado), trabadaPor: str(r.trabadaPor) };
+  const fechas = Array.isArray(r.fechas) ? r.fechas.filter((f): f is string => typeof f === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f)) : [];
+  return {
+    hoy: str(r.hoy),
+    fecha: str(h.fecha) || str(r.hoy),
+    texto,
+    actualizado: str(h.actualizado),
+    trabadaPor: str(r.trabadaPor),
+    fechas: [...new Set([str(r.hoy), ...fechas].filter(Boolean))].sort().reverse(),
+    enviada: Array.isArray(h.envios) && h.envios.length > 0,
+  };
 }
 
 export const MAX_MESSAGE = 4000; // MAX_TEXTO de Miguel

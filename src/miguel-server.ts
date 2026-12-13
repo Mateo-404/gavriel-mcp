@@ -57,17 +57,21 @@ const ERRORS: Readonly<Record<number, string>> = {
   429: 'Miguel pidió esperar unos minutos (demasiados pedidos).',
 };
 
-async function fromCache(path: string, ttl: number): Promise<MiguelReply | undefined> {
-  const mem = cache.get(path);
-  if (mem && Date.now() - mem.at < ttl) return mem.reply;
-  const key = SESSION_PREFIX + path;
-  const got = (await sessionStore()?.get(key).catch(() => undefined)) as Record<string, Cached | undefined> | undefined;
-  const e = got?.[key];
-  if (e && typeof e.at === 'number' && e.reply?.ok === true && Date.now() - e.at < ttl) {
-    cache.set(path, e);
-    return e.reply;
+/** Lo estable (vigencia ≥ 2 min: paneles, ficha, equipos) se puede usar vencido hasta 3 veces su vigencia mientras se pide de nuevo detrás. */
+const STALE_FACTOR = 3;
+
+async function fromCache(path: string, ttl: number): Promise<{ reply: MiguelReply; fresh: boolean } | undefined> {
+  const usable = ttl >= 2 * 60_000 ? ttl * STALE_FACTOR : ttl; // la red (batería) y el armado nunca se muestran vencidos
+  let e = cache.get(path);
+  if (!e) {
+    const key = SESSION_PREFIX + path;
+    const got = (await sessionStore()?.get(key).catch(() => undefined)) as Record<string, Cached | undefined> | undefined;
+    const s = got?.[key];
+    if (s && typeof s.at === 'number' && s.reply?.ok === true) cache.set(path, (e = s));
   }
-  return undefined;
+  if (!e) return undefined;
+  const age = Date.now() - e.at;
+  return age < ttl ? { reply: e.reply, fresh: true } : age < usable ? { reply: e.reply, fresh: false } : undefined;
 }
 
 function remember(path: string, ttl: number, reply: MiguelReply): void {
@@ -90,13 +94,11 @@ export async function miguelRequest(method: string, path: string, body?: unknown
   if (!cfg) return { ok: false, status: 0, error: 'Falta configurar Miguel (Ajustes › Miguel).' };
   if (rejectedKey === cfg.key) return { ok: false, status: 401, error: ERRORS[401]! };
   const ttl = method === 'GET' ? cacheMs(path) : 0;
-  if (ttl) {
-    const hit = await fromCache(path, ttl);
-    if (hit) return hit;
-  }
+  const hit = ttl ? await fromCache(path, ttl) : undefined;
+  if (hit?.fresh) return hit.reply;
   if (method === 'GET') {
     const same = inflight.get(path);
-    if (same) return same;
+    if (same) return hit ? hit.reply : same;
   }
   const run = async (): Promise<MiguelReply> => {
     recent = recent.filter((t) => Date.now() - t < 10_000);
@@ -128,7 +130,7 @@ export async function miguelRequest(method: string, path: string, body?: unknown
     inflight.set(path, p);
     void p.finally(() => inflight.delete(path));
   }
-  return p;
+  return hit ? hit.reply : p; // copia vencida al instante; la nueva queda para el próximo pedido
 }
 
 /** Cuadros JPEG dentro de un MJPEG (entre FFD8 y FFD9); devuelve los completos y lo que sobra. */
