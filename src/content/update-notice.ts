@@ -65,6 +65,7 @@ async function refresh(): Promise<void> {
 }
 
 void refresh();
+chrome.runtime.sendMessage({ type: 'gv-check-update' }).catch(() => {});
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && (UPDATE_INFO_KEY in changes || DISMISSED_KEY in changes)) void refresh();
 });

@@ -6,7 +6,8 @@
 import { UPDATE_INFO_KEY, compareVersions, fetchRelease, type Release, type UpdateInfo } from './updater';
 import { isRecord } from './schema';
 
-const FRESH_MS = 6 * 60 * 60 * 1000;
+/** Una vez por hora como mucho: las PCs de monitoreo dejan Chrome abierto días y antes solo se miraba al abrirlo. */
+const FRESH_MS = 60 * 60 * 1000;
 const TIMEOUT_MS = 10_000;
 
 export const fetchJson = async (url: string): Promise<unknown> => {
