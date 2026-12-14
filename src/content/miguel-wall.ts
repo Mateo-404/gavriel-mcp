@@ -12,7 +12,7 @@
  */
 import { ATTR } from '../shared/html-attrs';
 import { fillScreen, isNoSignal } from '../shared/wall-layout';
-import { streamFrames } from './miguel-client';
+import { framePainter, streamFrames } from './miguel-client';
 
 const GAP = 4;
 
@@ -120,18 +120,14 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
 
   const startCell = (c: Cell): void => {
     stopCell(c);
-    const ctx = c.canvas.getContext('2d');
-    if (!ctx) return;
+    const paint = framePainter(c.canvas);
+    if (!paint) return;
     c.checkedAt = 0;
     c.stop = streamFrames(
       c.serial,
       c.channel,
       wallFps(focused ? 1 : channels, focused === c),
       (bmp) => {
-        if (c.canvas.width !== bmp.width || c.canvas.height !== bmp.height) {
-          c.canvas.width = bmp.width;
-          c.canvas.height = bmp.height;
-        }
         // ¿Canal sin cámara? (cuadro gris del grabador): al primer cuadro y cada 5 s, en una miniatura
         const now = Date.now();
         if (now - c.checkedAt > 5000) {
@@ -144,9 +140,8 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
             return;
           }
         }
-        ctx.drawImage(bmp, 0, 0);
-        const r = bmp.width / bmp.height;
-        bmp.close();
+        const r = bmp.width / bmp.height; // antes de pintar: con bitmaprenderer el cuadro pasa al canvas
+        paint(bmp);
         c.tries = 0;
         if (!c.shown || Math.abs(r - c.ratio) > 0.01) {
           c.shown = true;
@@ -159,7 +154,6 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
         hide(c); // sin conexión: no ocupa lugar mientras reintenta
         c.retry = window.setTimeout(() => startCell(c), retryDelay(c.tries++)); // sin tope: una central reconecta siempre
       },
-      !focused && channels > 4, // con más de 4 cuadros cada uno es chico: perfil liviano; una sola o hasta 4, la calidad completa
     );
   };
 
