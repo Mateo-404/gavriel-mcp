@@ -55,6 +55,23 @@ export function alive(): boolean {
   }
 }
 
+/**
+ * Red de seguridad para las pestañas viejas: al recargar la extensión, cualquier
+ * llamada a chrome.* que quedó en un evento o reloj de la página tira «Extension
+ * context invalidated». Sin contexto ya no hay nada que hacer: se ataja en silencio.
+ */
+const invalidated = (reason: unknown): boolean =>
+  !alive() && /Extension context invalidated/i.test(String((reason as { message?: unknown } | null)?.message ?? reason));
+if (typeof window !== 'undefined' && !(window as { __gvCtxNet?: boolean }).__gvCtxNet) {
+  (window as { __gvCtxNet?: boolean }).__gvCtxNet = true;
+  window.addEventListener('error', (e) => {
+    if (invalidated(e.error ?? e.message)) e.preventDefault();
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    if (invalidated(e.reason)) e.preventDefault();
+  });
+}
+
 export function guard<A extends unknown[]>(label: string, fn: (...args: A) => void): (...args: A) => void {
   return (...args: A) => {
     if (!alive()) return;
