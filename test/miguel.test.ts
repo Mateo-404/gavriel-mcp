@@ -60,7 +60,7 @@ describe('lista cerrada de pedidos a Miguel', () => {
 
   test('video: solo grabador y canal válidos', () => {
     expect(videoPath('DS7108ABC123', 3)).toBe('/api/hpp/mjpeg/DS7108ABC123/3');
-    expect(videoPath('DS7108ABC123', 3, true)).toBe('/api/hpp/mjpeg/DS7108ABC123/3?perfil=mini');
+    expect(videoPath('DS7108ABC123', 3, true)).toBe('/api/hpp/mjpeg/DS7108ABC123/3?fmt=ts&hd=1');
     expect(videoPath('../me', 1)).toBeNull();
     expect(videoPath('ABCD1234', 0)).toBeNull();
     expect(videoPath('ABCD1234', 99)).toBeNull();
@@ -243,6 +243,50 @@ describe('video de Miguel en el fondo', () => {
       expect(aborted).toBe(false);
       b.leave();
       expect(aborted).toBe(true);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  test('H.264: pide fmt=ts&hd=1, manda cuadros con su códec y quien se suma tarde arranca en el último cuadro clave', async () => {
+    const { serveVideo } = await import('../src/miguel-server');
+    const { stream, idr, pframe, flushTail } = await import('./ts-fixture');
+    const stub = (globalThis as unknown as { __chromeStub: { data: Record<string, unknown> } }).__chromeStub;
+    stub.data.miguelKey = `mgl_${'a'.repeat(30)}`;
+    const realFetch = globalThis.fetch;
+    const urls: string[] = [];
+    let push: ((b: Uint8Array) => void) | null = null;
+    globalThis.fetch = (async (u: string) => {
+      urls.push(u);
+      return new Response(new ReadableStream<Uint8Array>({ start: (c) => void (push = (b) => c.enqueue(b)) }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const port = () => {
+      const got: Record<string, unknown>[] = [];
+      let onMsg: (m: unknown) => void = () => {};
+      let onDisc: () => void = () => {};
+      const p = { postMessage: (m: Record<string, unknown>) => got.push(m), onMessage: { addListener: (fn: (m: unknown) => void) => void (onMsg = fn) }, onDisconnect: { addListener: (fn: () => void) => void (onDisc = fn) } };
+      return { p: p as unknown as chrome.runtime.Port, got, send: (m: unknown) => onMsg(m), leave: () => onDisc() };
+    };
+    const until = async (ok: () => boolean) => { for (let i = 0; i < 200 && !ok(); i++) await Bun.sleep(5); };
+    try {
+      const a = port();
+      serveVideo(a.p);
+      a.send({ serial: 'K266', channel: 2, fps: 4, codec: 'h264' });
+      await until(() => push !== null);
+      expect(urls[0]).toEndWith('/api/hpp/mjpeg/K266/2?fmt=ts&hd=1');
+      push!(stream([pframe(10), idr(900), pframe(50), pframe(60)]));
+      push!(flushTail);
+      await until(() => a.got.length >= 4);
+      expect(a.got.map((m) => m.key)).toEqual([false, true, false, false]);
+      expect(a.got[1]!.codec).toBe('avc1.64001f');
+      const b = port();
+      serveVideo(b.p);
+      b.send({ serial: 'K266', channel: 2, fps: 4, codec: 'h264' });
+      expect(urls.length).toBe(1); // la misma conexión
+      expect(b.got.map((m) => m.key)).toEqual([true, false, false]); // desde el IDR, no desde el principio
+      expect(b.got[0]!.h264).toBe(a.got[1]!.h264);
+      a.leave();
+      b.leave();
     } finally {
       globalThis.fetch = realFetch;
     }

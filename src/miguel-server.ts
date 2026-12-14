@@ -14,6 +14,7 @@
  */
 import { fromGavriel } from './notifications';
 import { bytesToBase64 } from './shared/font-bytes';
+import { TsDemuxer } from './shared/ts-demux';
 import { MjpegParser } from './shared/mjpeg';
 import { asRecord } from './shared/schema';
 import { DEFAULT_MIGUEL_URL, MIGUEL_EVENTS_PATH, MIGUEL_EVENTS_PORT, MIGUEL_KEY, MIGUEL_MESSAGE, MIGUEL_URL, MIGUEL_VIDEO_PORT, allowedRequest, cacheMs, isMiguelKey, normalizeBase, videoPath } from './shared/miguel';
@@ -139,7 +140,9 @@ export async function miguelRequest(method: string, path: string, body?: unknown
  * pared, otras pestañas): cada uno recibe a su propio ritmo y el cuadro se codifica una sola vez. Se corta al irse el último.
  */
 interface Viewer { port: chrome.runtime.Port; fps: number; last: number }
-interface Feed { viewers: Set<Viewer>; ac: AbortController }
+/** `gop`: en H.264, los mensajes desde el último cuadro clave (quien se suma arranca ahí, sin esperar el próximo). */
+interface Feed { viewers: Set<Viewer>; ac: AbortController; gop: object[] }
+const MAX_GOP = 300;
 const feeds = new Map<string, Feed>();
 
 function dropViewer(key: string, v: Viewer): void {
@@ -174,6 +177,22 @@ async function runFeed(key: string, path: string, feed: Feed): Promise<void> {
       return end(ERRORS[r.status] ?? String(asRecord(data)?.error ?? `Sin video (${r.status}).`));
     }
     const reader = r.body.getReader();
+    if (path.includes('fmt=ts')) {
+      // H.264 (lo que usa la app operador de Miguel): se separan los cuadros y van todos (no se pueden saltear: dependen del anterior)
+      const demux = new TsDemuxer();
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        for (const au of demux.push(value)) {
+          const message = { h264: bytesToBase64(au.data), key: au.key, pts: au.pts, codec: demux.codec };
+          if (au.key) feed.gop = [message];
+          else if (feed.gop.length && feed.gop.length < MAX_GOP) feed.gop.push(message);
+          else if (feed.gop.length) feed.gop = [];
+          tell(feed, message);
+        }
+      }
+      return end('Se cortó el video.');
+    }
     const parser = new MjpegParser();
     for (;;) {
       const { value, done } = await reader.read();
@@ -206,19 +225,20 @@ export function serveVideo(port: chrome.runtime.Port): void {
   port.onMessage.addListener((raw: unknown) => {
     if (joined) return;
     const m = asRecord(raw);
-    const path = videoPath(String(m?.serial ?? ''), Number(m?.channel), m?.mini === true);
+    const path = videoPath(String(m?.serial ?? ''), Number(m?.channel), m?.codec === 'h264');
     const fps = Math.min(10, Math.max(0.5, Number(m?.fps) || 4));
     if (!path) return port.postMessage({ error: 'Cámara inválida.' });
     let feed = feeds.get(path);
     if (!feed) {
       if (feeds.size >= MAX_STREAMS) return port.postMessage({ error: 'Demasiadas cámaras abiertas a la vez.' });
-      feed = { viewers: new Set(), ac: new AbortController() };
+      feed = { viewers: new Set(), ac: new AbortController(), gop: [] };
       feeds.set(path, feed);
       void runFeed(path, path, feed);
     }
     const v: Viewer = { port, fps, last: 0 };
     feed.viewers.add(v);
     joined = { key: path, v };
+    for (const message of feed.gop) port.postMessage(message); // H.264: arranca en el último cuadro clave
   });
 }
 
