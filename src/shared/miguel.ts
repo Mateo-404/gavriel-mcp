@@ -78,9 +78,9 @@ export const allowedRequest = (method: unknown, path: unknown): method is Method
   typeof path === 'string' && path.length < 200 && (ROUTES.some(([m, re]) => m === method && re.test(path)) || canalRoute(method, path));
 
 /** Video en vivo (MJPEG de la app operador de Miguel): grabador y canal. */
-/** `mini`: el perfil liviano de Miguel (substream de la cámara, 640 px, 4 cuadros/s, ~1/6 de su CPU y del ancho de banda). */
-export const videoPath = (serial: string, channel: number, mini = false): string | null =>
-  new RegExp(`^${SERIAL}$`).test(serial) && Number.isInteger(channel) && channel >= 1 && channel <= 64 ? `/api/hpp/mjpeg/${serial}/${channel}${mini ? '?perfil=mini' : ''}` : null;
+/** `h264`: el video liviano de la app operador de Miguel (H.264 en MPEG-TS, 1280 px, 12 cuadros/s, ~1,3 Mbps contra ~2 del MJPEG). */
+export const videoPath = (serial: string, channel: number, h264 = false): string | null =>
+  new RegExp(`^${SERIAL}$`).test(serial) && Number.isInteger(channel) && channel >= 1 && channel <= 64 ? `/api/hpp/mjpeg/${serial}/${channel}${h264 ? '?fmt=ts&hd=1' : ''}` : null;
 
 /** Cuánto se reutiliza una lectura (Miguel pide no consultar en bucle). */
 export function cacheMs(path: string): number {

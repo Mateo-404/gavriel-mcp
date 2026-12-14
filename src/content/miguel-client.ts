@@ -5,6 +5,7 @@
 import { MIGUEL_EVENTS_PORT, MIGUEL_MESSAGE, MIGUEL_VIDEO_PORT, type Method } from '../shared/miguel';
 import { base64ToBytes } from '../shared/font-bytes';
 import { asRecord } from '../shared/schema';
+import { ATTR } from '../shared/html-attrs';
 
 export interface Reply {
   ok: boolean;
@@ -23,38 +24,171 @@ export async function miguel(method: Method, path: string, body?: unknown): Prom
   }
 }
 
+/** Una vez que un decodificador H.264 falló en esta pestaña, las cámaras siguientes van directo en MJPEG. */
+let h264Broken = false;
 /**
- * Cuadros del video en vivo de Miguel ya decodificados (ImageBitmap, fuera del hilo principal), para pintarlos en un canvas.
- * El que recibe el cuadro lo tiene que cerrar (`bitmap.close()`). Devuelve la función para cortarlo.
+ * Primero el decodificador por hardware; si no saca ningún cuadro (pasa con algunos drivers, p. ej. VA-API en Linux con el
+ * Baseline de x264), el de software de WebCodecs, que sigue siendo nativo. La elección queda para toda la pestaña.
  */
-export function streamFrames(serial: string, channel: number, fps: number, onFrame: (frame: ImageBitmap) => void, onError: (message: string) => void, mini = false): () => void {
+let accel: HardwareAcceleration = 'no-preference';
+/** Cámaras abiertas por formato y vueltas a MJPEG, en <html data-gv-video="h264:4 mjpeg:0 vuelta:0"> (para revisar en vivo). */
+const videoStats = { h264: 0, mjpeg: 0, vuelta: 0 };
+let lastWhy = '';
+const publishVideo = (): void => {
+  try {
+    document.documentElement.setAttribute(ATTR.videoStats, `h264:${videoStats.h264} mjpeg:${videoStats.mjpeg} vuelta:${videoStats.vuelta}${lastWhy ? ` (${lastWhy})` : ''}`);
+  } catch {
+    /* sin documento */
+  }
+};
+const canH264 = (): boolean => !h264Broken && typeof VideoDecoder === 'function' && typeof EncodedVideoChunk === 'function';
+/** Sin ningún cuadro decodificado en este tiempo desde el primer cuadro clave, se pasa a MJPEG. */
+const H264_FIRST_FRAME_MS = 8000;
+const MAX_DECODE_QUEUE = 8;
+
+/**
+ * Video en vivo de una cámara de Miguel. Pide el H.264 liviano de su app operador (MPEG-TS, ~1,3 Mbps a 1280 px) y lo
+ * decodifica con `VideoDecoder` (WebCodecs, por hardware); si el navegador no puede o el decodificador falla, vuelve solo
+ * al MJPEG (`createImageBitmap`). Entrega `ImageBitmap` en los dos casos (el que lo recibe lo cierra o lo transfiere).
+ * `fps` solo limita el MJPEG: en H.264 llegan todos los cuadros (cada uno depende del anterior).
+ */
+export function streamFrames(serial: string, channel: number, fps: number, onFrame: (frame: ImageBitmap) => void, onError: (message: string) => void): () => void {
   let port: chrome.runtime.Port | null = null;
   let stopped = false;
-  let decoding = false;
-  try {
-    port = chrome.runtime.connect({ name: MIGUEL_VIDEO_PORT });
-  } catch {
-    onError('La extensión se actualizó: recargá la pestaña.');
-    return () => {};
-  }
-  port.onMessage.addListener((raw: unknown) => {
-    const m = asRecord(raw);
-    if (stopped || !m) return;
-    if (typeof m.frame === 'string') {
-      if (decoding) return; // si la PC va atrasada se saltea el cuadro en lugar de acumularlos
-      decoding = true;
-      createImageBitmap(new Blob([base64ToBytes(m.frame)], { type: 'image/jpeg' }))
-        .then((bmp) => (stopped ? bmp.close() : onFrame(bmp)))
-        .catch(() => undefined)
-        .finally(() => (decoding = false));
-    } else if (typeof m.error === 'string') onError(m.error);
-  });
-  port.onDisconnect.addListener(() => {
-    if (!stopped) onError('Se cortó el video.');
-  });
-  port.postMessage({ serial, channel, fps, mini });
+  let busy = false; // hay un ImageBitmap armándose: si la PC va atrasada se saltea el cuadro en lugar de acumularlos
+  let decoder: VideoDecoder | null = null;
+  let waitKey = true;
+  let gotFrame = false;
+  let firstKeyAt = 0;
+  let seq = 0;
+  let watchdog: number | undefined;
+  let counted: 'h264' | 'mjpeg' | null = null;
+  const count = (kind: 'h264' | 'mjpeg' | null): void => {
+    if (counted) videoStats[counted]--;
+    counted = kind;
+    if (kind) videoStats[kind]++;
+    publishVideo();
+  };
+
+  /** Arma el ImageBitmap del cuadro; `done` libera la fuente (el VideoFrame) cuando ya no hace falta. */
+  const give = (source: ImageBitmapSource, done?: () => void): void => {
+    if (busy || stopped) return done?.();
+    busy = true;
+    createImageBitmap(source)
+      .then((bmp) => (stopped ? bmp.close() : onFrame(bmp)))
+      .catch(() => undefined)
+      .finally(() => {
+        busy = false;
+        done?.();
+      });
+  };
+
+  const closeDecoder = (): void => {
+    clearTimeout(watchdog);
+    try {
+      if (decoder && decoder.state !== 'closed') decoder.close();
+    } catch {
+      /* ya cerrado */
+    }
+    decoder = null;
+  };
+
+  /** El H.264 no anduvo: se reabre la misma cámara en MJPEG (y las próximas de esta pestaña también). */
+  const fallBack = (why: string): void => {
+    if (stopped) return;
+    h264Broken = true;
+    videoStats.vuelta++;
+    lastWhy = why.replace(/[^\w ().,:áéíóúñ-]/gi, '').slice(0, 60);
+    closeDecoder();
+    const old = port;
+    port = null;
+    old?.disconnect();
+    open(false);
+  };
+
+  const feedH264 = (m: Record<string, unknown>): void => {
+    const key = m.key === true;
+    if (!decoder) {
+      if (!key || typeof m.codec !== 'string') return; // se arranca en un cuadro clave con su SPS
+      try {
+        decoder = new VideoDecoder({
+          output: (frame) => {
+            gotFrame = true;
+            give(frame, () => frame.close());
+          },
+          error: (e) => {
+            if (!gotFrame && accel !== 'prefer-software') {
+              // el de hardware no pudo con este video: se reintenta por software en el próximo cuadro clave
+              accel = 'prefer-software';
+              lastWhy = 'hardware → software';
+              publishVideo();
+              closeDecoder();
+              waitKey = true;
+              return;
+            }
+            fallBack(`decodificador: ${e.name}`);
+          },
+        });
+        decoder.configure({ codec: m.codec, optimizeForLatency: true, hardwareAcceleration: accel });
+      } catch (e) {
+        return fallBack(`configurar: ${(e as Error).name} ${String(m.codec)}`);
+      }
+      firstKeyAt = Date.now();
+      watchdog = window.setTimeout(() => {
+        if (!gotFrame) fallBack('sin cuadros en 8 s');
+      }, H264_FIRST_FRAME_MS);
+    }
+    if (decoder.state !== 'configured') return;
+    if (decoder.decodeQueueSize > MAX_DECODE_QUEUE) waitKey = true; // atrasado: se descarta hasta el próximo cuadro clave
+    if (waitKey && !key) return;
+    waitKey = false;
+    try {
+      const data = base64ToBytes(String(m.h264));
+      const timestamp = typeof m.pts === 'number' ? m.pts : seq * 83_333;
+      seq++;
+      decoder.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp, data }));
+    } catch (e) {
+      fallBack(`decode: ${(e as Error).name}`);
+    }
+  };
+
+  const open = (h264: boolean): void => {
+    let p: chrome.runtime.Port;
+    try {
+      p = chrome.runtime.connect({ name: MIGUEL_VIDEO_PORT });
+    } catch {
+      onError('La extensión se actualizó: recargá la pestaña.');
+      return;
+    }
+    port = p;
+    p.onMessage.addListener((raw: unknown) => {
+      const m = asRecord(raw);
+      if (stopped || port !== p || !m) return;
+      if (typeof m.h264 === 'string') feedH264(m);
+      else if (typeof m.frame === 'string') {
+        if (busy) return;
+        busy = true;
+        createImageBitmap(new Blob([base64ToBytes(m.frame)], { type: 'image/jpeg' }))
+          .then((bmp) => (stopped ? bmp.close() : onFrame(bmp)))
+          .catch(() => undefined)
+          .finally(() => (busy = false));
+      } else if (typeof m.error === 'string') {
+        if (h264 && !gotFrame && !firstKeyAt) return fallBack(`Miguel: ${m.error}`); // Miguel no dio el H.264 de esta cámara: se prueba el MJPEG
+        onError(m.error);
+      }
+    });
+    p.onDisconnect.addListener(() => {
+      if (!stopped && port === p) onError('Se cortó el video.');
+    });
+    p.postMessage({ serial, channel, fps, codec: h264 ? 'h264' : 'mjpeg' });
+    count(h264 ? 'h264' : 'mjpeg');
+  };
+
+  open(canH264());
   return () => {
     stopped = true;
+    count(null);
+    closeDecoder();
     port?.disconnect();
   };
 }
