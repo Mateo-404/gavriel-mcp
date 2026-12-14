@@ -107,3 +107,43 @@ function balancedRows(ratios: readonly number[], k: number): number[][] {
   }
   return rows;
 }
+
+/**
+ * Cubre el 100 % de `width`×`height` (salvo los huecos de `gap`): filas que suman exactamente el alto, y en cada fila cuadros
+ * que suman exactamente el ancho, repartidos según la forma de cada cámara. Se elige la cantidad de filas (y el reparto)
+ * que menos deforma las cámaras: lo que no calza se recorta del borde con object-fit: cover.
+ */
+export function fillScreen(ratios: readonly number[], width: number, height: number, gap = 4): Placed[] {
+  const n = ratios.length;
+  if (!n || width <= 0 || height <= 0) return [];
+  let best: { rows: number[][]; heights: number[]; cost: number } | null = null;
+  for (let k = 1; k <= n; k++) {
+    const rows = balancedRows(ratios, k);
+    const free = height - gap * (k - 1);
+    if (free <= 0) break;
+    // Alto natural de cada fila (llenando el ancho con la forma real) y luego todas a escala para sumar el alto exacto
+    const natural = rows.map((r) => (width - gap * (r.length - 1)) / r.reduce((s, i) => s + ratios[i]!, 0));
+    const total = natural.reduce((s, h) => s + h, 0);
+    const heights = natural.map((h) => (h * free) / total);
+    // Deformación de la fila = alto real / alto natural; costo = la peor (en log, simétrica entre estirar y achatar)
+    const cost = Math.max(...heights.map((h, i) => Math.abs(Math.log(h / natural[i]!))));
+    if (!best || cost < best.cost - 1e-9) best = { rows, heights, cost };
+  }
+  if (!best) return [];
+  const out: Placed[] = [];
+  let y = 0;
+  best.rows.forEach((r, ri) => {
+    const isLast = ri === best!.rows.length - 1;
+    const h = isLast ? height - y : Math.round(best!.heights[ri]!);
+    const room = width - gap * (r.length - 1);
+    const sum = r.reduce((s, i) => s + ratios[i]!, 0);
+    let x = 0;
+    r.forEach((i, j) => {
+      const w = j === r.length - 1 ? width - x : Math.round((room * ratios[i]!) / sum);
+      out.push({ index: i, x, y, w, h });
+      x += w + gap;
+    });
+    y += h + gap;
+  });
+  return out.sort((a, b) => a.index - b.index);
+}

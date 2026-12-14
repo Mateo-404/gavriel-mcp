@@ -11,7 +11,7 @@
  * - Pestaña oculta: se corta todo el video y vuelve al mostrarla.
  */
 import { ATTR } from '../shared/html-attrs';
-import { isNoSignal, justify } from '../shared/wall-layout';
+import { fillScreen, isNoSignal } from '../shared/wall-layout';
 import { streamFrames } from './miguel-client';
 
 const GAP = 4;
@@ -169,7 +169,7 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
     // El espacio real: la ventana menos la barra de arriba (la grilla puede no estar medida todavía)
     const w = grid.clientWidth || root.clientWidth || window.innerWidth;
     const h = Math.min(grid.clientHeight || Infinity, (root.clientHeight || window.innerHeight) - head.offsetHeight);
-    const place = justify(visible.map((c) => c.ratio), w, h, GAP);
+    const place = fillScreen(visible.map((c) => c.ratio), w, h, GAP); // 100 % de la pantalla, la menor deformación
     for (const c of cells) c.figure.hidden = true;
     place.forEach((p) => {
       const c = visible[p.index]!;

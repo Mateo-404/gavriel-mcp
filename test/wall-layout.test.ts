@@ -37,3 +37,28 @@ describe('pared: sin video y filas justificadas', () => {
     expect(justify([], W, H)).toEqual([]);
   });
 });
+
+describe('pared al 100 %', () => {
+  test('cubre toda la pantalla menos los huecos, sin pisarse, con la menor deformación', async () => {
+    const { fillScreen } = await import('../src/shared/wall-layout');
+    const W = 1920, H = 1005, G = 4;
+    for (const ratios of [[16 / 9], [16 / 9, 16 / 9], Array.from({ length: 5 }, () => 16 / 9), [...Array.from({ length: 8 }, () => 16 / 9), 1.36, 0.73, 0.73, 0.73], Array.from({ length: 16 }, () => 16 / 9)]) {
+      const p = fillScreen(ratios, W, H, G);
+      expect(p).toHaveLength(ratios.length);
+      const rows = new Set(p.map((a) => a.y)).size;
+      // superficie = pantalla menos huecos entre filas y entre cuadros de cada fila
+      const area = p.reduce((s, a) => s + a.w * a.h, 0);
+      const rowGaps = (rows - 1) * G * W;
+      expect(area).toBeGreaterThan(W * H - rowGaps - ratios.length * G * H);
+      expect(area / (W * H)).toBeGreaterThan(0.97);
+      for (const a of p) {
+        expect(a.x + a.w).toBeLessThanOrEqual(W);
+        expect(a.y + a.h).toBeLessThanOrEqual(H);
+        for (const b of p) if (a !== b) expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true);
+      }
+    }
+    // 2 de 16:9 en una pantalla ancha: lado a lado o una arriba de otra, lo que menos deforme (arriba/abajo, 1920×500 c/u ≈ 3,8 vs 0,95 lado a lado)
+    const two = fillScreen([16 / 9, 16 / 9], W, H, G);
+    expect(two[0]!.w * two[0]!.h).toBeGreaterThan(900_000);
+  });
+});
