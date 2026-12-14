@@ -42,14 +42,22 @@ beforeEach(() => {
     return m.path in DATA ? { ok: true, status: 200, data: DATA[m.path] } : { ok: false, status: 404, error: 'Miguel no tiene ese dato.' };
   };
   runtime.connect = () => ({
-    onMessage: { addListener() {} },
+    onMessage: { addListener(fn: (m: unknown) => void) { frameSinks.push(fn); } },
     onDisconnect: { addListener() {} },
     postMessage: (m: { serial: string; channel: number; fps: number }) => streams.push(m),
     disconnect: () => disconnected++,
   });
 });
 
+/** Manda un cuadro de video a cada conexión abierta (la pared muestra solo las que dan imagen). */
+const frameSinks: ((m: unknown) => void)[] = [];
+const sendFrames = (): void => {
+  (globalThis as { createImageBitmap?: unknown }).createImageBitmap = async () => ({ width: 1280, height: 720, close() {} });
+  for (const fn of frameSinks) fn({ frame: 'AA==' });
+};
+
 afterEach(() => {
+  frameSinks.length = 0;
   runtime.sendMessage = original.sendMessage;
   runtime.connect = original.connect;
   document.body.innerHTML = '';
@@ -262,6 +270,9 @@ describe('video de Miguel en los cuadros de Gavriel', () => {
     expect(await until(() => streams.length === 4)).toBe(true);
     expect(streams.every((x) => x.serial === 'NVR1' && x.fps === 8)).toBe(true);
     expect(swap.isOpen()).toBe(true);
+    expect(document.querySelectorAll('.gv-wall-cell:not([hidden])').length).toBe(0); // sin imagen todavía: no ocupan lugar
+    sendFrames();
+    expect(await until(() => document.querySelectorAll('.gv-wall-cell:not([hidden])').length === 4)).toBe(true);
     // 2: esa sola (se cierran las otras tres y se reabre la elegida con más cuadros por segundo)
     expect(key({ key: '2', code: 'Digit2' })).toBe(true);
     expect(document.querySelectorAll<HTMLElement>('.gv-wall-cell:not([hidden])').length).toBe(1);

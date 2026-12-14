@@ -176,7 +176,7 @@ assert.ok(out.agregadas && out.todas > 4, 'la grilla debía sumar los canales qu
 assert.ok(out.conMiguel >= 2 && out.seMueve >= 2, 'los cuadros de Gavriel debían mostrar el video de Miguel en movimiento');
 assert.equal(out.cartelOculto, 'none', 'el cartel «SIN CONEXIÓN» de Gavriel debía ocultarse');
 assert.ok(out.pared && out.paredCuadros >= 4 && out.paredConVideo >= 3, 'F debía abrir la pared con todas las cámaras del grabador y video en varias');
-assert.equal(out.paredLlena, 'contain', 'las cámaras debían verse enteras');
+assert.equal(out.paredLlena, 'fill', 'cada cuadro tiene la forma de su video: se ve entero');
 assert.ok(out.paredCerrada, 'F de nuevo debía cerrar la pared');
 assert.ok(out.itemMenu && out.canales > 0 && out.bitacora, 'la Mensajería debía listar canales y abrir la bitácora');
 assert.equal(out.errores, null, 'no debía haber errores atajados');

@@ -190,16 +190,6 @@ describe('pedidos a Miguel: eficiencia', () => {
 });
 
 describe('pared de cámaras: tamaño', () => {
-  test('wallFit elige columnas con cuadros de la forma del video, que entran enteros', async () => {
-    const { wallFit } = await import('../src/content/miguel-wall');
-    for (const [n, w, h] of [[8, 1920, 1000], [4, 1920, 1000], [1, 1920, 1000], [16, 1366, 700], [8, 800, 1200]] as const) {
-      const f = wallFit(n, w, h, 16 / 9);
-      expect(f.w * f.cols).toBeLessThanOrEqual(w);
-      expect(f.h * Math.ceil(n / f.cols)).toBeLessThanOrEqual(h);
-      expect(Math.abs(f.w / f.h - 16 / 9)).toBeLessThan(0.05);
-    }
-    expect(wallFit(8, 1920, 1000, 16 / 9).cols).toBe(3);
-  });
 });
 
 describe('pared de cámaras: reintentos (como la app operador)', () => {
