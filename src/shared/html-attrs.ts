@@ -54,6 +54,7 @@ export const ATTR = {
   warm: 'data-gv-warm',
   cacheStats: 'data-gv-cache',
   videoStats: 'data-gv-video',
+  videoSources: 'data-gv-video-src',
   errors: 'data-gv-errors',
   /** El socket de tiempo real de Gavriel funcionó y dejó de responder (net-tap.ts). */
   socketDown: 'data-gv-socket-down',

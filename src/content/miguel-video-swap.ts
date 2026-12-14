@@ -23,6 +23,7 @@
 import { ATTR } from '../shared/html-attrs';
 import { type Recorder, parseEquipos, recorderFor, recordersOf, videoAccountsOf } from '../shared/miguel';
 import { miguel, framePainter, streamFrames } from './miguel-client';
+import { type VideoCam, ajaxCams, directCams, directRecorders, equipoCams, mergeCams, rtspCams } from '../shared/miguel-video';
 import { type Wall, type WallCamera, openWall } from './miguel-wall';
 import { guard, watchDom } from './runtime';
 import { isPopoutButton, markPopout, takePopout } from '../shared/popout-wall';
@@ -115,8 +116,7 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
     const paint = framePainter(canvas);
     if (!paint) return;
     const stopFrames = streamFrames(
-      serial,
-      channel,
+      { kind: 'hpp', serial, channel },
       IDLE_FPS,
       (bmp) => {
         paint(bmp);
@@ -192,6 +192,35 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
     return recordersOf(lists);
   };
 
+  /**
+   * Todas las cámaras de la cuenta para la pared, de todas las marcas que Miguel entrega en vivo: Hik-Partner Pro (los
+   * grabadores), Dahua DoLynk y con registro activo (en los equipos de la cuenta), Ajax y cámaras directas (sus listas traen
+   * la cuenta) y, si ninguna nube dio cámaras, los grabadores por red local. Cada lista tiene caché en el fondo.
+   */
+  const fetchWallCams = async (n: string, recs: readonly Recorder[]): Promise<VideoCam[]> => {
+    const failed: string[] = [];
+    const get = async (path: string): Promise<unknown> => {
+      const r = await miguel('GET', path);
+      if (!r.ok) failed.push(`${path.split('/')[2] ?? '?'} ${r.status}`);
+      return r.ok ? r.data : null;
+    };
+    const [lists, ajax, rtsp, direct] = await Promise.all([
+      Promise.all(videoAccountsOf(n).map(async (c) => parseEquipos(await get(`/api/dispositivos/cuenta/${c}`)))),
+      get('/api/ajax/video/camaras'),
+      get('/api/rtsp/camaras'),
+      get('/api/hikdirecto/equipos'),
+    ]);
+    const hpp: VideoCam[] = recs.flatMap((r) => Array.from({ length: r.channels }, (_, i) => ({ src: { kind: 'hpp' as const, serial: r.serial, channel: i + 1 }, label: recs.length > 1 ? `${r.name || r.serial} · Cámara ${i + 1}` : `Cámara ${i + 1}` })));
+    const cloud = [...hpp, ...equipoCams(lists.flat()), ...ajaxCams(ajax, n), ...rtspCams(rtsp, n)];
+    const local = cloud.length ? [] : (await Promise.all(directRecorders(direct, n).slice(0, 4).map(async (d) => directCams(await get(`/api/hikdirecto/${d.id}/info`), d)))).flat();
+    const all = mergeCams(cloud, local, MAX_CHANNELS);
+    // Diagnóstico (solo números y estados, nunca datos de la cuenta): cuántas cámaras dio cada marca y qué lista falló
+    const by = new Map<string, number>();
+    for (const c of [...cloud, ...local]) by.set(c.src.kind, (by.get(c.src.kind) ?? 0) + 1);
+    document.documentElement.setAttribute(ATTR.videoSources, `${[...by].map(([k, v]) => `${k}:${v}`).join(' ') || 'sin cámaras'}${failed.length ? ` · fallaron: ${[...new Set(failed)].join(', ')}` : ''}`);
+    return all;
+  };
+
   const loadRecorders = async (n: string): Promise<void> => {
     loading = true;
     const recs = await fetchRecorders(n).catch(() => []);
@@ -215,9 +244,8 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
       if (!(await configured())) return void gavrielAll();
       const recs = account === n && recorders !== undefined ? recorders : await fetchRecorders(n);
       if (account === n) recorders = recs;
-      if (!recs.length || (here && accountNumber() !== n)) return void gavrielAll(); // sin Miguel para esta cuenta: queda el de Gavriel
-      // Todas las cámaras de todos los grabadores (con varios, el rótulo lleva el nombre del grabador)
-      const cameras: WallCamera[] = recs.flatMap((r) => Array.from({ length: r.channels }, (_, i) => ({ serial: r.serial, channel: i + 1, label: recs.length > 1 ? `${r.name || r.serial} · Cámara ${i + 1}` : `Cámara ${i + 1}` }))).slice(0, MAX_CHANNELS);
+      const cameras: WallCamera[] = await fetchWallCams(n, recs);
+      if (!cameras.length || (here && accountNumber() !== n)) return void gavrielAll(); // sin Miguel para esta cuenta: queda el de Gavriel
       releaseAll(); // los cuadros de Gavriel sueltan el video: no se baja dos veces
       wall = openWall({ cameras, title: `Cuenta ${n}`, onClose: () => ((wall = null), scan()) });
     } finally {
@@ -232,8 +260,7 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
     let stream: MediaStream | null = null;
     let first = true;
     const stopFrames = streamFrames(
-      serial,
-      channel,
+      { kind: 'hpp', serial, channel },
       FPS,
       (bmp) => {
         if (canvas.width !== bmp.width || canvas.height !== bmp.height) {
