@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import fc from 'fast-check';
+import { MjpegParser } from '../src/shared/mjpeg';
 import {
   allowedRequest,
   channelCount,
@@ -11,7 +13,6 @@ import {
   videoPath,
   videoRecorders,
 } from '../src/shared/miguel';
-import { splitJpegs } from '../src/miguel-server';
 
 const UUID = '5267906e-8a85-42d8-82b9-ead8dfec1a23';
 
@@ -155,11 +156,95 @@ describe('vínculo con Gavriel y datos', () => {
 });
 
 describe('video MJPEG', () => {
-  test('separa los cuadros JPEG y guarda el que quedó a medias', () => {
-    const buf = new Uint8Array([1, 0xff, 0xd8, 9, 9, 0xff, 0xd9, 2, 0xff, 0xd8, 7]);
-    const { frames, rest } = splitJpegs(buf);
-    expect(frames.map((f) => [...f])).toEqual([[0xff, 0xd8, 9, 9, 0xff, 0xd9]]);
-    expect([...rest]).toEqual([0xff, 0xd8, 7]);
+  // Referencia: todos los cuadros completos de un búfer entero.
+  const reference = (buf: Uint8Array): number[][] => {
+    const out: number[][] = [];
+    let start = -1;
+    for (let i = 0; i < buf.length - 1; i++) {
+      if (buf[i] === 0xff && buf[i + 1] === 0xd8 && start < 0) start = i, i++;
+      else if (start >= 0 && buf[i] === 0xff && buf[i + 1] === 0xd9) out.push([...buf.slice(start, i + 2)]), (start = -1), i++;
+    }
+    return out;
+  };
+
+  test('separa los cuadros y guarda el que quedó a medias para el próximo trozo', () => {
+    const p = new MjpegParser();
+    expect(p.push(new Uint8Array([1, 0xff, 0xd8, 9, 9, 0xff]), true)).toBeNull();
+    expect([...p.push(new Uint8Array([0xd9, 2, 0xff, 0xd8, 7]), true)!]).toEqual([0xff, 0xd8, 9, 9, 0xff, 0xd9]);
+    expect([...p.push(new Uint8Array([0xff, 0xd9]), true)!]).toEqual([0xff, 0xd8, 7, 0xff, 0xd9]);
+  });
+
+  test('cortado en cualquier lugar da el último cuadro de cada trozo, igual que leer todo junto', () => {
+    const jpeg = fc.uint8Array({ maxLength: 40 }).map((body) => [0xff, 0xd8, ...body.map((x) => (x === 0xff ? 0 : x)), 0xff, 0xd9]);
+    fc.assert(fc.property(fc.array(fc.oneof(jpeg, fc.uint8Array({ maxLength: 5 }).map((x) => [...x].map((y) => y & 0x7f))), { maxLength: 12 }), fc.array(fc.integer({ min: 1, max: 30 }), { minLength: 1 }), (parts, cuts) => {
+      const all = new Uint8Array(parts.flat());
+      const want = reference(all);
+      const got: number[][] = [];
+      const p = new MjpegParser();
+      let o = 0;
+      for (let k = 0; o < all.length; k++) {
+        const n = cuts[k % cuts.length]!;
+        const chunk = all.subarray(o, o + n);
+        const before = reference(all.subarray(0, o)).length;
+        const after = reference(all.subarray(0, o + n)).length;
+        const f = p.push(chunk, true);
+        if (after > before) expect(f && [...f]).toEqual(want[after - 1]!);
+        else expect(f).toBeNull();
+        if (f) got.push([...f]);
+        o += n;
+      }
+      expect(got.length).toBeLessThanOrEqual(want.length);
+    }));
+  });
+});
+
+describe('video de Miguel en el fondo', () => {
+  test('dos que miran la misma cámara comparten una sola conexión; se corta cuando se va el último', async () => {
+    const { serveVideo } = await import('../src/miguel-server');
+    const stub = (globalThis as unknown as { __chromeStub: { data: Record<string, unknown> } }).__chromeStub;
+    stub.data.miguelKey = `mgl_${'a'.repeat(30)}`;
+    const realFetch = globalThis.fetch;
+    let fetches = 0;
+    let aborted = false;
+    let push: ((b: Uint8Array) => void) | null = null;
+    globalThis.fetch = (async (_u: string, init?: RequestInit) => {
+      fetches++;
+      init?.signal?.addEventListener('abort', () => (aborted = true));
+      const body = new ReadableStream<Uint8Array>({ start: (c) => void (push = (b) => c.enqueue(b)) });
+      return new Response(body, { status: 200 });
+    }) as unknown as typeof fetch;
+    const port = () => {
+      const got: unknown[] = [];
+      let onMsg: (m: unknown) => void = () => {};
+      let onDisc: () => void = () => {};
+      const p = {
+        postMessage: (m: unknown) => got.push(m),
+        onMessage: { addListener: (fn: (m: unknown) => void) => void (onMsg = fn) },
+        onDisconnect: { addListener: (fn: () => void) => void (onDisc = fn) },
+      };
+      return { p: p as unknown as chrome.runtime.Port, got, send: (m: unknown) => onMsg(m), leave: () => onDisc() };
+    };
+    try {
+      const a = port();
+      const b = port();
+      serveVideo(a.p);
+      serveVideo(b.p);
+      a.send({ serial: 'K266', channel: 1, fps: 10 });
+      b.send({ serial: 'K266', channel: 1, fps: 10 });
+      const until = async (ok: () => boolean) => { for (let i = 0; i < 100 && !ok(); i++) await Bun.sleep(5); };
+      await until(() => push !== null);
+      push!(new Uint8Array([0xff, 0xd8, 1, 2, 0xff, 0xd9]));
+      await until(() => a.got.length > 0 && b.got.length > 0);
+      expect(fetches).toBe(1);
+      expect(a.got[0]).toEqual({ frame: btoa(String.fromCharCode(0xff, 0xd8, 1, 2, 0xff, 0xd9)) });
+      expect(b.got[0]).toEqual(a.got[0]);
+      a.leave();
+      expect(aborted).toBe(false);
+      b.leave();
+      expect(aborted).toBe(true);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 });
 

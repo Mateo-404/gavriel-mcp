@@ -190,6 +190,21 @@ export function installNetTap(): void {
     return abort.call(this);
   };
 
+  // Aciertos de caché (solo números) en <html data-gv-cache>: GET a /api/ que pidió la página y cuántos se respondieron de memoria
+  const stats = { get: 0, hit: 0 };
+  let statsTimer = 0;
+  const publish = (): void => {
+    if (statsTimer) return;
+    statsTimer = window.setTimeout(() => {
+      statsTimer = 0;
+      document.documentElement.setAttribute(ATTR.cacheStats, `${stats.hit}/${stats.get} ${stats.get ? Math.round((100 * stats.hit) / stats.get) : 0}%`);
+    }, 2000);
+  };
+  const serve = (xhr: XMLHttpRequest, u: string, cached: Parameters<typeof serveFromCache>[2]): boolean => {
+    const ok = serveFromCache(xhr, u, cached);
+    if (ok) stats.hit++, publish();
+    return ok;
+  };
   const send = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.send = function (this: XMLHttpRequest, ...args: Parameters<XMLHttpRequest['send']>) {
     const url = this.__gvUrl;
@@ -200,6 +215,7 @@ export function installNetTap(): void {
       this.addEventListener('loadend', () => dropAll(), { once: true }); // y otra vez al terminar (ver el fetch de arriba)
     }
     this.__gvAborted = false;
+    if (url && !this.__gvNoWait && method.toUpperCase() === 'GET' && isApiPath(url)) stats.get++, publish();
     // Leer la respuesta (también la servida de memoria, que dispara los mismos eventos): antes de cualquier atajo de la caché
     if (url && (classifyUrl(url) || accountEventsOf(url))) {
       this.addEventListener('load', () => {
@@ -219,7 +235,7 @@ export function installNetTap(): void {
       const now = Date.now();
       const stamp = live.stamp(liveAccount);
       const entry = liveCache.get(key);
-      if (canReuse(entry, stamp, live.isAlive(now), now) && serveFromCache(this, url, entry!)) return;
+      if (canReuse(entry, stamp, live.isAlive(now), now) && serve(this, url, entry!)) return;
       const gen = generation;
       this.addEventListener('load', () => {
         try {
@@ -250,7 +266,7 @@ export function installNetTap(): void {
       // La cuenta tampoco lleva el token en la clave (rota en cada pedido y nunca coincidía): vive 10 s y las escrituras la vacían
       const key = ResponseCache.key(url, undefined);
       const hit = cache.get(key);
-      if (hit && serveFromCache(this, url, hit)) return; // el segundo pedido idéntico se responde desde memoria
+      if (hit && serve(this, url, hit)) return; // el segundo pedido idéntico se responde desde memoria
       const pending = hit || this.__gvNoWait ? undefined : prefetching.get(key);
       if (pending) {
         // Hay una precarga en camino de esta misma lista: se espera (máximo 3 s) en vez de pedirla dos veces; si no sirve, se manda de verdad
@@ -260,7 +276,7 @@ export function installNetTap(): void {
           if (this.__gvAborted || this.readyState !== 1) return; // la página lo canceló mientras tanto
           const ready = cache.get(key);
           try {
-            if (ready && serveFromCache(this, url, ready)) return;
+            if (ready && serve(this, url, ready)) return;
             this.__gvNoWait = true;
             XMLHttpRequest.prototype.send.apply(this, args2); // por el send parchado: guarda la respuesta como cualquier otra
           } catch {
@@ -295,14 +311,14 @@ export function installNetTap(): void {
       const stamp = `${generation}:${live.stampAll()}`;
       const entry = bursts.get(burst.key);
       const mode = burstMode(entry, stamp, now, BURST_PATHS.has(burst.path) && live.isAlive(now));
-      if (mode === 'hit' && serveFromCache(this, url, entry!.result!)) return;
+      if (mode === 'hit' && serve(this, url, entry!.result!)) return;
       if (mode === 'wait') {
         const args2 = args;
         const waitMax = new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000));
         void Promise.race([entry!.done, waitMax]).then((ready) => {
           if (this.__gvAborted || this.readyState !== 1) return; // la página lo canceló mientras tanto
           try {
-            if (ready && serveFromCache(this, url, ready)) return;
+            if (ready && serve(this, url, ready)) return;
             this.__gvNoWait = true;
             XMLHttpRequest.prototype.send.apply(this, args2); // no sirvió: sale de verdad
           } catch {

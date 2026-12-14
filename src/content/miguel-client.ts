@@ -3,6 +3,7 @@
  * Desde acá solo salen rutas y datos; la clave nunca está en la página.
  */
 import { MIGUEL_EVENTS_PORT, MIGUEL_MESSAGE, MIGUEL_VIDEO_PORT, type Method } from '../shared/miguel';
+import { base64ToBytes } from '../shared/font-bytes';
 import { asRecord } from '../shared/schema';
 
 export interface Reply {
@@ -42,10 +43,7 @@ export function streamFrames(serial: string, channel: number, fps: number, onFra
     if (typeof m.frame === 'string') {
       if (decoding) return; // si la PC va atrasada se saltea el cuadro en lugar de acumularlos
       decoding = true;
-      const bin = atob(m.frame);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }))
+      createImageBitmap(new Blob([base64ToBytes(m.frame)], { type: 'image/jpeg' }))
         .then((bmp) => (stopped ? bmp.close() : onFrame(bmp)))
         .catch(() => undefined)
         .finally(() => (decoding = false));

@@ -14,6 +14,7 @@
  */
 import { fromGavriel } from './notifications';
 import { bytesToBase64 } from './shared/font-bytes';
+import { MjpegParser } from './shared/mjpeg';
 import { asRecord } from './shared/schema';
 import { DEFAULT_MIGUEL_URL, MIGUEL_EVENTS_PATH, MIGUEL_EVENTS_PORT, MIGUEL_KEY, MIGUEL_MESSAGE, MIGUEL_URL, MIGUEL_VIDEO_PORT, allowedRequest, cacheMs, isMiguelKey, normalizeBase, videoPath } from './shared/miguel';
 
@@ -133,70 +134,91 @@ export async function miguelRequest(method: string, path: string, body?: unknown
   return hit ? hit.reply : p; // copia vencida al instante; la nueva queda para el próximo pedido
 }
 
-/** Cuadros JPEG dentro de un MJPEG (entre FFD8 y FFD9); devuelve los completos y lo que sobra. */
-export function splitJpegs(buf: Uint8Array): { frames: Uint8Array[]; rest: Uint8Array } {
-  const frames: Uint8Array[] = [];
-  let i = 0;
-  let start = -1;
-  for (; i < buf.length - 1; i++) {
-    if (buf[i] === 0xff && buf[i + 1] === 0xd8 && start < 0) start = i;
-    else if (start >= 0 && buf[i] === 0xff && buf[i + 1] === 0xd9) {
-      frames.push(buf.slice(start, i + 2));
-      start = -1;
-      i++;
-    }
-  }
-  return { frames, rest: start >= 0 ? buf.slice(start) : new Uint8Array(0) };
+/**
+ * Una sola conexión a Miguel por cámara (grabador + canal), repartida entre todos los que la miran (cuadro de Gavriel,
+ * pared, otras pestañas): cada uno recibe a su propio ritmo y el cuadro se codifica una sola vez. Se corta al irse el último.
+ */
+interface Viewer { port: chrome.runtime.Port; fps: number; last: number }
+interface Feed { viewers: Set<Viewer>; ac: AbortController }
+const feeds = new Map<string, Feed>();
+
+function dropViewer(key: string, v: Viewer): void {
+  const feed = feeds.get(key);
+  if (!feed?.viewers.delete(v) || feed.viewers.size) return;
+  feeds.delete(key);
+  feed.ac.abort();
 }
 
-let streams = 0;
+function tell(feed: Feed, message: object): void {
+  for (const v of feed.viewers) {
+    try {
+      v.port.postMessage(message);
+    } catch {
+      /* la pestaña se fue: lo saca su onDisconnect */
+    }
+  }
+}
 
-function serveVideo(port: chrome.runtime.Port): void {
-  const ac = new AbortController();
-  port.onDisconnect.addListener(() => ac.abort());
+async function runFeed(key: string, path: string, feed: Feed): Promise<void> {
+  const end = (error: string): void => {
+    if (feeds.get(key) === feed) feeds.delete(key);
+    if (!feed.ac.signal.aborted) tell(feed, { error });
+    feed.ac.abort();
+  };
+  const cfg = await config();
+  if (!cfg) return end('Falta configurar Miguel (Ajustes › Miguel).');
+  try {
+    const r = await fetch(cfg.base + path, { headers: { Authorization: `Bearer ${cfg.key}` }, credentials: 'omit', cache: 'no-store', signal: feed.ac.signal });
+    if (!r.ok || !r.body) {
+      const data = await r.json().catch(() => null);
+      return end(ERRORS[r.status] ?? String(asRecord(data)?.error ?? `Sin video (${r.status}).`));
+    }
+    const reader = r.body.getReader();
+    const parser = new MjpegParser();
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const now = Date.now();
+      let due = false;
+      for (const v of feed.viewers) if (now - v.last >= 1000 / v.fps) due = true;
+      const frame = parser.push(value, due);
+      if (!frame) continue;
+      const message = { frame: bytesToBase64(frame) };
+      for (const v of feed.viewers) {
+        if (now - v.last < 1000 / v.fps) continue;
+        v.last = now;
+        try {
+          v.port.postMessage(message);
+        } catch {
+          /* idem */
+        }
+      }
+    }
+    end('Se cortó el video.');
+  } catch {
+    end('Miguel no responde.');
+  }
+}
+
+export function serveVideo(port: chrome.runtime.Port): void {
+  let joined: { key: string; v: Viewer } | null = null;
+  port.onDisconnect.addListener(() => joined && dropViewer(joined.key, joined.v));
   port.onMessage.addListener((raw: unknown) => {
+    if (joined) return;
     const m = asRecord(raw);
     const path = videoPath(String(m?.serial ?? ''), Number(m?.channel));
     const fps = Math.min(10, Math.max(0.5, Number(m?.fps) || 4));
-    if (!path || streams >= MAX_STREAMS) {
-      port.postMessage({ error: path ? 'Demasiadas cámaras abiertas a la vez.' : 'Cámara inválida.' });
-      return;
+    if (!path) return port.postMessage({ error: 'Cámara inválida.' });
+    let feed = feeds.get(path);
+    if (!feed) {
+      if (feeds.size >= MAX_STREAMS) return port.postMessage({ error: 'Demasiadas cámaras abiertas a la vez.' });
+      feed = { viewers: new Set(), ac: new AbortController() };
+      feeds.set(path, feed);
+      void runFeed(path, path, feed);
     }
-    void (async () => {
-      const cfg = await config();
-      if (!cfg) return port.postMessage({ error: 'Falta configurar Miguel (Ajustes › Miguel).' });
-      streams++;
-      try {
-        const r = await fetch(cfg.base + path, { headers: { Authorization: `Bearer ${cfg.key}` }, credentials: 'omit', cache: 'no-store', signal: ac.signal });
-        if (!r.ok || !r.body) {
-          const data = await r.json().catch(() => null);
-          port.postMessage({ error: ERRORS[r.status] ?? String(asRecord(data)?.error ?? `Sin video (${r.status}).`) });
-          return;
-        }
-        const reader = r.body.getReader();
-        let pending: Uint8Array = new Uint8Array(0);
-        let lastSent = 0;
-        for (;;) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          const joined = new Uint8Array(pending.length + value.length);
-          joined.set(pending);
-          joined.set(value, pending.length);
-          const { frames, rest } = splitJpegs(joined);
-          pending = rest.length > 3_000_000 ? new Uint8Array(0) : rest; // un cuadro roto no crece sin fin
-          const last = frames.at(-1);
-          if (last && Date.now() - lastSent >= 1000 / fps) {
-            lastSent = Date.now();
-            port.postMessage({ frame: bytesToBase64(last) });
-          }
-        }
-        port.postMessage({ error: 'Se cortó el video.' });
-      } catch {
-        if (!ac.signal.aborted) port.postMessage({ error: 'Miguel no responde.' });
-      } finally {
-        streams--;
-      }
-    })();
+    const v: Viewer = { port, fps, last: 0 };
+    feed.viewers.add(v);
+    joined = { key: path, v };
   });
 }
 
