@@ -190,7 +190,7 @@ describe('video de Miguel en los cuadros de Gavriel', () => {
     const { createMiguelVideoSwap } = await import('../../src/content/miguel-video-swap');
     const proto = HTMLCanvasElement.prototype as unknown as { getContext: unknown };
     const real = proto.getContext;
-    proto.getContext = () => ({ drawImage() {} }); // happy-dom no trae canvas 2D
+    proto.getContext = () => ({ drawImage() {}, transferFromImageBitmap() {} }); // happy-dom no trae canvas 2D
     document.body.innerHTML = tile(2) + tile(3, false);
     const swap = createMiguelVideoSwap({ accountNumber: () => '0100', configured: async () => true });
     swap.setEnabled(true);
@@ -207,7 +207,7 @@ describe('video de Miguel en los cuadros de Gavriel', () => {
     const { createMiguelVideoSwap } = await import('../../src/content/miguel-video-swap');
     const proto = HTMLCanvasElement.prototype as unknown as { getContext: unknown };
     const real = proto.getContext;
-    proto.getContext = () => ({ drawImage() {} });
+    proto.getContext = () => ({ drawImage() {}, transferFromImageBitmap() {} });
     // Gavriel arma 4 cuadros aunque el grabador tenga 8 canales
     const slots = [1, 2, 3, 4].map((n) => `<div class="min-w-0 size-full min-h-0">${tile(n)}</div>`).join('');
     document.body.innerHTML = `<div id="grid">${slots}</div>`;
@@ -229,7 +229,7 @@ describe('video de Miguel en los cuadros de Gavriel', () => {
     const { createMiguelVideoSwap } = await import('../../src/content/miguel-video-swap');
     const proto = HTMLCanvasElement.prototype as unknown as { getContext: unknown };
     const real = proto.getContext;
-    proto.getContext = () => ({ drawImage() {} });
+    proto.getContext = () => ({ drawImage() {}, transferFromImageBitmap() {} });
     document.body.innerHTML = tile(1);
     const swap = createMiguelVideoSwap({ accountNumber: () => '0100', configured: async () => true });
     swap.setEnabled(true);
@@ -261,7 +261,7 @@ describe('video de Miguel en los cuadros de Gavriel', () => {
     const { createMiguelVideoSwap } = await import('../../src/content/miguel-video-swap');
     const proto = HTMLCanvasElement.prototype as unknown as { getContext: unknown };
     const real = proto.getContext;
-    proto.getContext = () => ({ drawImage() {} });
+    proto.getContext = () => ({ drawImage() {}, transferFromImageBitmap() {} });
     document.body.innerHTML = '<button>Ver cámaras</button>';
     const swap = createMiguelVideoSwap({ accountNumber: () => '0100', configured: async () => true });
     const key = (init: KeyboardEventInit) => swap.onKey(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
@@ -334,7 +334,7 @@ describe('video de Miguel: grabadores en las cuentas de video', () => {
     const { createMiguelVideoSwap } = await import('../../src/content/miguel-video-swap');
     const proto = HTMLCanvasElement.prototype as unknown as { getContext: unknown };
     const real = proto.getContext;
-    proto.getContext = () => ({ drawImage() {} });
+    proto.getContext = () => ({ drawImage() {}, transferFromImageBitmap() {} });
     const cell = (label: string) => `<div class="min-w-0"><div class="relative min-h-0 flex-1"><video></video><div><span class="truncate">${label}</span><span>EN VIVO</span></div></div></div>`;
     document.body.innerHTML = `<div id="grid">${[1, 2].map((n) => cell(`1478 · Canal ${n}`)).join('')}${[1, 2].map((n) => cell(`1478 Picone Gabriela (S-C) · Canal ${n}`)).join('')}</div>`;
     const swap = createMiguelVideoSwap({ accountNumber: () => '1478', configured: async () => true });
@@ -354,14 +354,14 @@ describe('video de Miguel en los cuadros en reposo', () => {
     const { createMiguelVideoSwap } = await import('../../src/content/miguel-video-swap');
     const proto = HTMLCanvasElement.prototype as unknown as { getContext: unknown };
     const real = proto.getContext;
-    proto.getContext = () => ({ drawImage() {} });
+    proto.getContext = () => ({ drawImage() {}, transferFromImageBitmap() {} });
     const btn = (label: string) => `<button class="flex min-h-16"><svg></svg><span class="line-clamp-2">${label}</span></button>`;
     document.body.innerHTML = `<div class="gap-1">${btn('1478 · Canal 1')}${btn('1478 · Canal 2')}${btn('1478 Picone Gabriela (S-C) · Canal 1')}</div>`;
     const swap = createMiguelVideoSwap({ accountNumber: () => '1478', configured: async () => true });
     swap.setEnabled(true);
     swap.scan();
     expect(await until(() => streams.length === 2)).toBe(true);
-    expect(streams.map((x) => `${x.serial}:${x.channel}:${x.fps}:${x.mini}`).sort()).toEqual(['K266:1:4:true', 'K266:2:4:true']); // perfil liviano de Miguel
+    expect(streams.map((x) => `${x.serial}:${x.channel}:${x.fps}:${x.mini}`).sort()).toEqual(['K266:1:4:false', 'K266:2:4:false']); // siempre calidad completa (decisión del usuario, 13/12/2026)
     swap.setEnabled(false);
     expect(document.querySelectorAll('.gv-mgv-idle').length).toBe(0);
     proto.getContext = real;

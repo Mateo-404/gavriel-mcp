@@ -94,3 +94,31 @@ export function subscribeChanges(onChange: () => void, onLive: (live: boolean) =
     port?.disconnect();
   };
 }
+
+/**
+ * Pinta cuadros en un canvas. Con `bitmaprenderer` el cuadro decodificado pasa al canvas sin copiarse
+ * (`transferFromImageBitmap`); si no está, se dibuja con 2D. Devuelve null si el canvas no da contexto.
+ * Cierra el cuadro en ambos casos.
+ */
+export function framePainter(canvas: HTMLCanvasElement): ((bmp: ImageBitmap) => void) | null {
+  const fit = (bmp: ImageBitmap): void => {
+    if (canvas.width !== bmp.width || canvas.height !== bmp.height) {
+      canvas.width = bmp.width;
+      canvas.height = bmp.height;
+    }
+  };
+  const br = canvas.getContext('bitmaprenderer');
+  if (br) {
+    return (bmp) => {
+      fit(bmp);
+      br.transferFromImageBitmap(bmp); // el cuadro queda del canvas (cero copias)
+    };
+  }
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  return (bmp) => {
+    fit(bmp);
+    ctx.drawImage(bmp, 0, 0);
+    bmp.close();
+  };
+}

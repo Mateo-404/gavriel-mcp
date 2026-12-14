@@ -22,9 +22,10 @@
  */
 import { ATTR } from '../shared/html-attrs';
 import { type Recorder, parseEquipos, recorderFor, recordersOf, videoAccountsOf } from '../shared/miguel';
-import { miguel, streamFrames } from './miguel-client';
+import { miguel, framePainter, streamFrames } from './miguel-client';
 import { type Wall, type WallCamera, openWall } from './miguel-wall';
 import { guard, watchDom } from './runtime';
+import { isPopoutButton, markPopout, takePopout } from '../shared/popout-wall';
 
 const FPS = 8;
 const MAX_CHANNELS = 16; // tope de cuadros en la grilla (cada uno es un video decodificándose)
@@ -111,19 +112,14 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
     const canvas = document.createElement('canvas');
     canvas.className = IDLE;
     canvas.setAttribute(ATTR.hint, '');
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    const paint = framePainter(canvas);
+    if (!paint) return;
     const stopFrames = streamFrames(
       serial,
       channel,
       IDLE_FPS,
       (bmp) => {
-        if (canvas.width !== bmp.width || canvas.height !== bmp.height) {
-          canvas.width = bmp.width;
-          canvas.height = bmp.height;
-        }
-        ctx.drawImage(bmp, 0, 0);
-        bmp.close();
+        paint(bmp);
         if (!canvas.isConnected) {
           button.append(canvas); // recién con el primer cuadro: si Miguel no entrega nada, queda el botón de Gavriel
           button.setAttribute(ATTR.miguelVideo, '');
@@ -133,7 +129,6 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
         failedUntil.set(`${serial}:${channel}`, Date.now() + RETRY_MS);
         release(button);
       },
-      true, // cuadro en reposo, chico y a 4 cuadros/s: perfil liviano de Miguel
     );
     feeds.set(button, {
       video: button as unknown as HTMLVideoElement,
@@ -212,14 +207,15 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
     return !!all;
   };
 
-  const openFor = async (n: string): Promise<void> => {
+  /** `here`: la cuenta tiene que seguir abierta en esta pestaña (en la ventana de cámaras no hay cuenta en pantalla). */
+  const openFor = async (n: string, here = true): Promise<void> => {
     if (opening || wall) return;
     opening = true;
     try {
       if (!(await configured())) return void gavrielAll();
       const recs = account === n && recorders !== undefined ? recorders : await fetchRecorders(n);
       if (account === n) recorders = recs;
-      if (!recs.length || accountNumber() !== n) return void gavrielAll(); // sin Miguel para esta cuenta: queda el de Gavriel
+      if (!recs.length || (here && accountNumber() !== n)) return void gavrielAll(); // sin Miguel para esta cuenta: queda el de Gavriel
       // Todas las cámaras de todos los grabadores (con varios, el rótulo lleva el nombre del grabador)
       const cameras: WallCamera[] = recs.flatMap((r) => Array.from({ length: r.channels }, (_, i) => ({ serial: r.serial, channel: i + 1, label: recs.length > 1 ? `${r.name || r.serial} · Cámara ${i + 1}` : `Cámara ${i + 1}` }))).slice(0, MAX_CHANNELS);
       releaseAll(); // los cuadros de Gavriel sueltan el video: no se baja dos veces
@@ -275,6 +271,17 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
       },
     });
   };
+
+  /** «Abrir en otra ventana» en la cuenta: se anota el número para que la ventana nueva abra la pared (Gavriel la abre igual). */
+  const notePopout = guard('miguel-popout', (event: MouseEvent): void => {
+    const n = accountNumber();
+    if (!n || !isPopoutButton(event.target instanceof Element ? event.target : null)) return;
+    try {
+      markPopout(localStorage, n, Date.now());
+    } catch {
+      /* sin localStorage */
+    }
+  });
 
   const scan = guard('miguel-video', (): void => {
     if (!enabled) return;
@@ -341,9 +348,18 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
       if (on && !stopWatch) {
         stopWatch = watchDom(scan, { delayMs: 300, fallbackMs: 5000, name: 'miguel-video' });
         document.addEventListener('visibilitychange', scan);
+        document.addEventListener('click', notePopout, true);
+        try {
+          // ¿Esta es la ventana de cámaras que abrió «Abrir en otra ventana»? Entonces, la pared de Miguel de esa cuenta
+          const n = takePopout(localStorage, Date.now(), location.pathname, location.search);
+          if (n) void openFor(n, false);
+        } catch {
+          /* sin localStorage: queda la ventana de Gavriel */
+        }
       } else if (!on && stopWatch) {
         stopWatch();
         document.removeEventListener('visibilitychange', scan);
+        document.removeEventListener('click', notePopout, true);
         stopWatch = null;
         wall?.close();
         releaseAll();
