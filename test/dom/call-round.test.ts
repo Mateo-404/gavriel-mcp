@@ -315,3 +315,17 @@ describe('ronda de llamadas (DOM)', () => {
     });
   });
 });
+
+describe('casilla de la ronda: ubicación', () => {
+  test('con la tarjeta de Gavriel va al final del grupo de botones de la derecha', () => {
+    document.body.innerHTML = '<section><p id="h">Contactos de emergencia</p></section>';
+    const section = document.querySelector('section')!;
+    const card = document.createElement('div');
+    card.innerHTML = '<div class="row" style="display:flex"><span class="ico"><svg></svg></span><div class="info">Ana</div><div class="actions" style="display:flex"><span>1</span><button aria-label="Llamar"></button><a href="#">wa</a></div></div>';
+    section.append(card);
+    round.paint([{ name: 'Ana', button: card.querySelector('button')!, card }], document.getElementById('h')!);
+    const actions = card.querySelector('.actions')!;
+    expect(actions.lastElementChild?.className).toBe('gv-round-check');
+    expect(card.querySelector('.row')!.firstElementChild?.className).toBe('ico'); // la izquierda queda como en Gavriel
+  });
+});
