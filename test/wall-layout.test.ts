@@ -22,11 +22,17 @@ describe('pared: sin video y filas justificadas', () => {
     for (const a of p) {
       expect(a.x + a.w).toBeLessThanOrEqual(W + 1);
       expect(a.y + a.h).toBeLessThanOrEqual(H + 1);
-      expect(Math.abs(a.w / a.h - ratios[a.index]!)).toBeLessThan(0.03); // forma propia: sin recorte
+      const k = a.w / a.h / ratios[a.index]!;
+      expect(k).toBeGreaterThan(1 / 1.21); // recorte de borde acotado al 20 %
+      expect(k).toBeLessThan(1.21);
       for (const b of p) if (a !== b) expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true);
     }
     const area = p.reduce((s, a) => s + a.w * a.h, 0);
-    expect(area / (W * H)).toBeGreaterThan(0.7);
+    expect(area / (W * H)).toBeGreaterThan(0.9); // casi toda la pantalla con video
+    // caso de la 3219: 8 de 16:9, una ancha y tres más angostas
+    const mix = justify([...Array.from({ length: 8 }, () => 16 / 9), 1.36, 0.73, 0.73, 0.73], W, H, 4);
+    expect(Math.max(...mix.map((a) => a.y + a.h))).toBeLessThanOrEqual(H);
+    expect(mix.reduce((s, a) => s + a.w * a.h, 0) / (W * H)).toBeGreaterThan(0.85);
     expect(justify([16 / 9], W, H)[0]!.h).toBeGreaterThan(990); // una sola llena el alto
     expect(justify([], W, H)).toEqual([]);
   });

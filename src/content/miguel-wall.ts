@@ -166,7 +166,10 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
   const visibleCells = (): Cell[] => (focused ? [focused] : cells.filter((c) => c.shown));
   const layout = (): void => {
     const visible = visibleCells();
-    const place = justify(visible.map((c) => c.ratio), grid.clientWidth || window.innerWidth, grid.clientHeight || window.innerHeight - 40, GAP);
+    // El espacio real: la ventana menos la barra de arriba (la grilla puede no estar medida todavía)
+    const w = grid.clientWidth || root.clientWidth || window.innerWidth;
+    const h = Math.min(grid.clientHeight || Infinity, (root.clientHeight || window.innerHeight) - head.offsetHeight);
+    const place = justify(visible.map((c) => c.ratio), w, h, GAP);
     for (const c of cells) c.figure.hidden = true;
     place.forEach((p) => {
       const c = visible[p.index]!;
@@ -207,6 +210,7 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
     closed = true;
     for (const c of cells) stopCell(c);
     clearTimeout(emptyTimer);
+    ro?.disconnect();
     document.removeEventListener('visibilitychange', onVisibility);
     document.removeEventListener('fullscreenchange', onFullscreen);
     window.removeEventListener('resize', layout);
@@ -222,7 +226,10 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
   // Esc con pantalla completa: Chrome sale de la pantalla completa y no entrega la tecla; la pared se cierra con ella
   const onFullscreen = (): void => {
     if (fullscreen && !document.fullscreenElement) close();
+    else requestAnimationFrame(layout); // la pantalla completa cambia el alto
   };
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => layout()) : null;
+  ro?.observe(grid);
   document.addEventListener('visibilitychange', onVisibility);
   document.addEventListener('fullscreenchange', onFullscreen);
   window.addEventListener('resize', layout);

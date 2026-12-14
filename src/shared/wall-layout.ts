@@ -30,33 +30,47 @@ export interface Placed {
   h: number;
 }
 
-/** Reparte `ratios` (ancho/alto de cada cámara, en orden) en filas justificadas dentro de `width`×`height`. */
-export function justify(ratios: readonly number[], width: number, height: number, gap = 4): Placed[] {
+/** Cuánto puede deformarse el cuadro respecto de la forma del video (se recorta el borde con object-fit: cover): 20 %. */
+export const MAX_STRETCH = 1.2;
+
+/**
+ * Reparte `ratios` (ancho/alto de cada cámara, en orden) en filas justificadas dentro de `width`×`height`. Cada fila tiene
+ * un solo alto; si sobra espacio, las filas crecen y se estiran hasta llenar ancho y alto, recortando como mucho
+ * `stretch` (20 %) del borde de cada cámara. Se prueban todas las cantidades de filas y gana la de más superficie de video.
+ */
+export function justify(ratios: readonly number[], width: number, height: number, gap = 4, stretch = MAX_STRETCH): Placed[] {
   const n = ratios.length;
   if (!n || width <= 0 || height <= 0) return [];
-  let best: { rows: number[][]; scale: number; area: number } | null = null;
+  let best: { rows: number[][]; heights: number[]; area: number } | null = null;
   for (let k = 1; k <= n; k++) {
-    // Partir en k filas seguidas con sumas de forma lo más parejas posible (programación dinámica sobre el máximo)
     const rows = balancedRows(ratios, k);
-    const heights = rows.map((r) => (width - gap * (r.length - 1)) / r.reduce((s, i) => s + ratios[i]!, 0));
-    const total = heights.reduce((s, h) => s + h, 0);
-    const scale = Math.min(1, (height - gap * (k - 1)) / total);
-    if (scale <= 0) continue;
-    const area = rows.reduce((s, r, ri) => s + r.reduce((a, i) => a + ratios[i]! * (heights[ri]! * scale) ** 2, 0), 0);
-    if (!best || area > best.area) best = { rows, scale, area };
+    const sums = rows.map((r) => r.reduce((s, i) => s + ratios[i]!, 0));
+    // Alto de cada fila para llenar el ancho con la forma real; después todo a escala para entrar en el alto…
+    let heights = rows.map((r, ri) => (width - gap * (r.length - 1)) / sums[ri]!);
+    const free = height - gap * (k - 1);
+    if (free <= 0) continue;
+    let total = heights.reduce((s, h) => s + h, 0);
+    heights = heights.map((h) => (h * Math.min(1, free / total)));
+    // …y si sobra alto, las filas crecen (hasta el tope de recorte) para llenarlo
+    total = heights.reduce((s, h) => s + h, 0);
+    heights = heights.map((h) => h * Math.min(stretch, free / total));
+    const area = rows.reduce((s, r, ri) => s + heights[ri]! * Math.min(width - gap * (r.length - 1), sums[ri]! * heights[ri]! * stretch), 0);
+    if (!best || area > best.area + 1) best = { rows, heights, area };
   }
   if (!best) return [];
-  const { rows, scale } = best;
-  const heights = rows.map((r) => ((width - gap * (r.length - 1)) / r.reduce((s, i) => s + ratios[i]!, 0)) * scale);
+  const { rows, heights } = best;
   const used = heights.reduce((s, h) => s + h, 0) + gap * (rows.length - 1);
   let y = Math.max(0, (height - used) / 2);
   const out: Placed[] = [];
   rows.forEach((r, ri) => {
     const h = heights[ri]!;
-    const rowW = r.reduce((s, i) => s + ratios[i]! * h, 0) + gap * (r.length - 1);
+    const room = width - gap * (r.length - 1);
+    const natural = r.reduce((s, i) => s + ratios[i]! * h, 0);
+    const f = Math.max(1 / stretch, Math.min(stretch, room / natural)); // estirar (o achicar) la fila hasta llenar el ancho
+    const rowW = natural * f + gap * (r.length - 1);
     let x = Math.max(0, (width - rowW) / 2);
     for (const i of r) {
-      const w = ratios[i]! * h;
+      const w = ratios[i]! * h * f;
       out.push({ index: i, x: Math.round(x), y: Math.round(y), w: Math.floor(w), h: Math.floor(h) });
       x += w + gap;
     }

@@ -60,10 +60,10 @@ html[data-gv-mgc-open] .app-rail-item.active:not(.gv-mgc-nav)::before, html[data
 .gv-wall-hint { margin-left: auto; font-size: 12px; color: #9a9a9a; }
 .gv-wall-back { font: inherit; font-size: 13px; font-weight: 600; padding: 4px 12px; border-radius: 8px; border: 1px solid #383838; background: transparent; color: inherit; cursor: pointer; }
 .gv-wall-back:hover { background: #262626; }
-.gv-wall-grid { position: relative; flex: 1; min-height: 0; background: #000; }
+.gv-wall-grid { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #000; }
 .gv-wall-cell { position: absolute; margin: 0; min-width: 0; min-height: 0; overflow: hidden; background: #000; cursor: pointer; }
 .gv-wall-cell[hidden] { display: none; }
-.gv-wall-cell canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
+.gv-wall-cell canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .gv-wall-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #9a9a9a; font-size: 14px; }
 .gv-wall-empty[hidden] { display: none; }
 .gv-wall-cell figcaption { position: absolute; left: 8px; top: 6px; padding: 1px 8px; border-radius: 4px; background: rgba(0, 0, 0, .55); font-size: 12px; font-weight: 600; pointer-events: none; }
