@@ -12,6 +12,9 @@
  *   cuyo grabador Miguel no tiene se queda con el video de Gavriel (no se adivina). Se hace siempre, en todas las cuentas.
  * - Gavriel solo arma cuadros para las cámaras que tiene cargadas (4 de 8 en el mismo grabador): al ver todas, los canales del
  *   grabador de Miguel que le faltan se agregan al final de su grilla como cuadros propios (`.gv-mgv-extra`, mismo tamaño).
+ * - Cuadros en reposo: Gavriel muestra un botón «1478 · Canal 1» con ▶ y sin `<video>` hasta que se lo aprieta. Adentro se
+ *   pinta el video de Miguel en un canvas propio (`.gv-mgv-idle`, sin capturar el clic: apretarlo sigue abriendo el de
+ *   Gavriel, que a su vez se reemplaza). Así la columna se ve en vivo con Miguel siempre, sin apretar nada.
  * - Con la pestaña oculta se corta el video de Miguel (no se baja nada que nadie mira) y vuelve al mostrarla.
  * - F (fuera de un campo, sin diálogo) abre la pared de cámaras (miguel-wall.ts): todas las cámaras del grabador de la cuenta a
  *   pantalla completa con el video de Miguel; F de nuevo o Esc vuelven. Si Miguel no tiene el grabador o no responde, aprieta
@@ -27,6 +30,8 @@ const FPS = 8;
 const MAX_CHANNELS = 16; // tope de cuadros en la grilla (cada uno es un video decodificándose)
 const RETRY_MS = 30_000;
 const EXTRA = 'gv-mgv-extra';
+const IDLE = 'gv-mgv-idle';
+const IDLE_FPS = 4;
 /** Rótulo de Gavriel de un cuadro: «33501 · Canal 2» (en su propio span; el texto del cuadro lo pega con el de la cuenta). */
 const LABEL = /·\s*Canal\s+(\d{1,2})$/;
 
@@ -99,6 +104,44 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
   const releaseAll = (): void => {
     for (const tile of [...feeds.keys()]) release(tile);
     removeExtras();
+  };
+
+  /** Video de Miguel dentro de un botón en reposo de Gavriel. */
+  const attachIdle = (button: HTMLElement, channel: number, serial: string): void => {
+    const canvas = document.createElement('canvas');
+    canvas.className = IDLE;
+    canvas.setAttribute(ATTR.hint, '');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const stopFrames = streamFrames(
+      serial,
+      channel,
+      IDLE_FPS,
+      (bmp) => {
+        if (canvas.width !== bmp.width || canvas.height !== bmp.height) {
+          canvas.width = bmp.width;
+          canvas.height = bmp.height;
+        }
+        ctx.drawImage(bmp, 0, 0);
+        bmp.close();
+        if (!canvas.isConnected) {
+          button.append(canvas); // recién con el primer cuadro: si Miguel no entrega nada, queda el botón de Gavriel
+          button.setAttribute(ATTR.miguelVideo, '');
+        }
+      },
+      () => {
+        failedUntil.set(`${serial}:${channel}`, Date.now() + RETRY_MS);
+        release(button);
+      },
+    );
+    feeds.set(button, {
+      video: button as unknown as HTMLVideoElement,
+      stop: () => {
+        stopFrames();
+        canvas.remove();
+        button.removeAttribute(ATTR.miguelVideo);
+      },
+    });
   };
 
   /** Cuadro propio para un canal que Gavriel no armó: mismo hueco en la grilla y rótulo «… · Canal N» con «EN VIVO». */
@@ -243,14 +286,19 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
       failedUntil.clear();
     }
     // Cuadros que ya no están, que cambiaron de video o que pasaron a grabación: se sueltan
-    for (const [tile, f] of feeds) if (!tile.isConnected || !f.video.isConnected || f.video.parentElement !== tile || !isLive(tile)) release(tile);
+    for (const [tile, f] of feeds) {
+      if (tile.tagName === 'BUTTON') {
+        if (!tile.isConnected || !channelOf(tile)) release(tile);
+      } else if (!tile.isConnected || !f.video.isConnected || f.video.parentElement !== tile || !isLive(tile)) release(tile);
+    }
     if (!n) return;
     const liveTiles = (): (readonly [HTMLVideoElement, HTMLElement])[] =>
       [...document.querySelectorAll<HTMLVideoElement>('video')]
         .map((v) => [v, tileOf(v)] as const)
         .filter((x): x is readonly [HTMLVideoElement, HTMLElement] => !!x[1] && isLive(x[1]));
     const tiles = liveTiles();
-    if (!tiles.length) return;
+    const idle = [...document.querySelectorAll<HTMLButtonElement>('button')].filter((b) => !!channelOf(b) && !b.querySelector('video') && !b.closest('.gv-wall'));
+    if (!tiles.length && !idle.length) return;
     if (recorders === undefined) {
       if (!loading) void configured().then((yes) => (yes ? loadRecorders(n) : void (recorders = [])));
       return;
@@ -258,7 +306,7 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
     if (!recorders.length) return;
     // Cada cuadro de Gavriel, con su grabador de Miguel según el rótulo (los agregados ya traen el suyo)
     const native = tiles.filter(([, t]) => !t.classList.contains(EXTRA));
-    const prefixes = native.map(([, t]) => labelOf(t)?.prefix ?? '');
+    const prefixes = [...native.map(([, t]) => labelOf(t)?.prefix ?? ''), ...idle.map((b) => labelOf(b)?.prefix ?? '')];
     const recOf = (tile: HTMLElement): Recorder | null => {
       if (tile.classList.contains(EXTRA)) return recorders!.find((r) => r.serial === tile.dataset.serial) ?? null;
       return recorderFor(labelOf(tile)?.prefix ?? '', recorders!, prefixes);
@@ -266,8 +314,17 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
     // Los canales que Gavriel no armó: solo si todos sus cuadros son de un mismo grabador de Miguel
     const groups = new Set(native.map(([, t]) => recOf(t)?.serial ?? ''));
     const only = groups.size === 1 ? recorders.find((r) => groups.has(r.serial)) : undefined;
-    if (only) fillGrid(native, only);
+    if (only && native.length) fillGrid(native, only);
     else removeExtras();
+    let budget = MAX_CHANNELS - feeds.size;
+    for (const button of idle) {
+      if (feeds.has(button) || budget <= 0) continue;
+      const rec = recOf(button);
+      const channel = channelOf(button);
+      if (!rec || !channel || channel > rec.channels || (failedUntil.get(`${rec.serial}:${channel}`) ?? 0) > Date.now()) continue;
+      attachIdle(button, channel, rec.serial);
+      budget--;
+    }
     for (const [video, tile] of liveTiles()) {
       if (feeds.has(tile)) continue;
       const rec = recOf(tile);

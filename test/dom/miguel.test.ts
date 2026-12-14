@@ -100,6 +100,22 @@ describe('pestaña Miguel en la cuenta', () => {
 });
 
 describe('mensajería en el menú lateral', () => {
+  test('otro ítem del menú cierra la Mensajería aunque la ruta no cambie (abierta desde el panel → «Panel»)', async () => {
+    document.body.innerHTML = `<nav aria-label="Navegación principal" class="app-rail"><a href="/monitoring-panel" class="app-rail-item relative"><span>Panel</span></a><a href="/x" class="app-rail-item relative">x</a></nav><div class="layout-content"></div>`;
+    const chat = createMiguelChat({ configured: async () => true });
+    chat.setEnabled(true);
+    chat.scan();
+    expect(await until(() => !!document.querySelector('.gv-mgc-nav'))).toBe(true);
+    document.querySelector<HTMLElement>('.gv-mgc-nav')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    expect(document.documentElement.hasAttribute('data-gv-mgc-open')).toBe(true);
+    const panelLink = document.querySelector<HTMLAnchorElement>('a[href="/monitoring-panel"]')!;
+    panelLink.addEventListener('click', (e) => e.preventDefault()); // happy-dom no navega
+    panelLink.querySelector('span')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    expect(document.documentElement.hasAttribute('data-gv-mgc-open')).toBe(false);
+    expect(document.querySelector('.gv-mgc-nav')!.classList.contains('active')).toBe(false);
+    chat.setEnabled(false);
+  });
+
   test('ítem con el estilo de Gavriel; abre canales, mensajes agrupados, manda con Enter, marca visto; Esc cierra', async () => {
     document.body.innerHTML = `<nav aria-label="Navegación principal" class="app-rail"><a href="/" class="app-rail-item relative active"><i class="pi pi-home"></i><span class="app-rail-label">Inicio</span></a><a href="/x" class="app-rail-item relative"><i class="pi pi-map"></i><span class="app-rail-label">Mapa</span></a></nav>`;
     const chat = createMiguelChat({ configured: async () => true });
@@ -318,6 +334,25 @@ describe('video de Miguel: grabadores en las cuentas de video', () => {
     expect(streams.map((x) => `${x.serial}:${x.channel}`).sort()).toEqual(['K266:1', 'K266:2']);
     expect(document.querySelectorAll('.gv-mgv-extra').length).toBe(0); // hay cuadros de otro grabador: no se agregan canales
     swap.setEnabled(false);
+    proto.getContext = real;
+  });
+});
+
+describe('video de Miguel en los cuadros en reposo', () => {
+  test('pinta Miguel dentro de los botones «1478 · Canal N» de su grabador, sin tocar los de otro', async () => {
+    const { createMiguelVideoSwap } = await import('../../src/content/miguel-video-swap');
+    const proto = HTMLCanvasElement.prototype as unknown as { getContext: unknown };
+    const real = proto.getContext;
+    proto.getContext = () => ({ drawImage() {} });
+    const btn = (label: string) => `<button class="flex min-h-16"><svg></svg><span class="line-clamp-2">${label}</span></button>`;
+    document.body.innerHTML = `<div class="gap-1">${btn('1478 · Canal 1')}${btn('1478 · Canal 2')}${btn('1478 Picone Gabriela (S-C) · Canal 1')}</div>`;
+    const swap = createMiguelVideoSwap({ accountNumber: () => '1478', configured: async () => true });
+    swap.setEnabled(true);
+    swap.scan();
+    expect(await until(() => streams.length === 2)).toBe(true);
+    expect(streams.map((x) => `${x.serial}:${x.channel}:${x.fps}`).sort()).toEqual(['K266:1:4', 'K266:2:4']);
+    swap.setEnabled(false);
+    expect(document.querySelectorAll('.gv-mgv-idle').length).toBe(0);
     proto.getContext = real;
   });
 });

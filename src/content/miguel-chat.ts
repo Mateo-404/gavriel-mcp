@@ -831,6 +831,15 @@ export function createMiguelChat({ configured }: Deps): MiguelChat {
     document.body.append(panel);
     window.addEventListener('keydown', onKeyListener, true); // por si el teclado de la extensión está apagado
     openedAt = location.pathname;
+    // Cualquier otro ítem del menú (o el logo) cierra la Mensajería y deja que Gavriel navegue: si ya estaba en esa ruta
+    // (abrí la Mensajería desde el panel y aprieto «Panel»), la ruta no cambia y sin esto el panel quedaba encima.
+    const onNav = (e: MouseEvent): void => {
+      const a = e.target instanceof Element ? e.target.closest('a[href], button') : null;
+      if (!a || a.closest(`.${NAV_CLASS}`) || panel?.contains(a)) return;
+      if (a.closest(`${RAIL}, .layout-topbar`)) close();
+    };
+    document.addEventListener('click', onNav, true);
+    panelCleanups.push(() => document.removeEventListener('click', onNav, true));
     const item = navItem();
     item?.classList.add('active');
     item?.setAttribute('aria-expanded', 'true');
