@@ -8,7 +8,7 @@ type Rt = { sendMessage: unknown; connect: unknown };
 const runtime = (globalThis as unknown as { chrome: { runtime: Rt } }).chrome.runtime;
 const original = { sendMessage: runtime.sendMessage, connect: runtime.connect };
 let sent: { method: string; path: string; body?: unknown }[] = [];
-let streams: { serial: string; channel: number; fps: number }[] = [];
+let streams: { serial: string; channel: number; fps: number; mini?: boolean }[] = [];
 let disconnected = 0;
 
 const DATA: Record<string, unknown> = {
@@ -44,7 +44,7 @@ beforeEach(() => {
   runtime.connect = () => ({
     onMessage: { addListener(fn: (m: unknown) => void) { frameSinks.push(fn); } },
     onDisconnect: { addListener() {} },
-    postMessage: (m: { serial: string; channel: number; fps: number }) => streams.push(m),
+    postMessage: (m: { serial: string; channel: number; fps: number; mini?: boolean }) => streams.push(m),
     disconnect: () => disconnected++,
   });
 });
@@ -197,7 +197,7 @@ describe('video de Miguel en los cuadros de Gavriel', () => {
     swap.scan();
     expect(await until(() => streams.length > 0)).toBe(true);
     expect(sent.map((x) => x.path)).toContain('/api/dispositivos/cuenta/0100');
-    expect(streams).toEqual([{ serial: 'NVR1', channel: 2, fps: 8 }]); // el canal 3 está en grabación: queda Gavriel
+    expect(streams).toEqual([{ serial: 'NVR1', channel: 2, fps: 8, mini: false }]); // el canal 3 está en grabación: queda Gavriel
     swap.setEnabled(false);
     expect(disconnected).toBe(1);
     proto.getContext = real;
@@ -276,7 +276,7 @@ describe('video de Miguel en los cuadros de Gavriel', () => {
     // 2: esa sola (se cierran las otras tres y se reabre la elegida con más cuadros por segundo)
     expect(key({ key: '2', code: 'Digit2' })).toBe(true);
     expect(document.querySelectorAll<HTMLElement>('.gv-wall-cell:not([hidden])').length).toBe(1);
-    expect(streams.at(-1)).toEqual({ serial: 'NVR1', channel: 2, fps: 10 });
+    expect(streams.at(-1)).toEqual({ serial: 'NVR1', channel: 2, fps: 10, mini: false });
     // Esc: vuelve a la pared; F: cierra todo
     expect(key({ key: 'Escape', code: 'Escape' })).toBe(true);
     expect(document.querySelectorAll('.gv-wall-cell:not([hidden])').length).toBe(4);
@@ -361,7 +361,7 @@ describe('video de Miguel en los cuadros en reposo', () => {
     swap.setEnabled(true);
     swap.scan();
     expect(await until(() => streams.length === 2)).toBe(true);
-    expect(streams.map((x) => `${x.serial}:${x.channel}:${x.fps}`).sort()).toEqual(['K266:1:4', 'K266:2:4']);
+    expect(streams.map((x) => `${x.serial}:${x.channel}:${x.fps}:${x.mini}`).sort()).toEqual(['K266:1:4:true', 'K266:2:4:true']); // perfil liviano de Miguel
     swap.setEnabled(false);
     expect(document.querySelectorAll('.gv-mgv-idle').length).toBe(0);
     proto.getContext = real;

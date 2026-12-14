@@ -159,6 +159,7 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
         hide(c); // sin conexión: no ocupa lugar mientras reintenta
         c.retry = window.setTimeout(() => startCell(c), retryDelay(c.tries++)); // sin tope: una central reconecta siempre
       },
+      !focused && channels > 4, // con más de 4 cuadros cada uno es chico: perfil liviano; una sola o hasta 4, la calidad completa
     );
   };
 

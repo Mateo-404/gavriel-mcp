@@ -60,6 +60,7 @@ describe('lista cerrada de pedidos a Miguel', () => {
 
   test('video: solo grabador y canal válidos', () => {
     expect(videoPath('DS7108ABC123', 3)).toBe('/api/hpp/mjpeg/DS7108ABC123/3');
+    expect(videoPath('DS7108ABC123', 3, true)).toBe('/api/hpp/mjpeg/DS7108ABC123/3?perfil=mini');
     expect(videoPath('../me', 1)).toBeNull();
     expect(videoPath('ABCD1234', 0)).toBeNull();
     expect(videoPath('ABCD1234', 99)).toBeNull();
