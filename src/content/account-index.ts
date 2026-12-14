@@ -7,6 +7,7 @@
  * refresca cada 24 horas. Va despacio a propósito (3 en paralelo, con pausa y espera ante un 429) para no cargar el
  * servidor de producción, y queda guardado en `chrome.storage.local`. Una sola pestaña lo arma a la vez (candado).
  */
+import { ROTATION_DAYS, contactsDue } from '../shared/contact-rotation';
 import { GAPI_REQUEST_EVENT, GAPI_RESULT_EVENT } from '../shared/constants';
 import { createRpcClient } from '../shared/page-rpc';
 import {
@@ -262,7 +263,8 @@ export function createAccountIndex({ request, store, sleep = defaultSleep, now =
       await store.save({ updatedAt: now(), complete: false, accounts: list, lastAttemptAt: now(), failures: failuresBefore });
       // Retomar: si el armado anterior quedó a medias hace poco, las cuentas que ya tienen contactos no se vuelven a pedir
       const resume = !!previous && !previous.complete && !!previous.lastAttemptAt && now() - previous.lastAttemptAt < RESUME_MS;
-      const pending = resume ? list.filter((a) => a.contacts.length === 0) : list;
+      // Con un índice completo anterior, rotación semanal: solo las cuentas nuevas y una séptima parte (ver contact-rotation.ts)
+      const pending = resume ? list.filter((a) => a.contacts.length === 0) : contactsDue(list, new Set(known.keys()), previous?.complete === true && now() - previous.updatedAt < ROTATION_DAYS * 86_400_000, now());
       progress = { done: list.length - pending.length, total: list.length };
 
       let cursor = 0;
