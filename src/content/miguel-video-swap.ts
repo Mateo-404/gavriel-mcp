@@ -7,8 +7,9 @@
  * - Solo en vivo: si el operador pasa un cuadro a grabación («Hace…»), se suelta y Gavriel reproduce lo suyo.
  * - Si Miguel no responde (o no tiene el grabador o el canal), se suelta el video y vuelve el de Gavriel; se reintenta Miguel
  *   a los 30 s.
- * - El canal sale del rótulo de Gavriel («33501 · Canal 2»); el grabador, de los equipos de Miguel de la cuenta (número de
- *   cuenta de 4 dígitos). Con varios grabadores en Miguel no se adivina: queda el video de Gavriel.
+ * - Grabadores: los de la cuenta Y los de sus cuentas de video (alarma de 4 dígitos + 1: 1478 → 14781, 14782, 14783), como
+ *   hace Miguel. Cada cuadro de Gavriel se asigna por su rótulo («1478 · Canal 2» → el grabador «1478», canal 2); un cuadro
+ *   cuyo grabador Miguel no tiene se queda con el video de Gavriel (no se adivina). Se hace siempre, en todas las cuentas.
  * - Gavriel solo arma cuadros para las cámaras que tiene cargadas (4 de 8 en el mismo grabador): al ver todas, los canales del
  *   grabador de Miguel que le faltan se agregan al final de su grilla como cuadros propios (`.gv-mgv-extra`, mismo tamaño).
  * - Con la pestaña oculta se corta el video de Miguel (no se baja nada que nadie mira) y vuelve al mostrarla.
@@ -17,9 +18,9 @@
  *   «Ver cámaras» de Gavriel como antes. Con la pared abierta los cuadros de Gavriel sueltan el video (no se baja dos veces).
  */
 import { ATTR } from '../shared/html-attrs';
-import { channelCount, parseEquipos, videoRecorders } from '../shared/miguel';
+import { type Recorder, parseEquipos, recorderFor, recordersOf, videoAccountsOf } from '../shared/miguel';
 import { miguel, streamFrames } from './miguel-client';
-import { type Wall, openWall } from './miguel-wall';
+import { type Wall, type WallCamera, openWall } from './miguel-wall';
 import { guard, watchDom } from './runtime';
 
 const FPS = 8;
@@ -29,14 +30,17 @@ const EXTRA = 'gv-mgv-extra';
 /** Rótulo de Gavriel de un cuadro: «33501 · Canal 2» (en su propio span; el texto del cuadro lo pega con el de la cuenta). */
 const LABEL = /·\s*Canal\s+(\d{1,2})$/;
 
-/** Canal del cuadro según su rótulo, o 0. */
-function channelOf(tile: HTMLElement): number {
+/** Rótulo del cuadro partido en grabador y canal («1478 · Canal 2» → «1478», 2), o null. */
+function labelOf(tile: HTMLElement): { prefix: string; channel: number } | null {
   for (const span of tile.querySelectorAll('span')) {
-    const m = LABEL.exec(span.textContent?.trim() ?? '');
-    if (m) return Number(m[1]);
+    const text = span.textContent?.trim() ?? '';
+    const m = LABEL.exec(text);
+    if (m) return { prefix: text.slice(0, m.index).trim(), channel: Number(m[1]) };
   }
-  return 0;
+  return null;
 }
+/** Canal del cuadro según su rótulo, o 0. */
+const channelOf = (tile: HTMLElement): number => labelOf(tile)?.channel ?? 0;
 
 interface Deps {
   accountNumber: () => string | null;
@@ -72,13 +76,13 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
   let enabled = false;
   let stopWatch: (() => void) | null = null;
   let account: string | null = null;
-  /** Grabador de Miguel de la cuenta abierta: undefined = no se sabe todavía; null = no hay uno solo con video. */
-  let recorder: { serial: string; channels: number } | null | undefined;
+  /** Grabadores de Miguel de la cuenta abierta y sus cuentas de video: undefined = no se sabe todavía. */
+  let recorders: Recorder[] | undefined;
   let loading = false;
   let wall: Wall | null = null;
   let opening = false;
   const feeds = new Map<HTMLElement, Feed>();
-  const failedUntil = new Map<number, number>(); // canal → hasta cuándo no reintentar Miguel
+  const failedUntil = new Map<string, number>(); // «serial:canal» → hasta cuándo no reintentar Miguel
 
   const release = (tile: HTMLElement): void => {
     const f = feeds.get(tile);
@@ -98,7 +102,7 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
   };
 
   /** Cuadro propio para un canal que Gavriel no armó: mismo hueco en la grilla y rótulo «… · Canal N» con «EN VIVO». */
-  const extraTile = (channel: number, slot: HTMLElement): HTMLElement => {
+  const extraTile = (channel: number, slot: HTMLElement, name: string): HTMLElement => {
     const tile = document.createElement('div');
     tile.className = `${slot.className} ${EXTRA} gv-mgv-cell`;
     const style = slot.getAttribute('style');
@@ -111,7 +115,7 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
     const caption = document.createElement('div');
     caption.className = 'gv-mgv-cap';
     const label = document.createElement('span');
-    label.textContent = `Miguel · Canal ${channel}`;
+    label.textContent = `${name || 'Miguel'} · Canal ${channel}`;
     const live = document.createElement('span');
     live.textContent = 'EN VIVO';
     caption.append(label, live);
@@ -123,7 +127,8 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
   };
 
   /** Agrega a la grilla de Gavriel los canales del grabador que le faltan; con un solo cuadro (vista de una cámara) no. */
-  const fillGrid = (tiles: readonly (readonly [HTMLVideoElement, HTMLElement])[], channels: number): void => {
+  const fillGrid = (tiles: readonly (readonly [HTMLVideoElement, HTMLElement])[], rec: Recorder): void => {
+    const channels = rec.channels;
     const elements = tiles.map(([, t]) => t);
     let grid = elements[0]?.parentElement ?? null;
     while (grid && elements.filter((t) => grid!.contains(t)).length < 2) grid = grid.parentElement;
@@ -132,24 +137,28 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
     const slot = [...grid.children].find((c): c is HTMLElement => c instanceof HTMLElement && c.contains(elements[0]!)) ?? elements[0]!;
     const have = new Set(elements.map((t) => channelOf(t)));
     for (let ch = 1; ch <= Math.min(channels, MAX_CHANNELS); ch++) {
-      if (have.has(ch) || grid.querySelector(`.${EXTRA}[data-ch="${ch}"]`)) continue;
-      grid.append(extraTile(ch, slot));
+      if (have.has(ch) || grid.querySelector(`.${EXTRA}[data-serial="${rec.serial}"][data-ch="${ch}"]`)) continue;
+      const extra = extraTile(ch, slot, rec.name);
+      extra.dataset.serial = rec.serial;
+      grid.append(extra);
     }
   };
 
-  /** El grabador con video en línea de la cuenta en Miguel (uno solo: con varios no se adivina), o null. */
-  const fetchRecorder = async (n: string): Promise<{ serial: string; channels: number } | null> => {
-    const r = await miguel('GET', `/api/dispositivos/cuenta/${n}`);
-    const recs = r.ok ? videoRecorders(parseEquipos(r.data)).filter((x) => x.online) : [];
-    return recs.length === 1 ? { serial: recs[0]!.serial, channels: channelCount(recs[0]!.modelo) } : null;
+  /** Grabadores con video en línea de la cuenta y de sus cuentas de video en Miguel (cada lista con caché de 2 min). */
+  const fetchRecorders = async (n: string): Promise<Recorder[]> => {
+    const lists = await Promise.all(videoAccountsOf(n).map(async (c) => {
+      const r = await miguel('GET', `/api/dispositivos/cuenta/${c}`);
+      return r.ok ? parseEquipos(r.data) : [];
+    }));
+    return recordersOf(lists);
   };
 
-  const loadRecorder = async (n: string): Promise<void> => {
+  const loadRecorders = async (n: string): Promise<void> => {
     loading = true;
-    const rec = await fetchRecorder(n);
+    const recs = await fetchRecorders(n).catch(() => []);
     loading = false;
     if (account !== n) return;
-    recorder = rec;
+    recorders = recs;
     scan();
   };
 
@@ -164,11 +173,13 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
     opening = true;
     try {
       if (!(await configured())) return void gavrielAll();
-      const rec = account === n && recorder !== undefined ? recorder : await fetchRecorder(n);
-      if (account === n) recorder = rec;
-      if (!rec || accountNumber() !== n) return void gavrielAll(); // sin Miguel para esta cuenta: queda el de Gavriel
+      const recs = account === n && recorders !== undefined ? recorders : await fetchRecorders(n);
+      if (account === n) recorders = recs;
+      if (!recs.length || accountNumber() !== n) return void gavrielAll(); // sin Miguel para esta cuenta: queda el de Gavriel
+      // Todas las cámaras de todos los grabadores (con varios, el rótulo lleva el nombre del grabador)
+      const cameras: WallCamera[] = recs.flatMap((r) => Array.from({ length: r.channels }, (_, i) => ({ serial: r.serial, channel: i + 1, label: recs.length > 1 ? `${r.name || r.serial} · Cámara ${i + 1}` : `Cámara ${i + 1}` }))).slice(0, MAX_CHANNELS);
       releaseAll(); // los cuadros de Gavriel sueltan el video: no se baja dos veces
-      wall = openWall({ serial: rec.serial, channels: Math.min(rec.channels, MAX_CHANNELS), title: `Cuenta ${n}`, onClose: () => ((wall = null), scan()) });
+      wall = openWall({ cameras, title: `Cuenta ${n}`, onClose: () => ((wall = null), scan()) });
     } finally {
       opening = false;
     }
@@ -202,7 +213,7 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
         }
       },
       () => {
-        failedUntil.set(channel, Date.now() + RETRY_MS);
+        failedUntil.set(`${serial}:${channel}`, Date.now() + RETRY_MS);
         release(tile); // vuelve el video de Gavriel
       },
     );
@@ -228,7 +239,7 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
     if (n !== account) {
       releaseAll();
       account = n;
-      recorder = undefined;
+      recorders = undefined;
       failedUntil.clear();
     }
     // Cuadros que ya no están, que cambiaron de video o que pasaron a grabación: se sueltan
@@ -240,17 +251,29 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
         .filter((x): x is readonly [HTMLVideoElement, HTMLElement] => !!x[1] && isLive(x[1]));
     const tiles = liveTiles();
     if (!tiles.length) return;
-    if (recorder === undefined) {
-      if (!loading) void configured().then((yes) => (yes ? loadRecorder(n) : void (recorder = null)));
+    if (recorders === undefined) {
+      if (!loading) void configured().then((yes) => (yes ? loadRecorders(n) : void (recorders = [])));
       return;
     }
-    if (!recorder) return;
-    fillGrid(tiles.filter(([, t]) => !t.classList.contains(EXTRA)), recorder.channels); // los cuadros nuevos no mutan «tiles»
+    if (!recorders.length) return;
+    // Cada cuadro de Gavriel, con su grabador de Miguel según el rótulo (los agregados ya traen el suyo)
+    const native = tiles.filter(([, t]) => !t.classList.contains(EXTRA));
+    const prefixes = native.map(([, t]) => labelOf(t)?.prefix ?? '');
+    const recOf = (tile: HTMLElement): Recorder | null => {
+      if (tile.classList.contains(EXTRA)) return recorders!.find((r) => r.serial === tile.dataset.serial) ?? null;
+      return recorderFor(labelOf(tile)?.prefix ?? '', recorders!, prefixes);
+    };
+    // Los canales que Gavriel no armó: solo si todos sus cuadros son de un mismo grabador de Miguel
+    const groups = new Set(native.map(([, t]) => recOf(t)?.serial ?? ''));
+    const only = groups.size === 1 ? recorders.find((r) => groups.has(r.serial)) : undefined;
+    if (only) fillGrid(native, only);
+    else removeExtras();
     for (const [video, tile] of liveTiles()) {
       if (feeds.has(tile)) continue;
+      const rec = recOf(tile);
       const channel = channelOf(tile);
-      if (!channel || channel > recorder.channels || (failedUntil.get(channel) ?? 0) > Date.now()) continue;
-      attach(tile, video, channel, recorder.serial);
+      if (!rec || !channel || channel > rec.channels || (failedUntil.get(`${rec.serial}:${channel}`) ?? 0) > Date.now()) continue;
+      attach(tile, video, channel, rec.serial);
     }
   });
 

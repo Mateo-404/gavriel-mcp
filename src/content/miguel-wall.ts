@@ -24,9 +24,15 @@ export interface Wall {
   close: () => void;
 }
 
-export interface WallOptions {
+/** Una cámara de la pared: grabador, canal y rótulo. */
+export interface WallCamera {
   serial: string;
-  channels: number;
+  channel: number;
+  label: string;
+}
+
+export interface WallOptions {
+  cameras: readonly WallCamera[];
   title: string;
   onClose: () => void;
 }
@@ -59,6 +65,7 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', tex
 };
 
 interface Cell {
+  serial: string;
   channel: number;
   figure: HTMLElement;
   canvas: HTMLCanvasElement;
@@ -68,7 +75,8 @@ interface Cell {
   tries: number;
 }
 
-export function openWall({ serial, channels, title, onClose }: WallOptions): Wall {
+export function openWall({ cameras, title, onClose }: WallOptions): Wall {
+  const channels = cameras.length;
   const root = make('div', 'gv-wall');
   root.setAttribute(ATTR.hint, '');
   root.setAttribute('role', 'dialog');
@@ -102,7 +110,7 @@ export function openWall({ serial, channels, title, onClose }: WallOptions): Wal
     c.figure.classList.remove('off');
     c.status.textContent = 'Conectando…';
     c.stop = streamFrames(
-      serial,
+      c.serial,
       c.channel,
       wallFps(focused ? 1 : channels, focused === c),
       (bmp) => {
@@ -151,13 +159,13 @@ export function openWall({ serial, channels, title, onClose }: WallOptions): Wal
     }
   };
 
-  for (let ch = 1; ch <= channels; ch++) {
+  for (const cam of cameras) {
     const figure = make('figure', 'gv-wall-cell');
     const canvas = make('canvas');
-    const caption = make('figcaption', '', `Cámara ${ch}`);
+    const caption = make('figcaption', '', cam.label);
     const status = make('div', 'gv-wall-status');
     figure.append(canvas, caption, status);
-    const cell: Cell = { channel: ch, figure, canvas, status, stop: null, retry: undefined, tries: 0 };
+    const cell: Cell = { serial: cam.serial, channel: cam.channel, figure, canvas, status, stop: null, retry: undefined, tries: 0 };
     figure.addEventListener('click', () => focus(focused === cell ? null : cell));
     cells.push(cell);
     grid.append(figure);

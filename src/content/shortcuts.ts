@@ -277,6 +277,10 @@ function main(): void {
       return (id && dataStore.account(id)?.accountNumber) || null;
     },
     configured: miguelConfigured,
+    events: () => {
+      const id = currentAccountId();
+      return id ? dataStore.events(id) : [];
+    },
   }).setEnabled(true);
   miguelVideo.setEnabled(true);
   miguelAccount.setEnabled(true);
