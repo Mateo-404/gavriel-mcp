@@ -13,7 +13,7 @@ import type { AccountEvent } from '../shared/account-events';
 import { lastArmEvent } from '../shared/arm-events';
 import { LOCK_TEXT, type LockState, lockState, panelsOf, parseArming } from '../shared/miguel';
 import { miguel } from './miguel-client';
-import { watchDom } from './runtime';
+import { guard, watchDom } from './runtime';
 
 const REFRESH_MS = 30_000;
 const TITLE = '.layout-topbar h1';
@@ -93,7 +93,7 @@ export function createMiguelLock({ accountNumber, configured, events }: Deps): M
     }
   };
 
-  const scan = (): void => {
+  const scan = guard('miguel-lock', (): void => {
     const n = /\/account-analysis/.test(location.pathname) ? accountNumber() : null;
     if (n !== shownFor) {
       shownFor = n;
@@ -103,8 +103,8 @@ export function createMiguelLock({ accountNumber, configured, events }: Deps): M
     }
     if (!n) return void node?.remove();
     paint();
-    if (!loading && !document.hidden && Date.now() - checkedAt > REFRESH_MS) void load(n);
-  };
+    if (!loading && !document.hidden && Date.now() - checkedAt > REFRESH_MS) load(n).catch(() => {});
+  });
 
   let timer: number | undefined;
   return {
