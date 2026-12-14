@@ -281,10 +281,11 @@ export function createCallRound({ isCalling, accountId, repaint, auto, accountNa
         const input = checkboxFor(contact.card, index);
         if (input.checked !== row.included) input.checked = row.included;
         input.disabled = !row.callable;
-        // A la izquierda, primero en la fila de la tarjeta (antes del ícono), centrada: no se encima con los botones de la derecha
+        // A la derecha, último en el grupo de botones de la tarjeta (1 · teléfono · WhatsApp), alineado con ellos
         const row0 = contact.card.firstElementChild;
-        const host = row0 instanceof HTMLElement && row0 !== input && getComputedStyle(row0).display.includes('flex') ? row0 : contact.card;
-        if (input.parentElement !== host || host.firstElementChild !== input) host.prepend(input);
+        const actions = row0 instanceof HTMLElement ? [...row0.children].reverse().find((c) => c !== input && c instanceof HTMLElement && c.querySelector('button, a, svg')) : undefined;
+        const host = actions instanceof HTMLElement ? actions : contact.card;
+        if (input.parentElement !== host || host.lastElementChild !== input) host.append(input);
       });
       for (const card of [...decorated]) {
         if (seen.has(card)) continue;

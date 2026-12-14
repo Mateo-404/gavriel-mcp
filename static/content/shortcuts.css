@@ -713,7 +713,7 @@ html[data-gv-noanim] .gv-media-pop { transition: none !important; }
 [data-gv-round="once"] { box-shadow: inset 4px 0 0 #eab308, 0 0 0 1px color-mix(in srgb, #eab308 60%, transparent) !important; background-color: color-mix(in srgb, #eab308 12%, transparent) !important; }
 [data-gv-round="twice"] { box-shadow: inset 4px 0 0 #ef4444, 0 0 0 1px color-mix(in srgb, #ef4444 65%, transparent) !important; background-color: color-mix(in srgb, #ef4444 14%, transparent) !important; }
 [data-gv-round="off"] { opacity: 0.5; }
-.gv-round-check { flex: none; align-self: center; width: 18px; height: 18px; margin: 0 2px 0 0; cursor: pointer; accent-color: var(--primary, #a9e6bd); }
+.gv-round-check { flex: none; align-self: center; width: 18px; height: 18px; margin: 0 6px 0 8px; cursor: pointer; accent-color: var(--primary, #a9e6bd); }
 .gv-round-check:disabled { cursor: not-allowed; opacity: 0.4; }
 .gv-round-bar {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
