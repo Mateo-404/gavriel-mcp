@@ -250,11 +250,14 @@ function main(): void {
   // Todo Gavriel con el teclado: modo pistas (F), Tab llega a lo cliqueable y Enter/Espacio lo activan
   const keyboard = createKeyboardAccess();
   // Miguel (issues #40–#42): sin clave cargada en Ajustes › Miguel no aparece nada
-  const miguelConfigured = (): Promise<boolean> =>
-    chrome.storage.local
-      .get(MIGUEL_KEY)
-      .then((got) => isMiguelKey(got[MIGUEL_KEY]))
-      .catch(() => false);
+  // Tras recargar la extensión, chrome.storage tira de forma sincrónica («Extension context invalidated»).
+  const miguelConfigured = async (): Promise<boolean> => {
+    try {
+      return isMiguelKey((await chrome.storage.local.get(MIGUEL_KEY))[MIGUEL_KEY]);
+    } catch {
+      return false;
+    }
+  };
   const miguelAccount = createMiguelAccount({
     accountNumber: () => {
       const id = currentAccountId();
