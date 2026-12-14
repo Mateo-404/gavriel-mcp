@@ -6,6 +6,7 @@ import { MIGUEL_EVENTS_PORT, MIGUEL_MESSAGE, MIGUEL_VIDEO_PORT, type Method } fr
 import { base64ToBytes } from '../shared/font-bytes';
 import { asRecord } from '../shared/schema';
 import { ATTR } from '../shared/html-attrs';
+import { type VideoSrc } from '../shared/miguel-video';
 
 export interface Reply {
   ok: boolean;
@@ -52,7 +53,7 @@ const MAX_DECODE_QUEUE = 8;
  * al MJPEG (`createImageBitmap`). Entrega `ImageBitmap` en los dos casos (el que lo recibe lo cierra o lo transfiere).
  * `fps` solo limita el MJPEG: en H.264 llegan todos los cuadros (cada uno depende del anterior).
  */
-export function streamFrames(serial: string, channel: number, fps: number, onFrame: (frame: ImageBitmap) => void, onError: (message: string) => void): () => void {
+export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: ImageBitmap) => void, onError: (message: string) => void): () => void {
   let port: chrome.runtime.Port | null = null;
   let stopped = false;
   let busy = false; // hay un ImageBitmap armándose: si la PC va atrasada se saltea el cuadro en lugar de acumularlos
@@ -94,9 +95,10 @@ export function streamFrames(serial: string, channel: number, fps: number, onFra
   };
 
   /** El H.264 no anduvo: se reabre la misma cámara en MJPEG (y las próximas de esta pestaña también). */
-  const fallBack = (why: string): void => {
+  /** `all`: el decodificador de esta PC no anda (todas pasan a MJPEG); si no, solo esta cámara. */
+  const fallBack = (why: string, all = true): void => {
     if (stopped) return;
-    h264Broken = true;
+    if (all) h264Broken = true;
     videoStats.vuelta++;
     lastWhy = why.replace(/[^\w ().,:áéíóúñ-]/gi, '').slice(0, 60);
     closeDecoder();
@@ -173,14 +175,15 @@ export function streamFrames(serial: string, channel: number, fps: number, onFra
           .catch(() => undefined)
           .finally(() => (busy = false));
       } else if (typeof m.error === 'string') {
-        if (h264 && !gotFrame && !firstKeyAt) return fallBack(`Miguel: ${m.error}`); // Miguel no dio el H.264 de esta cámara: se prueba el MJPEG
+        // Miguel no dio el H.264 de esta cámara: se prueba su MJPEG, sin tocar las demás (casi siempre es una cámara caída)
+        if (h264 && !gotFrame && !firstKeyAt) return fallBack(`Miguel: ${m.error}`, false);
         onError(m.error);
       }
     });
     p.onDisconnect.addListener(() => {
       if (!stopped && port === p) onError('Se cortó el video.');
     });
-    p.postMessage({ serial, channel, fps, codec: h264 ? 'h264' : 'mjpeg' });
+    p.postMessage(src.kind === 'hpp' ? { serial: src.serial, channel: src.channel, fps, codec: h264 ? 'h264' : 'mjpeg' } : { src, fps, codec: h264 ? 'h264' : 'mjpeg' });
     count(h264 ? 'h264' : 'mjpeg');
   };
 

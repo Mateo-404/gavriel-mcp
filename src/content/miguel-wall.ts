@@ -11,6 +11,7 @@
  * - Pestaña oculta: se corta todo el video y vuelve al mostrarla.
  */
 import { ATTR } from '../shared/html-attrs';
+import { type VideoSrc } from '../shared/miguel-video';
 import { fillScreen, isNoSignal } from '../shared/wall-layout';
 import { framePainter, streamFrames } from './miguel-client';
 
@@ -25,10 +26,9 @@ export interface Wall {
   close: () => void;
 }
 
-/** Una cámara de la pared: grabador, canal y rótulo. */
+/** Una cámara de la pared: de qué marca y equipo viene, y su rótulo. */
 export interface WallCamera {
-  serial: string;
-  channel: number;
+  src: VideoSrc;
   label: string;
 }
 
@@ -53,8 +53,7 @@ interface Cell {
   ratio: number;
   shown: boolean;
   checkedAt: number;
-  serial: string;
-  channel: number;
+  src: VideoSrc;
   figure: HTMLElement;
   canvas: HTMLCanvasElement;
   status: HTMLElement;
@@ -124,8 +123,7 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
     if (!paint) return;
     c.checkedAt = 0;
     c.stop = streamFrames(
-      c.serial,
-      c.channel,
+      c.src,
       wallFps(focused ? 1 : channels, focused === c),
       (bmp) => {
         // ¿Canal sin cámara? (cuadro gris del grabador): al primer cuadro y cada 5 s, en una miniatura
@@ -194,7 +192,7 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
     const status = make('div', 'gv-wall-status');
     figure.append(canvas, caption, status);
     figure.hidden = true;
-    const cell: Cell = { ratio: 16 / 9, shown: false, checkedAt: 0, caption, label: cam.label, serial: cam.serial, channel: cam.channel, figure, canvas, status, stop: null, retry: undefined, tries: 0 };
+    const cell: Cell = { ratio: 16 / 9, shown: false, checkedAt: 0, caption, label: cam.label, src: cam.src, figure, canvas, status, stop: null, retry: undefined, tries: 0 };
     figure.addEventListener('click', () => focus(focused === cell ? null : cell));
     cells.push(cell);
     grid.append(figure);

@@ -18,6 +18,7 @@ import { TsDemuxer } from './shared/ts-demux';
 import { MjpegParser } from './shared/mjpeg';
 import { asRecord } from './shared/schema';
 import { DEFAULT_MIGUEL_URL, MIGUEL_EVENTS_PATH, MIGUEL_EVENTS_PORT, MIGUEL_KEY, MIGUEL_MESSAGE, MIGUEL_URL, MIGUEL_VIDEO_PORT, allowedRequest, cacheMs, isMiguelKey, normalizeBase, videoPath } from './shared/miguel';
+import { videoSrcPath } from './shared/miguel-video';
 
 export interface MiguelReply {
   ok: boolean;
@@ -225,7 +226,8 @@ export function serveVideo(port: chrome.runtime.Port): void {
   port.onMessage.addListener((raw: unknown) => {
     if (joined) return;
     const m = asRecord(raw);
-    const path = videoPath(String(m?.serial ?? ''), Number(m?.channel), m?.codec === 'h264');
+    const h264 = m?.codec === 'h264';
+    const path = m?.src !== undefined ? videoSrcPath(m.src, h264) : videoPath(String(m?.serial ?? ''), Number(m?.channel), h264);
     const fps = Math.min(10, Math.max(0.5, Number(m?.fps) || 4));
     if (!path) return port.postMessage({ error: 'Cámara inválida.' });
     let feed = feeds.get(path);

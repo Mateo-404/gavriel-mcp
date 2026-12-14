@@ -58,6 +58,11 @@ const ROUTES: readonly [Method, RegExp][] = [
   ['GET', /^\/api\/mensajes$/],
   ['GET', new RegExp(`^/api/mensajes/bitacora/hoja(\\?fecha=${DATE})?$`)],
   ['PUT', new RegExp(`^/api/mensajes/bitacora/hoja/${DATE}$`)],
+  // Listas de cámaras de las otras marcas (solo lectura; Miguel no manda claves en ellas)
+  ['GET', /^\/api\/ajax\/video\/camaras$/],
+  ['GET', /^\/api\/rtsp\/camaras$/],
+  ['GET', /^\/api\/hikdirecto\/equipos$/],
+  ['GET', /^\/api\/hikdirecto\/[A-Za-z0-9_-]{1,64}\/info$/],
 ];
 
 /** `/api/mensajes/<canal>` (GET y POST) y `/api/mensajes/<canal>/visto` (POST), con el canal validado. */
@@ -89,6 +94,7 @@ export function cacheMs(path: string): number {
   if (path.startsWith('/api/asistente/') || path.startsWith('/api/dispositivos/')) return 2 * 60_000;
   if (/^\/api\/hpp\/panel\/[^/]+\/network$/.test(path)) return 60_000; // red, batería y SIM cambian poco
   if (path.startsWith('/api/hpp/panel/')) return 15_000;
+  if (/^\/api\/(ajax\/video\/camaras|rtsp\/camaras|hikdirecto\/)/.test(path)) return 2 * 60_000; // listas de cámaras
   return 0;
 }
 
