@@ -168,7 +168,7 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
     const visible = visibleCells();
     // El espacio real: la ventana menos la barra de arriba (la grilla puede no estar medida todavía)
     const w = grid.clientWidth || root.clientWidth || window.innerWidth;
-    const h = Math.min(grid.clientHeight || Infinity, (root.clientHeight || window.innerHeight) - head.offsetHeight);
+    const h = grid.clientHeight || root.clientHeight || window.innerHeight; // la barra flota encima: todo el alto es video
     const place = fillScreen(visible.map((c) => c.ratio), w, h, GAP); // 100 % de la pantalla, la menor deformación
     for (const c of cells) c.figure.hidden = true;
     place.forEach((p) => {
@@ -210,6 +210,7 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
     closed = true;
     for (const c of cells) stopCell(c);
     clearTimeout(emptyTimer);
+    clearTimeout(headTimer);
     ro?.disconnect();
     document.removeEventListener('visibilitychange', onVisibility);
     document.removeEventListener('fullscreenchange', onFullscreen);
@@ -228,6 +229,20 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
     if (fullscreen && !document.fullscreenElement) close();
     else requestAnimationFrame(layout); // la pantalla completa cambia el alto
   };
+  // Barra flotante: se ve al abrir y al acercar el mouse arriba (o con el foco en «Volver»); se esconde a los 2 s
+  let headTimer: number | undefined;
+  const showHead = (): void => {
+    root.classList.add('gv-wall-headon');
+    clearTimeout(headTimer);
+    headTimer = window.setTimeout(() => {
+      if (!head.matches(':hover')) root.classList.remove('gv-wall-headon');
+    }, 2000);
+  };
+  root.addEventListener('mousemove', (e) => {
+    if (e.clientY < 70) showHead();
+  });
+  head.addEventListener('mouseleave', showHead);
+  showHead();
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => layout()) : null;
   ro?.observe(grid);
   document.addEventListener('visibilitychange', onVisibility);
@@ -238,7 +253,8 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
   document.body.append(root);
   layout();
   for (const c of cells) startCell(c);
-  back.focus({ preventScroll: true });
+  root.tabIndex = -1;
+  root.focus({ preventScroll: true }); // el foco en la pared, no en «Volver»: si no, la barra flotante no se esconde
   // Pantalla completa real (hace falta el gesto de la tecla que la abrió); si no se puede, la pared igual cubre la página
   void root
     .requestFullscreen?.({ navigationUI: 'hide' })
