@@ -11,6 +11,7 @@
  * - Pestaña oculta: se corta todo el video y vuelve al mostrarla.
  */
 import { ATTR } from '../shared/html-attrs';
+import { isNoSignal, justify } from '../shared/wall-layout';
 import { streamFrames } from './miguel-client';
 
 const GAP = 4;
@@ -40,23 +41,6 @@ export interface WallOptions {
 /** Cuadros por segundo de cada cuadro según cuántos hay en pantalla. */
 export const wallFps = (cameras: number, focused: boolean): number => (focused ? 10 : cameras <= 4 ? 8 : cameras <= 9 ? 5 : 3);
 
-/**
- * Columnas y tamaño de cada cuadro para que las cámaras se vean ENTERAS (sin recorte ni franjas): cada cuadro tiene la forma
- * del video (`ratio` = ancho/alto) y se elige la cantidad de columnas que da los cuadros más grandes dentro del espacio.
- */
-export function wallFit(cameras: number, width: number, height: number, ratio: number, gap = 0): { cols: number; w: number; h: number } {
-  let best = { cols: 1, w: 0, h: 0 };
-  for (let cols = 1; cols <= Math.max(1, cameras); cols++) {
-    const rows = Math.ceil(cameras / cols);
-    const w = Math.min((width - gap * (cols - 1)) / cols, ((height - gap * (rows - 1)) / rows) * ratio);
-    if (w > best.w) best = { cols, w, h: w / ratio };
-  }
-  return { cols: best.cols, w: Math.floor(best.w), h: Math.floor(best.h) };
-}
-
-/** Columnas de la pared para esa cantidad de cámaras (la grilla más cuadrada que entra). */
-export const wallColumns = (cameras: number): number => (cameras <= 1 ? 1 : cameras <= 4 ? 2 : cameras === 9 ? 3 : 4);
-
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] => {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -65,14 +49,35 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', tex
 };
 
 interface Cell {
+  /** Forma del video (ancho/alto) y si ya mostró imagen real (los que no, no ocupan lugar). */
+  ratio: number;
+  shown: boolean;
+  checkedAt: number;
   serial: string;
   channel: number;
   figure: HTMLElement;
   canvas: HTMLCanvasElement;
   status: HTMLElement;
+  caption: HTMLElement;
+  label: string;
   stop: (() => void) | null;
   retry: number | undefined;
   tries: number;
+}
+
+const BLANK_RETRY_MS = 60_000;
+let thumbCtx: CanvasRenderingContext2D | null | undefined;
+/** ¿El cuadro es el «sin video» del grabador? (miniatura de 32×18) */
+function blank(bmp: ImageBitmap): boolean {
+  if (thumbCtx === undefined) {
+    const t = document.createElement('canvas');
+    t.width = 32;
+    t.height = 18;
+    thumbCtx = t.getContext('2d', { willReadFrequently: true });
+  }
+  if (!thumbCtx?.getImageData) return false;
+  thumbCtx.drawImage(bmp, 0, 0, 32, 18);
+  return isNoSignal(thumbCtx.getImageData(0, 0, 32, 18).data);
 }
 
 export function openWall({ cameras, title, onClose }: WallOptions): Wall {
@@ -95,7 +100,9 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
   let focused: Cell | null = null;
   let closed = false;
   let fullscreen = false;
-  let ratio = 16 / 9;
+  const empty = make('div', 'gv-wall-empty', 'Conectando con las cámaras…');
+  grid.append(empty);
+  const emptyTimer = window.setTimeout(() => (empty.textContent = 'Ninguna cámara de este grabador está dando video ahora (se sigue intentando).'), 20_000);
 
   const stopCell = (c: Cell): void => {
     clearTimeout(c.retry);
@@ -103,12 +110,19 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
     c.stop = null;
   };
 
+  /** Oculta un cuadro (sin video o sin conexión) y reacomoda los demás. */
+  const hide = (c: Cell): void => {
+    if (!c.shown) return;
+    c.shown = false;
+    if (focused === c) focused = null;
+    layout();
+  };
+
   const startCell = (c: Cell): void => {
     stopCell(c);
     const ctx = c.canvas.getContext('2d');
     if (!ctx) return;
-    c.figure.classList.remove('off');
-    c.status.textContent = 'Conectando…';
+    c.checkedAt = 0;
     c.stop = streamFrames(
       c.serial,
       c.channel,
@@ -117,35 +131,51 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
         if (c.canvas.width !== bmp.width || c.canvas.height !== bmp.height) {
           c.canvas.width = bmp.width;
           c.canvas.height = bmp.height;
-          if (Math.abs(bmp.width / bmp.height - ratio) > 0.01) {
-            ratio = bmp.width / bmp.height;
-            layout();
+        }
+        // ¿Canal sin cámara? (cuadro gris del grabador): al primer cuadro y cada 5 s, en una miniatura
+        const now = Date.now();
+        if (now - c.checkedAt > 5000) {
+          c.checkedAt = now;
+          if (blank(bmp)) {
+            bmp.close();
+            stopCell(c);
+            hide(c);
+            c.retry = window.setTimeout(() => startCell(c), BLANK_RETRY_MS); // libera el lugar; se vuelve a mirar
+            return;
           }
         }
         ctx.drawImage(bmp, 0, 0);
+        const r = bmp.width / bmp.height;
         bmp.close();
-        if (c.status.textContent) c.status.textContent = '';
         c.tries = 0;
+        if (!c.shown || Math.abs(r - c.ratio) > 0.01) {
+          c.shown = true;
+          c.ratio = r;
+          layout();
+        }
       },
-      (message) => {
+      () => {
         stopCell(c);
-        c.figure.classList.add('off');
-        c.status.textContent = `Reintentando… (${message})`;
+        hide(c); // sin conexión: no ocupa lugar mientras reintenta
         c.retry = window.setTimeout(() => startCell(c), retryDelay(c.tries++)); // sin tope: una central reconecta siempre
       },
     );
   };
 
+  /** Solo las que muestran video, en filas justificadas que llenan la pantalla (shared/wall-layout.ts). */
+  const visibleCells = (): Cell[] => (focused ? [focused] : cells.filter((c) => c.shown));
   const layout = (): void => {
-    const visible = focused ? [focused] : cells;
-    const fit = wallFit(visible.length, grid.clientWidth || window.innerWidth, grid.clientHeight || window.innerHeight - 40, ratio, GAP);
-    grid.style.setProperty('--cols', String(fit.cols));
-    grid.style.setProperty('--cw', `${fit.w}px`);
-    grid.style.setProperty('--ch', `${fit.h}px`);
-    for (const c of cells) {
-      c.figure.hidden = focused !== null && focused !== c;
+    const visible = visibleCells();
+    const place = justify(visible.map((c) => c.ratio), grid.clientWidth || window.innerWidth, grid.clientHeight || window.innerHeight - 40, GAP);
+    for (const c of cells) c.figure.hidden = true;
+    place.forEach((p) => {
+      const c = visible[p.index]!;
+      c.figure.hidden = false;
+      c.figure.style.cssText = `left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px`;
       c.figure.classList.toggle('focus', focused === c);
-    }
+    });
+    visible.forEach((c, i) => (c.caption.textContent = i < 9 && !focused ? `${i + 1} · ${c.label}` : c.label));
+    empty.hidden = visible.length > 0;
   };
 
   /** Una sola cámara (más cuadros por segundo; las demás se cierran) o de nuevo todas. */
@@ -165,7 +195,8 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
     const caption = make('figcaption', '', cam.label);
     const status = make('div', 'gv-wall-status');
     figure.append(canvas, caption, status);
-    const cell: Cell = { serial: cam.serial, channel: cam.channel, figure, canvas, status, stop: null, retry: undefined, tries: 0 };
+    figure.hidden = true;
+    const cell: Cell = { ratio: 16 / 9, shown: false, checkedAt: 0, caption, label: cam.label, serial: cam.serial, channel: cam.channel, figure, canvas, status, stop: null, retry: undefined, tries: 0 };
     figure.addEventListener('click', () => focus(focused === cell ? null : cell));
     cells.push(cell);
     grid.append(figure);
@@ -175,6 +206,7 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
     if (closed) return;
     closed = true;
     for (const c of cells) stopCell(c);
+    clearTimeout(emptyTimer);
     document.removeEventListener('visibilitychange', onVisibility);
     document.removeEventListener('fullscreenchange', onFullscreen);
     window.removeEventListener('resize', layout);
@@ -222,10 +254,12 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
         focused ? focus(null) : close();
         return true;
       }
+      // 1–9 = la N-ésima de las que se ven (los números están en el rótulo)
       const n = plain && /^[1-9]$/.test(event.key) ? Number(event.key) : 0;
-      if (n && cells[n - 1]) {
+      const shown = cells.filter((c) => c.shown);
+      if (n && shown[n - 1]) {
         event.preventDefault();
-        focus(focused === cells[n - 1] ? null : cells[n - 1]!);
+        focus(focused === shown[n - 1] ? null : shown[n - 1]!);
         return true;
       }
       return false;
