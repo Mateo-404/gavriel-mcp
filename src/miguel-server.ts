@@ -206,7 +206,7 @@ export function serveVideo(port: chrome.runtime.Port): void {
   port.onMessage.addListener((raw: unknown) => {
     if (joined) return;
     const m = asRecord(raw);
-    const path = videoPath(String(m?.serial ?? ''), Number(m?.channel));
+    const path = videoPath(String(m?.serial ?? ''), Number(m?.channel), m?.mini === true);
     const fps = Math.min(10, Math.max(0.5, Number(m?.fps) || 4));
     if (!path) return port.postMessage({ error: 'Cámara inválida.' });
     let feed = feeds.get(path);

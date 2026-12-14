@@ -133,6 +133,7 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
         failedUntil.set(`${serial}:${channel}`, Date.now() + RETRY_MS);
         release(button);
       },
+      true, // cuadro en reposo, chico y a 4 cuadros/s: perfil liviano de Miguel
     );
     feeds.set(button, {
       video: button as unknown as HTMLVideoElement,

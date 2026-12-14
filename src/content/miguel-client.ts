@@ -27,7 +27,7 @@ export async function miguel(method: Method, path: string, body?: unknown): Prom
  * Cuadros del video en vivo de Miguel ya decodificados (ImageBitmap, fuera del hilo principal), para pintarlos en un canvas.
  * El que recibe el cuadro lo tiene que cerrar (`bitmap.close()`). Devuelve la función para cortarlo.
  */
-export function streamFrames(serial: string, channel: number, fps: number, onFrame: (frame: ImageBitmap) => void, onError: (message: string) => void): () => void {
+export function streamFrames(serial: string, channel: number, fps: number, onFrame: (frame: ImageBitmap) => void, onError: (message: string) => void, mini = false): () => void {
   let port: chrome.runtime.Port | null = null;
   let stopped = false;
   let decoding = false;
@@ -52,7 +52,7 @@ export function streamFrames(serial: string, channel: number, fps: number, onFra
   port.onDisconnect.addListener(() => {
     if (!stopped) onError('Se cortó el video.');
   });
-  port.postMessage({ serial, channel, fps });
+  port.postMessage({ serial, channel, fps, mini });
   return () => {
     stopped = true;
     port?.disconnect();
