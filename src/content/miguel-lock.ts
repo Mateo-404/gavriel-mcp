@@ -1,10 +1,16 @@
 /**
  * Candado junto al nombre de la cuenta (barra superior de Gavriel): armada en naranja (candado cerrado), desarmada en azul
  * (candado abierto), parcial en naranja con el candado abierto, disparada en rojo y sin dato en gris. Colores Okabe-Ito
- * (aptos para daltonismo). El dato sale del armado de los paneles Hik de la cuenta en Miguel (solo lectura, con caché en
- * el fondo) y se renueva cada 30 s con la pestaña visible. Va como hermano del título (no se toca el texto de React).
+ * (aptos para daltonismo). Está SIEMPRE en la cuenta. De dónde sale, en orden:
+ *   1. El armado de los paneles Hik de la cuenta en Miguel (solo lectura, con caché en el fondo; cada 30 s).
+ *   2. Si Miguel no lo da (Paradox, DSC, sin panel Hik o sin Miguel): el último evento de armado o desarmado de la cuenta,
+ *      de los que ya pidió la página (shared/arm-events.ts; ningún pedido nuevo).
+ *   3. Si no hay ninguno de los dos: gris, «sin dato» (nunca se inventa).
+ * Va como hermano del título (no se toca el texto de React).
  */
 import { ATTR } from '../shared/html-attrs';
+import type { AccountEvent } from '../shared/account-events';
+import { lastArmEvent } from '../shared/arm-events';
 import { LOCK_TEXT, type LockState, lockState, panelsOf, parseArming } from '../shared/miguel';
 import { miguel } from './miguel-client';
 import { watchDom } from './runtime';
@@ -18,6 +24,8 @@ const SHACKLE: Readonly<Record<'closed' | 'open', string>> = { closed: 'M7 11V7a
 interface Deps {
   accountNumber: () => string | null;
   configured: () => Promise<boolean>;
+  /** Eventos de la cuenta abierta que ya pidió la página. */
+  events: () => readonly AccountEvent[];
 }
 
 export interface MiguelLock {
@@ -35,7 +43,7 @@ function lockIcon(state: LockState): SVGSVGElement {
   return svg;
 }
 
-export function createMiguelLock({ accountNumber, configured }: Deps): MiguelLock {
+export function createMiguelLock({ accountNumber, configured, events }: Deps): MiguelLock {
   let stopWatch: (() => void) | null = null;
   let shownFor: string | null = null;
   let state: LockState | null = null;
@@ -43,23 +51,33 @@ export function createMiguelLock({ accountNumber, configured }: Deps): MiguelLoc
   let loading = false;
   let node: HTMLElement | null = null;
 
+  let painted = '';
   const paint = (): void => {
     const title = document.querySelector<HTMLElement>(TITLE);
-    if (!title || !state) return void node?.remove();
+    if (!title || !shownFor) return void node?.remove();
+    // Miguel manda; si no tiene el dato, el último evento de armado o desarmado; si tampoco, sin dato
+    const byEvent = state && state !== 'unknown' ? null : lastArmEvent(events());
+    const shown: LockState = state && state !== 'unknown' ? state : byEvent?.state ?? 'unknown';
+    const when = byEvent ? new Date(byEvent.at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+    const source = state && state !== 'unknown' ? 'estado del panel en Miguel' : byEvent ? `último evento: ${byEvent.label}, ${when}` : 'sin eventos de armado ni estado en Miguel';
     node ??= document.createElement('span');
-    node.className = `gv-lock gv-lock-${state}`;
-    node.setAttribute(ATTR.hint, '');
-    node.setAttribute('role', 'img');
-    node.setAttribute('aria-label', LOCK_TEXT[state]);
-    node.title = `${LOCK_TEXT[state]} (dato de Miguel)`;
-    node.replaceChildren(lockIcon(state));
+    const key = `${shown}|${source}`;
+    if (key !== painted) {
+      painted = key;
+      node.className = `gv-lock gv-lock-${shown}`;
+      node.setAttribute(ATTR.hint, '');
+      node.setAttribute('role', 'img');
+      node.setAttribute('aria-label', LOCK_TEXT[shown]);
+      node.title = `${LOCK_TEXT[shown]} (${source})`;
+      node.replaceChildren(lockIcon(shown));
+    }
     if (node.previousElementSibling !== title) title.after(node);
   };
 
   const load = async (n: string): Promise<void> => {
     loading = true;
     try {
-      if (!(await configured())) return void (state = null);
+      if (!(await configured())) return void ((state = null), (checkedAt = Date.now()));
       const paneles = await miguel('GET', '/api/paneles');
       const hik = paneles.ok ? panelsOf(paneles.data, n).filter((p) => p.marca === 'hpp') : [];
       const arms = await Promise.all(hik.map(async (p) => {
@@ -67,7 +85,7 @@ export function createMiguelLock({ accountNumber, configured }: Deps): MiguelLoc
         return r.ok ? parseArming(r.data) : null;
       }));
       if (shownFor !== n) return;
-      state = hik.length ? lockState(arms) : null; // sin panel Hik en Miguel no se muestra nada (no se inventa)
+      state = hik.length ? lockState(arms) : null; // sin panel Hik: queda el último evento (paint)
       checkedAt = Date.now();
     } finally {
       loading = false;
@@ -81,6 +99,7 @@ export function createMiguelLock({ accountNumber, configured }: Deps): MiguelLoc
       shownFor = n;
       state = null;
       checkedAt = 0;
+      painted = '';
     }
     if (!n) return void node?.remove();
     paint();

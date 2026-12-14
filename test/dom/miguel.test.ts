@@ -24,6 +24,9 @@ const DATA: Record<string, unknown> = {
   '/api/asistente/ficha/0100': { estado: 'active', eventos72h: { total: 3, porTipo: [{ nombre: 'BUR', n: 3 }] }, deuda: { deudor: false } },
   '/api/dispositivos/cuenta/0100': { equipos: [{ serial: 'NVR1', nombre: 'Grabador', modelo: 'DS-7104HGHI', tipo: 'video', online: true, marca: 'Hikvision', nubes: ['Hik-Partner Pro'] }] },
   '/api/dispositivos/cuenta/0200': { equipos: [{ serial: 'NVR8', nombre: 'Grabador', modelo: 'DS-7108HGHI', tipo: 'video', online: true, marca: 'Hikvision', nubes: ['Hik-Partner Pro'] }] },
+  // Alarma 1478: el grabador «1478» está en su cuenta de video 14781; el otro grabador de Gavriel Miguel no lo tiene
+  '/api/dispositivos/cuenta/1478': { equipos: [{ serial: 'PDX1', nombre: '1478', modelo: 'SP4000', tipo: 'panel', online: false, marca: 'PARADOX', nubes: [] }] },
+  '/api/dispositivos/cuenta/14781': { equipos: [{ serial: 'K266', nombre: '1478', modelo: 'DS-7204HGHI-M1', tipo: 'video', online: true, marca: 'Hikvision', nubes: ['Hik-Partner Pro'] }] },
   '/api/mensajes': { yo: 'yo', canales: [{ id: UUID, nombre: 'General', noLeidos: 1 }], personas: [] },
   [`/api/mensajes/${UUID}`]: { mensajes: [{ id: 'm1', de: 'ana', texto: 'hola equipo', en: '2026-12-13T10:00:00Z' }] },
 };
@@ -264,9 +267,9 @@ describe('candado junto al nombre de la cuenta', () => {
     const before = location.pathname + location.search;
     history.replaceState(null, '', '/monitoring-panel/account-analysis?accountId=x');
     document.body.innerHTML = '<div class="layout-topbar"><div class="flex"><h1>1-CASA (HIK AX)</h1></div></div>';
-    const lock = createMiguelLock({ accountNumber: () => '0100', configured: async () => true });
+    const lock = createMiguelLock({ accountNumber: () => '0100', configured: async () => true, events: () => [] });
     lock.setEnabled(true);
-    expect(await until(() => !!document.querySelector('.gv-lock'))).toBe(true);
+    expect(await until(() => document.querySelector('.gv-lock')?.classList.contains('gv-lock-armed') === true)).toBe(true);
     const node = document.querySelector<HTMLElement>('.gv-lock')!;
     expect(node.classList.contains('gv-lock-armed')).toBe(true);
     expect(node.previousElementSibling?.tagName).toBe('H1');
@@ -276,5 +279,45 @@ describe('candado junto al nombre de la cuenta', () => {
     lock.setEnabled(false);
     expect(document.querySelector('.gv-lock')).toBeNull();
     history.replaceState(null, '', before);
+  });
+});
+
+describe('candado sin panel Hik', () => {
+  test('usa el último evento de armado o desarmado; sin eventos queda gris «sin dato»', async () => {
+    const { createMiguelLock } = await import('../../src/content/miguel-lock');
+    const before = location.pathname + location.search;
+    history.replaceState(null, '', '/monitoring-panel/account-analysis?accountId=y');
+    document.body.innerHTML = '<div class="layout-topbar"><div class="flex"><h1>OTRA CUENTA</h1></div></div>';
+    let evs: { id: string; interventionId: string; type: string; code: string; status: string; zone: null; ref: string; user: string; device: string; at: number }[] = [];
+    const lock = createMiguelLock({ accountNumber: () => '0999', configured: async () => true, events: () => evs });
+    lock.setEnabled(true);
+    expect(await until(() => document.querySelector('.gv-lock')?.classList.contains('gv-lock-unknown') === true)).toBe(true);
+    evs = [{ id: 'e1', interventionId: '', type: 'OPN', code: 'E401', status: 'processed', zone: null, ref: '', user: '', device: '', at: Date.now() }];
+    lock.setEnabled(false);
+    lock.setEnabled(true);
+    expect(await until(() => document.querySelector('.gv-lock')?.classList.contains('gv-lock-disarmed') === true)).toBe(true);
+    expect(document.querySelector('.gv-lock')!.getAttribute('title')).toContain('último evento');
+    lock.setEnabled(false);
+    history.replaceState(null, '', before);
+  });
+});
+
+describe('video de Miguel: grabadores en las cuentas de video', () => {
+  test('1478: busca en 14781 y reemplaza solo los cuadros del grabador que Miguel tiene', async () => {
+    const { createMiguelVideoSwap } = await import('../../src/content/miguel-video-swap');
+    const proto = HTMLCanvasElement.prototype as unknown as { getContext: unknown };
+    const real = proto.getContext;
+    proto.getContext = () => ({ drawImage() {} });
+    const cell = (label: string) => `<div class="min-w-0"><div class="relative min-h-0 flex-1"><video></video><div><span class="truncate">${label}</span><span>EN VIVO</span></div></div></div>`;
+    document.body.innerHTML = `<div id="grid">${[1, 2].map((n) => cell(`1478 · Canal ${n}`)).join('')}${[1, 2].map((n) => cell(`1478 Picone Gabriela (S-C) · Canal ${n}`)).join('')}</div>`;
+    const swap = createMiguelVideoSwap({ accountNumber: () => '1478', configured: async () => true });
+    swap.setEnabled(true);
+    swap.scan();
+    expect(await until(() => streams.length === 2)).toBe(true);
+    expect(sent.map((x) => x.path)).toEqual(expect.arrayContaining(['/api/dispositivos/cuenta/1478', '/api/dispositivos/cuenta/14781', '/api/dispositivos/cuenta/14782', '/api/dispositivos/cuenta/14783']));
+    expect(streams.map((x) => `${x.serial}:${x.channel}`).sort()).toEqual(['K266:1', 'K266:2']);
+    expect(document.querySelectorAll('.gv-mgv-extra').length).toBe(0); // hay cuadros de otro grabador: no se agregan canales
+    swap.setEnabled(false);
+    proto.getContext = real;
   });
 });

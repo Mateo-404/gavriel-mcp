@@ -400,3 +400,40 @@ export const LOCK_TEXT: Readonly<Record<LockState, string>> = {
   alarm: 'Alarma disparada',
   unknown: 'Sin dato de armado en Miguel',
 };
+
+// --- Grabadores de una cuenta: la alarma (4 dígitos) y sus cuentas de video (alarma + 1 dígito) ------------------------
+
+/**
+ * Cuentas donde buscar los grabadores de una alarma, como Miguel (src/cuentaVideo.js): las cámaras de 3404 viven en 34041,
+ * 34042… (una cuenta de video por grabador). Se miran las tres primeras; una cuenta que no es de alarma se mira sola.
+ */
+export const videoAccountsOf = (n: string): string[] => (/^\d{4}$/.test(n) ? [n, `${n}1`, `${n}2`, `${n}3`] : /^\d{1,6}$/.test(n) ? [n] : []);
+
+export interface Recorder {
+  serial: string;
+  name: string;
+  channels: number;
+}
+
+/** Grabadores con video en línea de todas esas listas de equipos, sin repetir. */
+export function recordersOf(lists: readonly Equipo[][]): Recorder[] {
+  const seen = new Map<string, Recorder>();
+  for (const list of lists) for (const e of videoRecorders(list)) if (e.online && !seen.has(e.serial)) seen.set(e.serial, { serial: e.serial, name: e.nombre.trim(), channels: channelCount(e.modelo) });
+  return [...seen.values()];
+}
+
+const norm = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
+
+/**
+ * Grabador de un cuadro de Gavriel por la parte del rótulo antes de « · Canal N» («1478 · Canal 2» → «1478»): el de ese
+ * nombre; si no hay ninguno con ese nombre pero hay un solo grabador y todos los cuadros dicen lo mismo, ese. Si no, null
+ * (el cuadro queda con el video de Gavriel: no se adivina).
+ */
+export function recorderFor(prefix: string, recs: readonly Recorder[], prefixes: readonly string[]): Recorder | null {
+  const p = norm(prefix);
+  const byName = recs.filter((r) => r.name && norm(r.name) === p);
+  if (byName.length === 1) return byName[0]!;
+  if (byName.length > 1) return null;
+  const distinct = new Set(prefixes.map(norm));
+  return recs.length === 1 && distinct.size === 1 ? recs[0]! : null;
+}

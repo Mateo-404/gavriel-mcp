@@ -259,3 +259,22 @@ describe('candado de armado', () => {
     expect(lockState([])).toBe('unknown');
   });
 });
+
+describe('grabadores de la cuenta y sus cuentas de video', () => {
+  test('videoAccountsOf, recordersOf y recorderFor', async () => {
+    const { videoAccountsOf, recordersOf, recorderFor } = await import('../src/shared/miguel');
+    expect(videoAccountsOf('1478')).toEqual(['1478', '14781', '14782', '14783']);
+    expect(videoAccountsOf('33501')).toEqual(['33501']);
+    expect(videoAccountsOf('x')).toEqual([]);
+    const eq = (serial: string, nombre: string, modelo: string, online = true) => ({ serial, nombre, modelo, tipo: 'video', online, marca: 'Hikvision', nubes: ['Hik-Partner Pro'] });
+    const recs = recordersOf([[], [eq('K266', '1478', 'DS-7204HGHI-M1')], [eq('K266', '1478', 'DS-7204HGHI-M1'), eq('OFF1', 'x', 'DS-7208', false)]]);
+    expect(recs).toEqual([{ serial: 'K266', name: '1478', channels: 4 }]);
+    const prefixes = ['1478', '1478', '1478 Picone Gabriela (S-C)'];
+    expect(recorderFor('1478', recs, prefixes)?.serial).toBe('K266');
+    expect(recorderFor('1478 Picone Gabriela (S-C)', recs, prefixes)).toBeNull(); // ese grabador Miguel no lo tiene
+    // un solo grabador y un solo rótulo con otro nombre: se usa
+    expect(recorderFor('Casa', [{ serial: 'A', name: '33501', channels: 8 }], ['Casa', 'Casa'])?.serial).toBe('A');
+    // dos grabadores sin nombre que coincida: no se adivina
+    expect(recorderFor('Casa', [{ serial: 'A', name: 'x', channels: 4 }, { serial: 'B', name: 'y', channels: 4 }], ['Casa'])).toBeNull();
+  });
+});
