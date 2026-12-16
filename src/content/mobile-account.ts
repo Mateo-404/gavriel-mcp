@@ -235,8 +235,10 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     box.setAttribute('aria-label', 'Cuenta');
     box.append(button('gv-mhead-icon', '', ICONS.back, () => press('Volver a panel', 'Volver: no está en esta pantalla'), 'Volver al panel'));
     const info = el('div', 'gv-mhead-info');
-    const name = el('h2', 'gv-mhead-name', account?.name ?? '');
-    if (account?.accountNumber) name.append(el('span', 'gv-mhead-num', ` ${account.accountNumber}`));
+    // Nombre, número y (lo agrega miguel-lock.ts) el candado, en una fila que corta renglón si no entra
+    const name = el('h2', 'gv-mhead-name');
+    name.append(el('span', '', account?.name ?? ''));
+    if (account?.accountNumber) name.append(el('span', 'gv-mhead-num', account.accountNumber));
     const where = [account?.address, account?.city].filter(Boolean).join(', ');
     info.append(name, el('div', 'gv-mhead-addr', where || (account ? 'Sin dirección cargada' : 'Cargando…')));
     box.append(info, button('gv-mhead-icon', '', ICONS.search, () => root.toggleAttribute(ATTR.mobileSearch), 'Buscar eventos'));

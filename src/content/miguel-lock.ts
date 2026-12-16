@@ -67,7 +67,8 @@ export function createMiguelLock({ accountNumber, configured, events }: Deps): M
 
   let painted = '';
   const paint = (): void => {
-    const title = document.querySelector<HTMLElement>(TITLE);
+    // En el celular el título de la cuenta es el del encabezado propio (mobile-account.ts): el candado va al lado del nombre
+    const title = document.querySelector<HTMLElement>('.gv-mhead-name > :last-child') ?? document.querySelector<HTMLElement>(TITLE);
     if (!title || !shownFor) return void node?.remove();
     // Miguel manda; si no tiene el dato, el último evento de armado o desarmado; si tampoco, sin dato
     const byEvent = state && state !== 'unknown' ? null : lastArmEvent(events());
