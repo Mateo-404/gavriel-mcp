@@ -19,7 +19,7 @@ export function createIndexFeature({ sip, repaint }: { sip: SipClient; repaint: 
   let started = false;
   // Otra pestaña armó o avanzó el índice guardado: se lee de nuevo
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && INDEX_META_KEY in changes && on) void index.reload();
+    if (area === 'local' && INDEX_META_KEY in changes && on) void index.reload(changes[INDEX_META_KEY]?.newValue);
   });
 
   return {
