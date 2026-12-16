@@ -94,6 +94,8 @@ const canH264 = (): boolean => !h264Broken && typeof VideoDecoder === 'function'
 /** Sin ningún cuadro decodificado en este tiempo desde el primer cuadro clave, se pasa a MJPEG. */
 const H264_FIRST_FRAME_MS = 8000;
 const MAX_DECODE_QUEUE = 8;
+/** Sin ningún cuadro de una cámara que ya mandaba (los huecos medidos llegan a ~5 s): se reconecta. */
+const STALL_MS = 12_000;
 
 /**
  * Video en vivo de una cámara de Miguel. Pide el H.264 liviano de su app operador (MPEG-TS, ~1,3 Mbps a 1280 px) y lo
@@ -117,6 +119,14 @@ export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: Frame)
   let firstKeyAt = 0;
   let seq = 0;
   let watchdog: number | undefined;
+  /** Conexión abierta pero muda (la nube deja de mandar sin cerrar): se avisa como corte y la pared reconecta sola. */
+  let stall: number | undefined;
+  const armStall = (): void => {
+    clearTimeout(stall);
+    stall = window.setTimeout(() => {
+      if (!stopped) onError('Miguel dejó de mandar video.');
+    }, STALL_MS);
+  };
   let counted: 'h264' | 'mjpeg' | null = null;
   const count = (kind: 'h264' | 'mjpeg' | null): void => {
     if (counted) videoStats[counted]--;
@@ -154,6 +164,7 @@ export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: Frame)
   let lastShown = 0;
   const feedH264 = (m: Record<string, unknown>): void => {
     meter.got++;
+    armStall();
     const key = m.key === true;
     if (!decoder) {
       if (!key || typeof m.codec !== 'string') return; // se arranca en un cuadro clave con su SPS
@@ -205,7 +216,7 @@ export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: Frame)
     // Hasta el primer cuadro se decodifica en el acto (que la imagen aparezca ya); después, al ritmo del colchón (shared/pacer.ts)
     if (!gotFrame) return decodeNow(chunk);
     pacer ??= createPacer<EncodedVideoChunk>({ release: decodeNow });
-    pacer.push(chunk, key);
+    pacer.push(chunk, key, typeof m.pts === 'number' ? m.pts : null);
   };
   let pacer: Pacer<EncodedVideoChunk> | null = null;
   const decodeNow = (chunk: EncodedVideoChunk): void => {
@@ -267,6 +278,7 @@ export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: Frame)
   open(canH264());
   return () => {
     stopped = true;
+    clearTimeout(stall);
     count(null);
     closeDecoder();
     port?.disconnect();
