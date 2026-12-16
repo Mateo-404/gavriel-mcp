@@ -16,7 +16,24 @@ export function pickTab(saved: string | null, count: number): number {
   return Number.isInteger(n) && n >= 0 && n < count ? n : 0;
 }
 
-export function installMobilePanel(win: Window = window): { mount: () => void } {
+/** Cuánto hay que arrastrar (fracción del ancho de la tarjeta) para que al soltar se abra la rueda de cierre. */
+export const SWIPE_FRACTION = 0.33;
+
+/** Arrastre horizontal → qué pasa al soltar. Solo hacia la izquierda cierra; lo demás vuelve a su lugar. */
+export const swipeOutcome = (dx: number, width: number): 'close' | 'none' => (width > 0 && dx <= -width * SWIPE_FRACTION ? 'close' : 'none');
+
+/** Número de cuenta que muestra una tarjeta del panel (el gris junto al nombre), o null. */
+export function cardNumber(card: Element): string | null {
+  const text = card.querySelector('.monitoring-panel-card-title .text-muted-foreground')?.textContent?.trim() ?? '';
+  return /^\d{1,8}$/.test(text) ? text : null;
+}
+
+export interface MobilePanelDeps {
+  /** Tarjeta deslizada a la izquierda: abrir la rueda de cierre de esa cuenta. */
+  onSwipeClose?: (card: HTMLElement) => void;
+}
+
+export function installMobilePanel(win: Window = window, deps: MobilePanelDeps = {}): { mount: () => void } {
   const doc = win.document;
   const root = doc.documentElement;
   const mq = win.matchMedia(MOBILE_QUERY);
@@ -70,5 +87,57 @@ export function installMobilePanel(win: Window = window): { mount: () => void } 
     win.requestAnimationFrame(() => win.scrollTo({ top: 0 })); // Gavriel desplaza hasta la columna; con una sola, arriba de todo
   }, true);
   mq.addEventListener('change', mount);
+
+  // ---- Deslizar una tarjeta a la izquierda = cerrar (abre la rueda con las plantillas; nada se cierra sin elegir una) ----
+  // Solo con el dedo (pointerType touch): con el mouse sigue siendo un clic. El desplazamiento vertical lo sigue haciendo la página
+  // (touch-action: pan-y en el CSS); si el dedo arranca más vertical que horizontal, no es un deslizamiento.
+  let drag: { card: HTMLElement; id: number; x: number; y: number; dx: number; locked: boolean; armed: boolean } | null = null;
+  const reset = (card: HTMLElement): void => {
+    card.style.transition = 'transform 0.18s ease-out';
+    card.style.transform = '';
+    card.parentElement?.removeAttribute(ATTR.swipe);
+    win.setTimeout(() => (card.style.transition = ''), 200);
+  };
+  doc.addEventListener('pointerdown', (event) => {
+    if (!mq.matches || event.pointerType !== 'touch' || !deps.onSwipeClose) return;
+    const card = event.target instanceof Element ? event.target.closest<HTMLElement>('.monitoring-panel-event-card') : null;
+    if (card) drag = { card, id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, locked: false, armed: false };
+  });
+  doc.addEventListener('pointermove', (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!drag.locked) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) return void (drag = null); // es scroll
+      if (Math.abs(dx) < 10) return;
+      drag.locked = true;
+    }
+    drag.dx = Math.min(0, dx); // solo hacia la izquierda
+    drag.card.style.transform = `translateX(${drag.dx}px)`;
+    const armed = swipeOutcome(drag.dx, drag.card.offsetWidth) === 'close';
+    if (armed !== drag.armed) {
+      drag.armed = armed;
+      if (armed) win.navigator.vibrate?.(12); // marca táctil al pasar el umbral
+    }
+    drag.card.parentElement?.setAttribute(ATTR.swipe, armed ? 'ready' : 'close');
+  }, { passive: true });
+  const end = (event: PointerEvent): void => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const { card, armed, locked } = drag;
+    drag = null;
+    if (!locked) return;
+    // El clic que el navegador pueda mandar al soltar no tiene que abrir la cuenta; si no llega enseguida, se deja de esperar
+    // (si no, se comería el próximo toque, que puede ser elegir la plantilla)
+    const swallow = (e: Event): void => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    doc.addEventListener('click', swallow, { capture: true, once: true });
+    win.setTimeout(() => doc.removeEventListener('click', swallow, { capture: true }), 400);
+    win.setTimeout(() => reset(card), armed ? 120 : 0);
+    if (armed && event.type === 'pointerup') deps.onSwipeClose?.(card);
+  };
+  doc.addEventListener('pointerup', end);
+  doc.addEventListener('pointercancel', end);
   return { mount };
 }
