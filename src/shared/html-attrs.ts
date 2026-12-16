@@ -51,6 +51,8 @@ export const ATTR = {
   swipe: 'data-gv-swipe',
   /** Cuenta en el celular: buscador de eventos a la vista (la lupa del encabezado lo muestra u oculta). */
   mobileSearch: 'data-gv-msearch',
+  /** Panel en el celular con la pestaña «Todas»: las columnas apiladas, con su título. */
+  mobileAll: 'data-gv-mall',
   hideRail: 'data-gv-hide-rail',
   // ---- Diagnóstico (solo números y estados, nunca datos de clientes) ----
   autoRound: 'data-gv-autoround',

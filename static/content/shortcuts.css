@@ -1090,6 +1090,25 @@ html[data-gv-mobile] .monitoring-panel-column-card[data-gv-mon] > div { padding:
 html[data-gv-mobile] .monitoring-panel-column-card[data-gv-mon]:not(:has(.monitoring-panel-event-card)) > div::after {
   content: "Nada pendiente acá"; display: block; padding: 48px 0; text-align: center; color: var(--muted-foreground); font-size: 15px;
 }
+/* «Todas» (pestaña propia, primera): una sola lista, columnas apiladas en orden de urgencia; el título de cada una queda como separador fino */
+.gv-mtab-all { display: none; }
+html[data-gv-mobile] .monitoring-panel > .sticky { display: grid !important; grid-template-columns: 0.8fr 1fr 1.2fr 1.2fr; }
+html[data-gv-mobile] .monitoring-panel > .sticky > * { width: auto !important; max-width: none !important; font-size: 11px; }
+html[data-gv-mobile] .monitoring-panel > .sticky > .gv-mtab-all {
+  display: flex; align-items: center; border: 1px solid var(--border); background: var(--background); color: var(--foreground); font: inherit; font-weight: 600; cursor: pointer;
+}
+html[data-gv-mobile][data-gv-mall] .monitoring-panel-column-card[data-gv-mon] > button {
+  display: flex !important; pointer-events: none; min-height: 0 !important; height: auto !important; padding: 8px 2px 2px !important;
+  background: transparent !important; border: 0 !important; font-size: 12px !important; color: var(--muted-foreground) !important;
+}
+html[data-gv-mobile][data-gv-mall] .monitoring-panel-column-card[data-gv-mon] > button * { font-size: 12px !important; }
+html[data-gv-mobile][data-gv-mall] .monitoring-panel-column-card[data-gv-mon]:not(:has(.monitoring-panel-event-card)) { display: none !important; }
+/* Tarjeta en dos renglones: cuenta y prioridad / qué pasó y hace cuánto. El código técnico («Device Offline Alarm: E710») sobra */
+html[data-gv-mobile] .monitoring-panel-event-block { display: flex; align-items: center; gap: 8px; border: 0 !important; padding: 0 !important; }
+html[data-gv-mobile] .monitoring-panel-event-block > :first-child { flex: 1; min-width: 0; }
+html[data-gv-mobile] .monitoring-panel-event-block > .mt-1 { margin: 0 !important; flex: none; }
+html[data-gv-mobile] .monitoring-panel-event-block > .mt-1 > span:not(.monitoring-panel-date-label) { display: none !important; }
+html[data-gv-mobile] .monitoring-panel-date-label { font-size: 12px !important; }
 /* Tarjetas: densas pero legibles (nombre 16 px, márgenes de 10/12 px); se tocan enteras */
 html[data-gv-mobile] .monitoring-panel-event-card { padding: 10px 12px !important; border-radius: 12px !important; }
 html[data-gv-mobile] .monitoring-panel-card-header { margin-bottom: 4px !important; }

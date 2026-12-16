@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { isHardwareKey, pickTab, swipeOutcome } from '../src/content/mobile-panel';
+import { ALL_TABS, isHardwareKey, pickTab, swipeOutcome } from '../src/content/mobile-panel';
 
 describe('teclado físico en el celular', () => {
   const k = (key: string, extra: Partial<{ keyCode: number; altKey: boolean; ctrlKey: boolean }> = {}) => ({ key, keyCode: 0, altKey: false, ctrlKey: false, ...extra });
@@ -17,12 +17,8 @@ describe('teclado físico en el celular', () => {
 
 describe('pickTab', () => {
   test('usa la guardada si está dentro del rango', () => expect(pickTab('2', 3)).toBe(2));
-  test('vuelve a la primera si no hay, no es número o quedó fuera de rango', () => {
-    expect(pickTab(null, 3)).toBe(0);
-    expect(pickTab('x', 3)).toBe(0);
-    expect(pickTab('5', 3)).toBe(0);
-    expect(pickTab('-1', 3)).toBe(0);
-    expect(pickTab('1.5', 3)).toBe(0);
+  test('«Todas» si no hay, no es número o quedó fuera de rango', () => {
+    for (const saved of [null, '', 'x', '5', '-1', '1.5']) expect(pickTab(saved, 3)).toBe(ALL_TABS);
   });
 });
 

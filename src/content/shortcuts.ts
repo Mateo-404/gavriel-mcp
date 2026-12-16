@@ -1020,6 +1020,15 @@ function main(): void {
       },
     });
     mobilePanel.mount();
+    // Los gestos no se ven: la primera vez en el celular se explican una sola vez
+    try {
+      if (mobileMq.matches && !localStorage.getItem('gv-mobile-hint')) {
+        localStorage.setItem('gv-mobile-hint', '1');
+        window.setTimeout(() => toast('Deslizá una alarma a la izquierda para cerrarla · En la cuenta, mantené Llamar para elegir a quién'), 1500);
+      }
+    } catch {
+      /* sin almacenamiento: no se muestra */
+    }
     // Barra Llamar / Cámaras / WhatsApp / Cerrar en la cuenta (celular): las mismas acciones de Llamar, F, «,» y «.»
     mobileAccount = installMobileAccount({
       accountId: currentAccountId,
