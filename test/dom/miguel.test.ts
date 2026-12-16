@@ -8,7 +8,7 @@ type Rt = { sendMessage: unknown; connect: unknown };
 const runtime = (globalThis as unknown as { chrome: { runtime: Rt } }).chrome.runtime;
 const original = { sendMessage: runtime.sendMessage, connect: runtime.connect };
 let sent: { method: string; path: string; body?: unknown }[] = [];
-let streams: { serial: string; channel: number; fps: number; codec?: string }[] = [];
+let streams: { serial: string; channel: number; fps: number; codec?: string; wall?: boolean }[] = [];
 let disconnected = 0;
 
 const DATA: Record<string, unknown> = {
@@ -44,7 +44,7 @@ beforeEach(() => {
   runtime.connect = () => ({
     onMessage: { addListener(fn: (m: unknown) => void) { frameSinks.push(fn); } },
     onDisconnect: { addListener() {} },
-    postMessage: (m: { serial: string; channel: number; fps: number; codec?: string }) => streams.push(m),
+    postMessage: (m: { serial: string; channel: number; fps: number; codec?: string; wall?: boolean }) => streams.push(m),
     disconnect: () => disconnected++,
   });
 });
@@ -197,7 +197,7 @@ describe('video de Miguel en los cuadros de Gavriel', () => {
     swap.scan();
     expect(await until(() => streams.length > 0)).toBe(true);
     expect(sent.map((x) => x.path)).toContain('/api/dispositivos/cuenta/0100');
-    expect(streams).toEqual([{ serial: 'NVR1', channel: 2, fps: 8, codec: 'mjpeg' }]); // el canal 3 está en grabación: queda Gavriel
+    expect(streams).toEqual([{ serial: 'NVR1', channel: 2, fps: 8, codec: 'mjpeg', wall: false }]); // el canal 3 está en grabación: queda Gavriel
     swap.setEnabled(false);
     expect(disconnected).toBe(1);
     proto.getContext = real;
@@ -276,7 +276,7 @@ describe('video de Miguel en los cuadros de Gavriel', () => {
     // 2: esa sola (se cierran las otras tres y se reabre la elegida con más cuadros por segundo)
     expect(key({ key: '2', code: 'Digit2' })).toBe(true);
     expect(document.querySelectorAll<HTMLElement>('.gv-wall-cell:not([hidden])').length).toBe(1);
-    expect(streams.at(-1)).toEqual({ serial: 'NVR1', channel: 2, fps: 10, codec: 'mjpeg' });
+    expect(streams.at(-1)).toEqual({ serial: 'NVR1', channel: 2, fps: 10, codec: 'mjpeg', wall: true });
     // Esc: vuelve a la pared; F: cierra todo
     expect(key({ key: 'Escape', code: 'Escape' })).toBe(true);
     expect(document.querySelectorAll('.gv-wall-cell:not([hidden])').length).toBe(4);
