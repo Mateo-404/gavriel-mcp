@@ -1033,6 +1033,7 @@ function main(): void {
     mobileAccount = installMobileAccount({
       accountId: currentAccountId,
       account: (id) => dataStore.account(id),
+      lastCalled: (id) => dataStore.lastCalledName(id),
       callContact: (position) => void callContact(position),
       // Lo mismo que Alt+Enter: arranca la ronda o sigue con el siguiente
       roundNext: () => (roundOn() ? void roundNext() : toast('La ronda de llamados está apagada en Ajustes')),

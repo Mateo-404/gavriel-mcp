@@ -1,5 +1,21 @@
 import { describe, expect, test } from 'bun:test';
-import { orderedContacts } from '../src/content/mobile-account';
+import { isSideSwipe, nextPage, orderedContacts } from '../src/content/mobile-account';
+
+describe('lugares de la cuenta', () => {
+  test('dedo a la izquierda = lugar de la derecha, y al revés; en los extremos se queda', () => {
+    expect(nextPage('eventos', -100)).toBe('cuenta');
+    expect(nextPage('eventos', 100)).toBe('contactos');
+    expect(nextPage('contactos', 100)).toBe('contactos');
+    expect(nextPage('tickets', -100)).toBe('tickets');
+  });
+  test('deslizar de lado: largo, horizontal y nunca desde el borde (atrás de Android)', () => {
+    expect(isSideSwipe(200, -90, 10, 400)).toBe(true);
+    expect(isSideSwipe(10, 90, 0, 400)).toBe(false);
+    expect(isSideSwipe(390, -90, 0, 400)).toBe(false);
+    expect(isSideSwipe(200, -90, 60, 400)).toBe(false);
+    expect(isSideSwipe(200, -40, 0, 400)).toBe(false);
+  });
+});
 import type { AccountData } from '../src/shared/gavriel-data';
 
 const account = (orders: number[]): AccountData => ({
