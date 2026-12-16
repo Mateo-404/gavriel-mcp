@@ -586,7 +586,7 @@ assert.equal(out.error, undefined, out.error);
 assert.ok(out.loadUnpacked?.id, 'la extensión no cargó');
 assert.equal(out.keyboard.foco, 'kbcard', 'Shift+Tab debía llegar a la tarjeta (div cliqueable vuelto enfocable)');
 assert.equal(out.keyboard.trasEnter, 1, 'Enter sobre la tarjeta enfocada debía cliquearla');
-assert.deepEqual([...out.enabledRulesets].sort(), ['cache', 'fonts', 'push'], 'los conjuntos de reglas de caché y tipografías deben estar activos');
+assert.deepEqual([...out.enabledRulesets].sort(), ['cache', 'fonts', 'push', 'security'], 'los conjuntos de reglas de caché y tipografías deben estar activos');
 assert.equal(out.hits['/assets/index-ABCD1234.js'], 1, 'el archivo con hash debía bajarse una sola vez en tres cargas');
 assert.equal(out.hits['/assets/plain.js'], 3, 'el archivo sin hash no debe guardarse (control)');
 assert.equal(out.hits['/'], 3, 'la página principal debe pedirse siempre');
@@ -682,7 +682,7 @@ assert.equal(out.wheel.ruta, '/monitoring-panel', 'tras cerrar debía volver al 
 assert.equal(out.wheel.misma, 'misma-pagina', 'volver al panel no debe recargar la página');
 assert.equal(out.wheel.cerrada, 0, 'la rueda debía cerrarse');
 const net = JSON.parse(out.netStatus ?? '{}');
-assert.deepEqual([...(net.rulesets ?? [])].sort(), ['cache', 'fonts', 'push'], 'el fondo debe publicar las reglas activas');
+assert.deepEqual([...(net.rulesets ?? [])].sort(), ['cache', 'fonts', 'push', 'security'], 'el fondo debe publicar las reglas activas');
 assert.equal(net.dynamic, 3, 'el fondo debe publicar los sonidos bloqueados');
 assert.equal(net.error, null);
 assert.match(out.contentScriptAttrs, /data-gavriel-mute/, 'los content scripts no arrancaron');

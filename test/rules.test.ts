@@ -4,7 +4,7 @@ import { MAX_RULES, RULE_ID_BASE, buildRules, syncSoundRules, type BlockRule } f
 
 interface Rule {
   action: { type: string; redirect?: { extensionPath: string }; responseHeaders?: { header: string; operation: string; value?: string }[] };
-  condition: { urlFilter?: string; regexFilter?: string; initiatorDomains: string[]; resourceTypes?: string[] };
+  condition: { urlFilter?: string; regexFilter?: string; initiatorDomains: string[]; requestDomains?: string[]; resourceTypes?: string[] };
 }
 const load = (name: string): Promise<Rule[]> => Bun.file(`static/rules/${name}.json`).json() as Promise<Rule[]>;
 
@@ -53,6 +53,20 @@ describe('tipografías y push', () => {
     expect(rules).toHaveLength(1);
     expect(rules[0]!.action.type).toBe('block');
     expect(rules[0]!.condition.initiatorDomains).toEqual(['app.gavriel.com.ar']);
+  });
+});
+
+describe('cabeceras de seguridad (Gavriel no las manda)', () => {
+  test('solo sobre las respuestas de Gavriel: cuadros, scripts y estilos; nunca CSP ni quitar cabeceras', async () => {
+    const rules = await load('security');
+    for (const r of rules) {
+      expect(r.action.type).toBe('modifyHeaders');
+      expect(r.condition.requestDomains).toEqual(['app.gavriel.com.ar']);
+      for (const h of r.action.responseHeaders ?? []) expect(h.operation).toBe('set');
+    }
+    const page = rules[0]!.action.responseHeaders!.map((h) => [h.header, h.value]);
+    expect(page).toEqual([['x-frame-options', 'SAMEORIGIN'], ['x-content-type-options', 'nosniff'], ['referrer-policy', 'strict-origin-when-cross-origin']]);
+    expect(rules.flatMap((r) => r.action.responseHeaders ?? []).some((h) => /content-security-policy/i.test(h.header))).toBe(false);
   });
 });
 

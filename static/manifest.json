@@ -10,7 +10,8 @@
     "rule_resources": [
       { "id": "cache", "enabled": true, "path": "rules/cache.json" },
       { "id": "fonts", "enabled": true, "path": "rules/fonts.json" },
-      { "id": "push", "enabled": true, "path": "rules/push.json" }
+      { "id": "push", "enabled": true, "path": "rules/push.json" },
+      { "id": "security", "enabled": true, "path": "rules/security.json" }
     ]
   },
   "web_accessible_resources": [

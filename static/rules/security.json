@@ -1,0 +1,30 @@
+[
+  {
+    "id": 1,
+    "priority": 1,
+    "action": {
+      "type": "modifyHeaders",
+      "responseHeaders": [
+        { "header": "x-frame-options", "operation": "set", "value": "SAMEORIGIN" },
+        { "header": "x-content-type-options", "operation": "set", "value": "nosniff" },
+        { "header": "referrer-policy", "operation": "set", "value": "strict-origin-when-cross-origin" }
+      ]
+    },
+    "condition": {
+      "requestDomains": ["app.gavriel.com.ar"],
+      "resourceTypes": ["main_frame", "sub_frame"]
+    }
+  },
+  {
+    "id": 2,
+    "priority": 1,
+    "action": {
+      "type": "modifyHeaders",
+      "responseHeaders": [{ "header": "x-content-type-options", "operation": "set", "value": "nosniff" }]
+    },
+    "condition": {
+      "requestDomains": ["app.gavriel.com.ar"],
+      "resourceTypes": ["script", "stylesheet"]
+    }
+  }
+]
