@@ -1126,11 +1126,11 @@ html[data-gv-mobile] [data-gv-swipe="ready"]::before { color: #0b2614; }
 /* Cuenta en el celular (mobile-account.ts): UNA barra abajo (reemplaza la de Gavriel) y un encabezado con dirección y contactos */
 .gv-mbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 902;
-  display: grid; grid-template-columns: 1.7fr 1fr 1fr 1fr; gap: 4px; padding: 2px 8px calc(2px + env(safe-area-inset-bottom));
+  display: grid; grid-template-columns: 1fr 1.4fr 1fr; align-items: center; gap: 4px; padding: 2px 8px calc(2px + env(safe-area-inset-bottom));
   background: var(--card); border-top: 1px solid var(--border);
 }
 .gv-mbar-btn.is-hangup { background: #e5484d !important; border-color: #e5484d !important; color: #fff !important; }
-/* Barra de Gavriel (Eventos/Bitácoras/Tickets/Cuenta) y su botón flotante del teléfono: pasan a «Más» */
+/* Barra de Gavriel (Eventos/Bitácoras/Tickets/Cuenta) y su botón flotante del teléfono: pasan al indicador del encabezado y a Contactos */
 html[data-gv-mobile] body:has(.gv-mbar) nav.gv-scope.fixed:has(button[aria-label="Eventos"], button[aria-label="Cuenta"]),
 html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed:has(button[aria-label="Abrir softphone"]) { display: none !important; }
 /* Encabezado propio: dirección, quién atiende y los contactos; reemplaza las filas de Gavriel (volver, número, estado, banner, cerrar) */
@@ -1160,24 +1160,57 @@ html[data-gv-mobile] body:has(.gv-mhead) .layout-content-wrapper { padding-top: 
 .gv-mhead-name .gv-lock svg { width: 16px; height: 16px; }
 .gv-mhead-icon:active { transform: scale(0.96); }
 .gv-mhead-icon:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-/* Hojas inferiores («Más» y «Llamar a») */
-.gv-msheet { position: fixed; inset: 0; z-index: 2147482000; display: flex; align-items: flex-end; background: rgba(0, 0, 0, 0.5); animation: gv-wheel-fade 0.14s ease-out; }
-/* Hoja inferior como lista (Material 3): manija arriba, filas de ícono + texto a todo el ancho, sin cajas */
-.gv-msheet-box {
-  width: 100%; max-height: 80vh; overflow-y: auto; display: flex; flex-direction: column;
-  padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
-  background: var(--card); border-radius: 20px 20px 0 0; animation: gv-sheet-up 0.18s ease-out;
+/* Encabezado en tres pisos: fila superior, indicador de lugares (Contactos · Eventos · Cuenta) y, en Cuenta, sus secciones */
+.gv-mhead { flex-direction: column; align-items: stretch !important; gap: 0 !important; padding-bottom: 0 !important; }
+.gv-mhead-top { display: flex; align-items: center; gap: 0; }
+.gv-mtabs { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 2px; }
+.gv-mtab {
+  position: relative; min-height: 40px; border: 0; background: transparent; color: var(--muted-foreground);
+  font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; touch-action: manipulation;
 }
-.gv-msheet-box::before { content: ""; align-self: center; width: 32px; height: 4px; margin: 2px 0 8px; border-radius: 2px; background: var(--border); }
-.gv-msheet-title { padding: 0 20px 6px; font-size: 13px; color: var(--muted-foreground); }
-.gv-msheet-item {
-  display: grid; grid-template-columns: 24px 1fr; column-gap: 16px; align-items: center; min-height: 52px; padding: 6px 20px; text-align: left;
-  border: 0; background: transparent; color: var(--foreground); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer;
+.gv-mtab[aria-selected="true"] { color: var(--foreground); }
+.gv-mtab[aria-selected="true"]::after { content: ""; position: absolute; left: 28%; right: 28%; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--primary); }
+.gv-msub { display: none; gap: 6px; padding: 6px 8px 8px; overflow-x: auto; scrollbar-width: none; }
+.gv-mhead[data-sub] .gv-msub { display: flex; }
+.gv-msub-chip {
+  flex: none; min-height: 32px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: transparent;
+  color: var(--foreground); font: inherit; font-size: 13px; cursor: pointer;
 }
-.gv-msheet-item svg { grid-row: 1 / span 2; color: var(--muted-foreground); }
-.gv-msheet-item small { grid-column: 2; font-size: 12px; font-weight: 400; color: var(--muted-foreground); }
-.gv-msheet-item:active { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
-.gv-msheet-item.is-primary, .gv-msheet-item.is-primary svg { color: var(--primary); font-weight: 600; }
+.gv-msub-chip[aria-pressed="true"] { background: color-mix(in srgb, var(--primary) 18%, transparent); border-color: var(--primary); }
+/* Contactos: tapa la pestaña de Gavriel de abajo; lista grande, una fila por contacto con el botón de llamar al alcance del pulgar */
+html[data-gv-mobile][data-gv-mcontacts] .account-analysis-page { display: none !important; }
+.gv-mpane { display: flex; flex-direction: column; gap: 10px; padding: 4px 2px 16px; animation: gv-pane-in 0.16s ease-out; }
+@keyframes gv-pane-in { from { opacity: 0; transform: translateX(-16px); } }
+.gv-mpane-round, .gv-mpane-hang {
+  display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; border: 0; border-radius: 999px;
+  font: inherit; font-size: 16px; font-weight: 700; cursor: pointer;
+}
+.gv-mpane-round { background: var(--primary); color: #0b2614; }
+.gv-mpane-live { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid #e5484d; border-radius: 16px; background: color-mix(in srgb, #e5484d 10%, var(--card)); }
+.gv-mpane-live strong { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.gv-mpane-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #e5484d; animation: gv-blink 1s steps(2) infinite; }
+@keyframes gv-blink { 50% { opacity: 0.2; } }
+.gv-mpane-hang { background: #e5484d; color: #fff; }
+.gv-mpane-empty { margin: 8px 4px; color: var(--muted-foreground); font-size: 14px; }
+.gv-mpane-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: var(--card); }
+.gv-mpane-row { display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 6px 6px 6px 14px; }
+.gv-mpane-row + .gv-mpane-row { border-top: 1px solid var(--border); }
+.gv-mpane-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.gv-mpane-name { font-size: 15.5px; font-weight: 600; overflow-wrap: anywhere; }
+.gv-mpane-desc { font-size: 12.5px; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.gv-mpane-call {
+  flex: none; display: grid; place-items: center; width: 48px; height: 48px; border: 0; border-radius: 50%;
+  background: color-mix(in srgb, var(--primary) 20%, transparent); color: var(--primary); cursor: pointer;
+}
+.gv-mpane-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gv-mpane-tool {
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border: 1px solid var(--border); border-radius: 12px;
+  background: transparent; color: var(--foreground); font: inherit; font-size: 13.5px; cursor: pointer;
+}
+.gv-mpane-tool svg { width: 18px; height: 18px; color: var(--muted-foreground); }
+/* «Ver cámaras» flotante de Gavriel: pasa al ícono del encabezado (y a tirar hacia abajo / girar) */
+html[data-gv-mobile] body:has(.gv-mhead) button.gv-scope.fixed[aria-label="Ver cámaras"] { display: none !important; }
+@media (prefers-reduced-motion: reduce) { .gv-mpane, .gv-mpane-dot { animation: none; } }
 /* Barra inferior (Material 3 bottom app bar): Llamar como acción principal en píldora; el resto ícono + rótulo, sin cajas */
 .gv-mbar-btn {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; padding: 0;
@@ -1185,17 +1218,20 @@ html[data-gv-mobile] body:has(.gv-mhead) .layout-content-wrapper { padding-top: 
   font: inherit; font-size: 11px; font-weight: 500; cursor: pointer; touch-action: manipulation;
 }
 .gv-mbar-btn svg { width: 22px; height: 22px; color: var(--foreground); }
-.gv-mbar-btn.is-call { flex-direction: row; gap: 8px; margin: 4px 0; min-height: 48px; font-size: 15px; font-weight: 600; }
-.gv-mbar-btn.is-call svg { color: inherit; }
+/* CERRAR en el centro: la acción principal, grande y llena (lo que más se hace); Llamar a la derecha, secundaria */
+.gv-mbar-btn.is-close {
+  flex-direction: row; gap: 8px; margin: 6px 0; min-height: 50px; border-radius: 999px; background: var(--primary); color: #0b2614;
+  font-size: 16px; font-weight: 700; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.gv-mbar-btn.is-close svg { color: inherit !important; }
 .gv-wheel-other {
   grid-column: 1 / -1; min-height: 48px; border: 1px dashed var(--border); border-radius: var(--radius, 8px);
   background: transparent; color: var(--muted-foreground); font: inherit; font-size: 14px; cursor: pointer;
 }
 .gv-mbar-btn:active { transform: scale(0.96); }
 .gv-mbar-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.gv-mbar-btn.is-call { background: var(--primary); color: #0b2614; border-radius: 999px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.gv-mbar-btn.is-close svg { color: var(--primary); }
-.gv-mbar-btn:not(.is-call):active { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+.gv-mbar-btn.is-call svg { color: var(--primary); }
+.gv-mbar-btn:not(.is-close):active { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
 html[data-gv-mobile] body:has(.gv-mbar) .layout-content { padding: 6px 6px calc(72px + env(safe-area-inset-bottom)) !important; border: 0 !important; border-radius: 0 !important; }
 /* El zoom del estilo «Comodidad» es para el monitor: en el celular el tamaño ya está pensado para leer a un brazo */
 html[data-gv-mobile] .account-analysis-event-item, html[data-gv-mobile] .monitoring-panel-event-card { zoom: 1 !important; }
@@ -1217,7 +1253,7 @@ html[data-gv-mobile] .account-analysis-event-item > div.justify-between > div:la
    zona, usuario, estado de la intervención y la RECEPTORA (por dónde entró: imprescindible para el operador) */
 html[data-gv-mobile] .account-analysis-event-item div.flex-col > :has(> i.pi-tag),
 html[data-gv-mobile] .account-analysis-event-item :is(span, div):has(> i.pi-server) { display: none !important; }
-/* Con la resolución a la vista, «Cerrada · Apertura: …» repite lo mismo; y el botón de cámara de cada evento sobra (cámaras en «Más» y abajo a la derecha) */
+/* Con la resolución a la vista, «Cerrada · Apertura: …» repite lo mismo; y el botón de cámara de cada evento sobra (cámaras en el encabezado) */
 html[data-gv-mobile] .account-analysis-event-item:has(.gv-ivres-text) div:has(> i.pi-shield),
 html[data-gv-mobile] .account-analysis-event-item button:has(> svg.lucide-video) { display: none !important; }
 /* Resolución de la intervención: el texto es lo que importa; rótulo y autor en un renglón chico, sin caja grande */

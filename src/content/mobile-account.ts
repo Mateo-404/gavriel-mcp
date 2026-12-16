@@ -1,11 +1,14 @@
 /**
- * La cuenta en el celular (≤640 px). Pocas cosas a la vista y cada gesto con un solo significado:
- *  - arriba: volver, el NOMBRE COMPLETO de la cuenta (nunca cortado), su número y la dirección; la lupa muestra el buscador;
- *  - abajo, una barra de 4: Llamar (abre la lista: Ronda, igual que Alt+Enter, y cada contacto;
- *    en llamada pasa a Cortar), WhatsApp, Cerrar y Más (Cámaras, Eventos, Bitácoras, Tickets, Cuenta y el teléfono);
- *  - girar el celular a lo ancho abre las cámaras.
- * Las barras y botones flotantes de Gavriel quedan ocultos (CSS en shortcuts.css). Ninguna acción nueva: todo hace lo mismo
- * que su tecla o su botón de siempre; llamar a un contacto usa el botón real de Gavriel (queda el registro «Teléfono»).
+ * La cuenta en el celular (≤640 px), pensada para monitorear con una mano. Tres lugares, de izquierda a derecha, que se
+ * recorren deslizando el dedo de lado (desde el medio de la pantalla: los bordes son el «atrás» de Android) o tocando el
+ * indicador de arriba:
+ *   Contactos  ←  Eventos  →  Cuenta (Datos · Bitácoras · Tickets)
+ *  - Contactos: la llamada en curso con Cortar, «Ronda» (lo mismo que Alt+Enter) y cada contacto con su botón;
+ *  - Eventos y Cuenta son las pestañas de Gavriel (se aprietan sus botones: no se pide nada nuevo a su servidor);
+ *  - abajo, tres botones: WhatsApp, CERRAR en el centro (toque = rueda de plantillas; mantener = cierre de Gavriel con la
+ *    resolución escrita a mano) y Llamar (abre Contactos; en llamada, corta);
+ *  - cámaras: tirar hacia abajo desde el encabezado, el ícono del encabezado o girar el celular.
+ * Llamar a un contacto usa el botón real de Gavriel (queda el registro «Teléfono»). Ninguna escritura nueva.
  */
 import type { AccountData } from '../shared/gavriel-data';
 import { ATTR } from '../shared/html-attrs';
@@ -24,11 +27,27 @@ export interface MobileAccountDeps {
   whatsapp: () => void;
   close: () => void;
   toast: (message: string) => void;
+  /** Nombre del último contacto llamado en esta cuenta (para «En llamada con …»). */
+  lastCalled?: (accountId: string) => string | null;
 }
 
 /** Contactos en orden de llamada (como los numera Gavriel: 1, 2, 3…). */
 export const orderedContacts = (account: AccountData | undefined): AccountData['contacts'] =>
   [...(account?.contacts ?? [])].sort((a, b) => a.order - b.order);
+
+/** Lugares de la cuenta, de izquierda a derecha. Los tres últimos son pestañas de Gavriel bajo «Cuenta». */
+export const PAGES = ['contactos', 'eventos', 'cuenta', 'bitacoras', 'tickets'] as const;
+export type Page = (typeof PAGES)[number];
+/** Deslizar: dedo hacia la izquierda (dx < 0) = el lugar de la derecha. En los extremos se queda. */
+export const nextPage = (current: Page, dx: number): Page => {
+  const i = PAGES.indexOf(current) + (dx < 0 ? 1 : -1);
+  return PAGES[Math.max(0, Math.min(PAGES.length - 1, i))] ?? current;
+};
+/** ¿Fue un deslizamiento de lado? Largo, bien horizontal y no desde el borde (ahí está el «atrás» del sistema). */
+export const isSideSwipe = (startX: number, dx: number, dy: number, width: number): boolean =>
+  startX > 24 && startX < width - 24 && Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy);
+
+const GAVRIEL_TAB: Record<Exclude<Page, 'contactos'>, string> = { eventos: 'Eventos', cuenta: 'Cuenta', bitacoras: 'Bitácoras', tickets: 'Tickets' };
 
 const SVG = (paths: string): string =>
   `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
@@ -38,30 +57,18 @@ const ICONS = {
   hangup: SVG('<path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="22" x2="2" y1="2" y2="22"/>'),
   whatsapp: SVG('<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/>'),
   close: SVG('<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>'),
-  more: SVG('<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>'),
   back: SVG('<path d="m15 18-6-6 6-6"/>'),
   search: SVG('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>'),
   cameras: SVG('<path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/>'),
-  events: SVG('<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/>'),
-  logs: SVG('<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>'),
-  tickets: SVG('<path d="M3 5h.01M3 12h.01M3 19h.01M8 5h13M8 12h13M8 19h13"/>'),
-  account: SVG('<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>'),
-  user: SVG('<circle cx="12" cy="8" r="4"/><path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/>'),
   round: SVG('<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>'),
+  phone: SVG('<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/>'),
+  list: SVG('<path d="M3 5h.01M3 12h.01M3 19h.01M8 5h13M8 12h13M8 19h13"/>'),
 };
 
 const findButton = (doc: Document, label: string): HTMLButtonElement | undefined =>
   [...doc.querySelectorAll<HTMLButtonElement>('button')].find(
     (b) => !b.disabled && (b.getAttribute('aria-label') === label || (b.textContent?.trim() ?? '').startsWith(label)),
   );
-
-interface SheetItem {
-  label: string;
-  icon: string;
-  hint?: string;
-  run: () => void;
-  primary?: boolean;
-}
 
 export function installMobileAccount(deps: MobileAccountDeps, win: Window = window): { mount: () => void } {
   const doc = win.document;
@@ -70,9 +77,11 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
   const landscape = win.matchMedia('(orientation: landscape)');
   let bar: HTMLElement | null = null;
   let head: HTMLElement | null = null;
+  let pane: HTMLElement | null = null;
   let headKey = '';
+  let paneKey = '';
   let callBtn: HTMLButtonElement | null = null;
-  let sheet: HTMLElement | null = null;
+  let contactsOpen = false;
   let path = '';
 
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] => {
@@ -99,98 +108,107 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     else deps.toast(missing);
   };
   const onAccount = (): boolean => mq.matches && win.location.pathname.startsWith(ACCOUNT_PATH);
+  const openCameras = (): void => {
+    if (!deps.cameras()) press('Ver cámaras', 'Esta cuenta no tiene cámaras');
+  };
 
-  // ---- Hoja inferior (Más y la lista de contactos) ----
-  const closeSheet = (): void => {
-    sheet?.remove();
-    sheet = null;
+  // ---- Lugar actual ----
+  /** Pestaña de Gavriel activa (su botón de abajo, oculto, tiene el color «lavender»). */
+  const gavrielPage = (): Page => {
+    const active = [...doc.querySelectorAll<HTMLButtonElement>('nav.gv-scope button')].find((b) => /text-lavender/.test(b.className));
+    const text = active?.textContent?.trim() ?? '';
+    const hit = (Object.entries(GAVRIEL_TAB) as [Exclude<Page, 'contactos'>, string][]).find(([, label]) => label === text);
+    return hit?.[0] ?? 'eventos';
   };
-  const openSheet = (title: string, items: SheetItem[], columns = 2): void => {
-    closeSheet();
-    const scrim = el('div', 'gv-msheet');
-    scrim.addEventListener('click', (e) => {
-      if (e.target === scrim) closeSheet();
-    });
-    const box = el('div', 'gv-msheet-box');
-    box.style.setProperty('--gv-cols', String(columns));
-    box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-label', title);
-    box.append(el('div', 'gv-msheet-title', title));
-    for (const it of items) {
-      const b = el('button', `gv-msheet-item${it.primary ? ' is-primary' : ''}`);
-      b.type = 'button';
-      b.innerHTML = it.icon; // íconos fijos de este archivo
-      b.append(el('span', '', it.label));
-      if (it.hint) b.append(el('small', '', it.hint));
-      b.addEventListener('click', () => {
-        closeSheet();
-        it.run();
-      });
-      box.append(b);
-    }
-    scrim.append(box);
-    sheet = scrim;
-    doc.body.append(scrim);
-  };
-  doc.addEventListener(
-    'keydown',
-    (e) => {
-      if (sheet && e.key === 'Escape') {
-        e.stopPropagation();
-        closeSheet();
+  const currentPage = (): Page => (contactsOpen ? 'contactos' : gavrielPage());
+  const go = (page: Page): void => {
+    if (page === 'contactos') {
+      contactsOpen = true;
+    } else {
+      contactsOpen = false;
+      // Solo los botones de Gavriel (su barra de abajo, oculta): los del indicador propio tienen el mismo texto
+      const tab = [...doc.querySelectorAll<HTMLButtonElement>('nav.gv-scope button')].find((b) => b.textContent?.trim() === GAVRIEL_TAB[page]);
+      if (gavrielPage() !== page) {
+        if (tab) tab.click();
+        else deps.toast(`${GAVRIEL_TAB[page]}: no está en esta pantalla`);
       }
-    },
-    true,
-  );
+      win.scrollTo({ top: 0 });
+    }
+    win.navigator.vibrate?.(8);
+    win.requestAnimationFrame(mount);
+  };
 
-  const openMore = (): void =>
-    openSheet('Más', [
-      {
-        label: 'Cámaras',
-        icon: ICONS.cameras,
-        hint: 'También girando el celular',
-        run: () => {
-          if (!deps.cameras()) deps.toast('Cámaras: no están en esta pantalla');
-        },
-      },
-      ...([
-        ['Eventos', ICONS.events],
-        ['Bitácoras', ICONS.logs],
-        ['Tickets', ICONS.tickets],
-        ['Cuenta', ICONS.account],
-      ] as const).map(([tab, icon]) => ({ label: tab, icon, run: () => press(tab, `${tab}: no está en esta pantalla`) })),
-      { label: 'Teléfono', icon: ICONS.call, run: () => press('Abrir softphone', 'Teléfono: no está en esta pantalla') },
-    ]);
-
-  const openContacts = (): void => {
+  // ---- Contactos (panel propio, a la izquierda) ----
+  const buildPane = (): HTMLElement => {
+    const box = el('section', 'gv-mpane');
+    box.setAttribute('aria-label', 'Contactos');
     const id = deps.accountId();
     const list = orderedContacts(id ? deps.account(id) : undefined);
-    if (list.length === 0) {
-      // Los datos de la cuenta todavía no llegaron a la extensión: el menú de contactos de Gavriel sí los tiene
-      const menu = findButton(doc, 'Elegir otro contacto');
-      if (menu) menu.click();
-      else deps.toast('Esta cuenta no tiene contactos cargados');
-      return;
+    if (deps.isCalling()) {
+      const live = el('div', 'gv-mpane-live');
+      const who = id ? deps.lastCalled?.(id) : null;
+      live.append(el('span', 'gv-mpane-dot'), el('strong', '', who ? `En llamada con ${who}` : 'En llamada'));
+      live.append(button('gv-mpane-hang', 'Cortar', ICONS.hangup, deps.hangUp));
+      box.append(live);
+    } else {
+      const round = button('gv-mpane-round', 'Ronda: llamar al siguiente', ICONS.round, () => {
+        deps.roundNext();
+        go('eventos');
+      });
+      box.append(round);
     }
-    openSheet(
-      'Llamar a',
-      [
-        { label: 'Ronda', icon: ICONS.round, hint: 'Llama al siguiente que falta', primary: true, run: deps.roundNext },
-        ...list.map((c, i) => ({ label: `${i + 1}. ${c.name}`, icon: ICONS.user, ...(c.description ? { hint: c.description } : {}), run: () => deps.callContact(i + 1) })),
-      ],
-      1,
+    if (list.length === 0) {
+      box.append(el('p', 'gv-mpane-empty', id && deps.account(id) ? 'Esta cuenta no tiene contactos cargados.' : 'Cargando contactos…'));
+    }
+    const ul = el('ul', 'gv-mpane-list');
+    list.forEach((c, i) => {
+      const li = el('li', 'gv-mpane-row');
+      const text = el('div', 'gv-mpane-text');
+      text.append(el('span', 'gv-mpane-name', `${i + 1}. ${c.name}`));
+      if (c.description) text.append(el('span', 'gv-mpane-desc', c.description));
+      li.append(text, button('gv-mpane-call', '', ICONS.call, () => deps.callContact(i + 1), `Llamar a ${c.name}`));
+      ul.append(li);
+    });
+    box.append(ul);
+    const tools = el('div', 'gv-mpane-tools');
+    tools.append(
+      button('gv-mpane-tool', 'Teléfono', ICONS.phone, () => press('Abrir softphone', 'Teléfono: no está en esta pantalla')),
+      button('gv-mpane-tool', 'Otros contactos', ICONS.list, () => press('Elegir otro contacto', 'No hay otros contactos')),
     );
+    box.append(tools);
+    return box;
   };
 
-  /** Llamar: un toque abre «Llamar a» (Ronda y cada contacto); en llamada, corta. */
-  const buildCall = (): HTMLButtonElement => {
-    const b = el('button', 'gv-mbar-btn is-call');
-    b.type = 'button';
-    // Un toque abre la lista (Ronda primero y los contactos); en llamada, corta
-    b.addEventListener('click', (e) => {
-      e.preventDefault();
-      if (deps.isCalling()) deps.hangUp();
-      else openContacts();
+  // ---- Barra de abajo: WhatsApp · CERRAR · Llamar ----
+  const openOtherClose = (): void => press('Cerrar intervención', 'No hay una intervención abierta');
+  const buildClose = (): HTMLButtonElement => {
+    const b = button('gv-mbar-btn is-close', 'Cerrar', ICONS.close, () => {}, 'Cerrar intervención: tocar = plantillas, mantener = escribir la resolución');
+    let timer = 0;
+    let long = false;
+    b.addEventListener('pointerdown', () => {
+      long = false;
+      timer = win.setTimeout(() => {
+        long = true;
+        win.navigator.vibrate?.(15);
+        openOtherClose();
+      }, 500);
+    });
+    for (const t of ['pointerup', 'pointerleave', 'pointercancel'] as const) b.addEventListener(t, () => win.clearTimeout(timer));
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+    b.addEventListener('click', () => {
+      if (long) return void (long = false);
+      deps.close();
+      // En la rueda, al final: el cierre de Gavriel para escribir la resolución a mano
+      const ring = doc.querySelector('.gv-wheel-ring');
+      if (ring && findButton(doc, 'Cerrar intervención') && !ring.querySelector('.gv-wheel-other')) {
+        const other = el('button', 'gv-wheel-other', 'Otro cierre (escribir la resolución)');
+        other.type = 'button';
+        other.addEventListener('click', () => {
+          doc.querySelector<HTMLElement>('.gv-wheel')?.click(); // cierra la rueda (clic en el fondo)
+          openOtherClose();
+        });
+        ring.append(other);
+      }
     });
     return b;
   };
@@ -199,66 +217,116 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     callBtn.classList.toggle('is-hangup', calling);
     callBtn.innerHTML = calling ? ICONS.hangup : ICONS.call;
     callBtn.append(el('span', '', calling ? 'Cortar' : 'Llamar'));
-    callBtn.setAttribute('aria-label', calling ? 'Cortar' : 'Llamar: elegir contacto o ronda');
+    callBtn.setAttribute('aria-label', calling ? 'Cortar' : 'Llamar: ver contactos y ronda');
   };
-
   const buildBar = (): HTMLElement => {
     const nav = el('nav', 'gv-mbar');
     nav.setAttribute('aria-label', 'Acciones de la cuenta');
-    callBtn = buildCall();
+    callBtn = button('gv-mbar-btn is-call', '', '', () => (deps.isCalling() ? deps.hangUp() : go(contactsOpen ? 'eventos' : 'contactos')));
     paintCall(false);
-    nav.append(
-      callBtn,
-      button('gv-mbar-btn', 'WhatsApp', ICONS.whatsapp, deps.whatsapp),
-      button('gv-mbar-btn is-close', 'Cerrar', ICONS.close, () => {
-        deps.close();
-        // El «Cerrar intervención» de Gavriel (resolución escrita a mano) queda oculto: pasa al final de la hoja de cierre
-        const ring = doc.querySelector('.gv-wheel-ring');
-        const gavriel = findButton(doc, 'Cerrar intervención');
-        if (ring && gavriel && !ring.querySelector('.gv-wheel-other')) {
-          const other = el('button', 'gv-wheel-other', 'Otro cierre (escribir la resolución)');
-          other.type = 'button';
-          other.addEventListener('click', () => {
-            doc.querySelector<HTMLElement>('.gv-wheel')?.click(); // cierra la hoja (clic en el fondo)
-            gavriel.click();
-          });
-          ring.append(other);
-        }
-      }),
-      button('gv-mbar-btn', 'Más', ICONS.more, openMore),
-    );
+    nav.append(button('gv-mbar-btn', 'WhatsApp', ICONS.whatsapp, deps.whatsapp), buildClose(), callBtn);
     return nav;
   };
 
+  // ---- Encabezado: volver, nombre entero con número y candado, cámaras, buscar; debajo el indicador de lugares ----
   const buildHead = (account: AccountData | undefined): HTMLElement => {
     const box = el('section', 'gv-mhead');
     box.setAttribute('aria-label', 'Cuenta');
-    box.append(button('gv-mhead-icon', '', ICONS.back, () => press('Volver a panel', 'Volver: no está en esta pantalla'), 'Volver al panel'));
+    const top = el('div', 'gv-mhead-top');
+    top.append(button('gv-mhead-icon', '', ICONS.back, () => press('Volver a panel', 'Volver: no está en esta pantalla'), 'Volver al panel'));
     const info = el('div', 'gv-mhead-info');
-    // Nombre, número y (lo agrega miguel-lock.ts) el candado, en una fila que corta renglón si no entra
     const name = el('h2', 'gv-mhead-name');
     name.append(el('span', '', account?.name ?? ''));
     if (account?.accountNumber) name.append(el('span', 'gv-mhead-num', account.accountNumber));
     const where = [account?.address, account?.city].filter(Boolean).join(', ');
     info.append(name, el('div', 'gv-mhead-addr', where || (account ? 'Sin dirección cargada' : 'Cargando…')));
-    box.append(info, button('gv-mhead-icon', '', ICONS.search, () => root.toggleAttribute(ATTR.mobileSearch), 'Buscar eventos'));
+    top.append(
+      info,
+      button('gv-mhead-icon', '', ICONS.cameras, openCameras, 'Cámaras (o tirá hacia abajo el encabezado)'),
+      button('gv-mhead-icon', '', ICONS.search, () => root.toggleAttribute(ATTR.mobileSearch), 'Buscar eventos'),
+    );
+    const tabs = el('div', 'gv-mtabs');
+    tabs.setAttribute('role', 'tablist');
+    for (const [page, label] of [['contactos', 'Contactos'], ['eventos', 'Eventos'], ['cuenta', 'Cuenta']] as const) {
+      const t = el('button', 'gv-mtab', label);
+      t.type = 'button';
+      t.setAttribute('role', 'tab');
+      t.dataset.page = page;
+      t.addEventListener('click', () => go(page));
+      tabs.append(t);
+    }
+    const sub = el('div', 'gv-msub');
+    for (const [page, label] of [['cuenta', 'Datos'], ['bitacoras', 'Bitácoras'], ['tickets', 'Tickets']] as const) {
+      const t = el('button', 'gv-msub-chip', label);
+      t.type = 'button';
+      t.dataset.page = page;
+      t.addEventListener('click', () => go(page));
+      sub.append(t);
+    }
+    box.append(top, tabs, sub);
     return box;
+  };
+  const paintTabs = (): void => {
+    if (!head) return;
+    const page = currentPage();
+    const main = page === 'contactos' || page === 'eventos' ? page : 'cuenta';
+    head.querySelectorAll<HTMLElement>('.gv-mtab').forEach((t) => {
+      const on = t.dataset.page === main;
+      if (t.getAttribute('aria-selected') !== String(on)) t.setAttribute('aria-selected', String(on));
+    });
+    head.querySelectorAll<HTMLElement>('.gv-msub-chip').forEach((t) => {
+      const on = t.dataset.page === page;
+      if (t.getAttribute('aria-pressed') !== String(on)) t.setAttribute('aria-pressed', String(on));
+    });
+    head.toggleAttribute('data-sub', main === 'cuenta');
+  };
+
+  // ---- Gestos ----
+  let touch: { x: number; y: number; inHead: boolean } | null = null;
+  doc.addEventListener('pointerdown', (e) => {
+    if (!onAccount() || e.pointerType !== 'touch') return;
+    const t = e.target instanceof Element ? e.target : null;
+    // No en la barra, ni en rueda, WhatsApp, cámaras o campos (ahí el dedo hace otra cosa)
+    if (!t || t.closest('.gv-mbar, .gv-wheel, .gv-wa, input, textarea, [contenteditable], [role="dialog"]')) return void (touch = null);
+    touch = { x: e.clientX, y: e.clientY, inHead: !!t.closest('.gv-mhead') };
+  });
+  doc.addEventListener('pointerup', (e) => {
+    if (!touch) return;
+    const dx = e.clientX - touch.x;
+    const dy = e.clientY - touch.y;
+    const start = touch;
+    touch = null;
+    if (start.inHead && dy > 70 && dy > 2 * Math.abs(dx)) return openCameras(); // tirar el encabezado hacia abajo
+    if (isSideSwipe(start.x, dx, dy, win.innerWidth)) {
+      const next = nextPage(currentPage(), dx);
+      if (next !== currentPage()) go(next);
+    }
+  });
+  doc.addEventListener('pointercancel', () => (touch = null));
+  doc.addEventListener('keydown', (e) => {
+    if (contactsOpen && e.key === 'Escape') {
+      e.stopPropagation();
+      go('eventos');
+    }
+  }, true);
+
+  const teardown = (): void => {
+    bar?.remove();
+    head?.remove();
+    pane?.remove();
+    bar = head = pane = callBtn = null;
+    headKey = paneKey = '';
+    contactsOpen = false;
+    root.removeAttribute(ATTR.mobileSearch);
+    root.removeAttribute(ATTR.mobileContacts);
   };
 
   const mount = (): void => {
-    if (win.location.pathname !== path) {
-      path = win.location.pathname;
-      closeSheet(); // nunca queda una hoja abierta al cambiar de pantalla
+    if (win.location.pathname + win.location.search !== path) {
+      path = win.location.pathname + win.location.search;
+      contactsOpen = false; // cada cuenta abre en Eventos
     }
-    if (!onAccount()) {
-      bar?.remove();
-      head?.remove();
-      closeSheet();
-      bar = head = callBtn = null;
-      headKey = '';
-      root.removeAttribute(ATTR.mobileSearch);
-      return;
-    }
+    if (!onAccount()) return teardown();
     if (!bar?.isConnected) {
       bar = buildBar();
       doc.body.append(bar);
@@ -270,19 +338,31 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     if (!page || !id) return;
     const account = deps.account(id);
     const key = `${id}:${account?.name ?? ''}:${account?.address ?? ''}`;
-    if (head?.isConnected && key === headKey && head.parentElement === page.parentElement) return;
-    head?.remove();
-    head = buildHead(account);
-    headKey = key;
-    page.before(head);
+    if (!(head?.isConnected && key === headKey && head.parentElement === page.parentElement)) {
+      head?.remove();
+      head = buildHead(account);
+      headKey = key;
+      page.before(head);
+    }
+    paintTabs();
+    // Panel de contactos: se rehace si cambia la cuenta, sus contactos o si empieza/termina una llamada
+    if (root.hasAttribute(ATTR.mobileContacts) !== contactsOpen) root.toggleAttribute(ATTR.mobileContacts, contactsOpen);
+    const pKey = `${id}:${account?.contacts.length ?? -1}:${calling}:${id ? deps.lastCalled?.(id) ?? '' : ''}`;
+    if (!contactsOpen) {
+      pane?.remove();
+      pane = null;
+      paneKey = '';
+    } else if (!pane?.isConnected || pKey !== paneKey) {
+      pane?.remove();
+      pane = buildPane();
+      paneKey = pKey;
+      page.before(pane);
+    }
   };
   mq.addEventListener('change', mount);
   // Girar a lo ancho en la cuenta = ver las cámaras (en ese momento el ancho ya no es de celular: se mira la ruta)
   landscape.addEventListener('change', () => {
-    if (landscape.matches && bar && win.location.pathname.startsWith(ACCOUNT_PATH) && win.innerHeight <= 640) {
-      closeSheet();
-      deps.cameras();
-    }
+    if (landscape.matches && bar && win.location.pathname.startsWith(ACCOUNT_PATH) && win.innerHeight <= 640) openCameras();
   });
   return { mount };
 }
