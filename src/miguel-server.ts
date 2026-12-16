@@ -150,6 +150,10 @@ interface Feed { viewers: Set<Viewer>; ac: AbortController; gop: object[]; start
  * arranca al instante desde el último cuadro clave, en vez de esperar de nuevo a Miguel (hasta ~13 s en Hik-Partner Pro).
  */
 export const LINGER_MS = 20_000;
+/** Sin cabeceras de Miguel en este tiempo: colgado. */
+export const RESPONSE_TIMEOUT_MS = 20_000;
+/** Conexión abierta pero muda (Hik-Partner Pro tarda hasta ~13 s en el primer cuadro clave): colgada. */
+export const SILENCE_TIMEOUT_MS = 25_000;
 const MAX_GOP = 300;
 const feeds = new Map<string, Feed>();
 
@@ -204,6 +208,17 @@ async function runFeed(key: string, path: string, feed: Feed): Promise<void> {
   };
   const cfg = await config();
   if (!cfg) return end('Falta configurar Miguel (Ajustes › Miguel).');
+  // Miguel colgado (visto el 16/12/2026: ni cabeceras en minutos): sin respuesta o callado un rato, se corta y se avisa
+  let hung = false;
+  let guard: ReturnType<typeof setTimeout> | undefined;
+  const arm = (ms: number): void => {
+    clearTimeout(guard);
+    guard = setTimeout(() => {
+      hung = true;
+      feed.ac.abort();
+    }, ms);
+  };
+  arm(RESPONSE_TIMEOUT_MS);
   try {
     const r = await fetch(cfg.base + path, { headers: { Authorization: `Bearer ${cfg.key}` }, credentials: 'omit', cache: 'no-store', signal: feed.ac.signal });
     if (!r.ok || !r.body) {
@@ -212,12 +227,14 @@ async function runFeed(key: string, path: string, feed: Feed): Promise<void> {
       return end(String(asRecord(data)?.error ?? ERRORS[r.status] ?? `Sin video (${r.status}).`).slice(0, 200), r.status);
     }
     const reader = r.body.getReader();
+    arm(SILENCE_TIMEOUT_MS);
     if (path.includes('fmt=ts')) {
       // H.264 (lo que usa la app operador de Miguel): se separan los cuadros y van todos (no se pueden saltear: dependen del anterior)
       const demux = new TsDemuxer();
       for (;;) {
         const { value, done } = await reader.read();
         if (done) break;
+        arm(SILENCE_TIMEOUT_MS);
         for (const au of demux.push(value)) {
           const message = { h264: bytesToBase64(au.data), key: au.key, pts: au.pts, codec: demux.codec };
           feed.started = true;
@@ -233,6 +250,7 @@ async function runFeed(key: string, path: string, feed: Feed): Promise<void> {
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
+      arm(SILENCE_TIMEOUT_MS);
       const now = Date.now();
       let due = false;
       for (const v of feed.viewers) if (now - v.last >= 1000 / v.fps) due = true;
@@ -251,7 +269,13 @@ async function runFeed(key: string, path: string, feed: Feed): Promise<void> {
     }
     end('Se cortó el video.');
   } catch {
+    if (hung) {
+      tell(feed, { error: 'Miguel no responde.', status: 504 });
+      return closeFeed(key, feed);
+    }
     end('Miguel no responde.');
+  } finally {
+    clearTimeout(guard);
   }
 }
 

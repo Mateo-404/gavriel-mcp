@@ -288,6 +288,30 @@ describe('video de Miguel en los cuadros de Gavriel', () => {
   });
 });
 
+describe('pared de cámaras: arranque escalonado y caída de Miguel', () => {
+  test('abre una cámara por vez; si Miguel no responde a ninguna, un solo aviso y nada más reintenta en bucle', async () => {
+    const { createMiguelVideoSwap } = await import('../../src/content/miguel-video-swap');
+    const proto = HTMLCanvasElement.prototype as unknown as { getContext: unknown };
+    const real = proto.getContext;
+    proto.getContext = () => ({ drawImage() {}, transferFromImageBitmap() {} });
+    document.body.innerHTML = '<button>Ver cámaras</button>';
+    const swap = createMiguelVideoSwap({ accountNumber: () => '0100', configured: async () => true });
+    swap.onKey(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'KeyF', key: 'f' }));
+    expect(await until(() => streams.length === 1)).toBe(true);
+    await Bun.sleep(100);
+    expect(streams.length).toBe(1); // escalonadas: la segunda sale a los 350 ms
+    expect(await until(() => streams.length === 4)).toBe(true);
+    // Miguel colgado: las cuatro avisan 504 (el fondo cortó por tiempo)
+    for (const fn of frameSinks) fn({ error: 'Miguel no responde.', status: 504 });
+    expect(await until(() => /Miguel no está dando video/.test(document.querySelector('.gv-wall-empty')?.textContent ?? ''))).toBe(true);
+    const before = streams.length;
+    await Bun.sleep(600);
+    expect(streams.length).toBe(before); // ni MJPEG ni reintentos de las cuatro: solo la sonda, más tarde
+    swap.onKey(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'KeyF', key: 'f' }));
+    proto.getContext = real;
+  });
+});
+
 describe('candado junto al nombre de la cuenta', () => {
   test('naranja y cerrado si está armada; nada fuera de la cuenta; solo lecturas', async () => {
     const { createMiguelLock } = await import('../../src/content/miguel-lock');
