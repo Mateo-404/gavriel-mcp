@@ -1071,6 +1071,35 @@ html[data-gv-mobile] [data-gv-swipe]::before {
   font-weight: 700; font-size: 15px; color: var(--primary);
 }
 html[data-gv-mobile] [data-gv-swipe="ready"]::before { color: #0b2614; }
+/* Cuenta en el celular (mobile-account.ts): fila Llamar / Cámaras / WhatsApp / Cerrar arriba de la barra de Gavriel */
+.gv-mbar {
+  position: fixed; left: 0; right: 0; bottom: calc(54px + env(safe-area-inset-bottom)); z-index: 902;
+  display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 6px; padding: 8px;
+  background: var(--card); border-top: 1px solid var(--border); box-shadow: 0 -4px 16px rgb(0 0 0 / 0.35);
+}
+.gv-mbar-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; padding: 4px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--background); color: var(--foreground);
+  font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; touch-action: manipulation;
+}
+.gv-mbar-btn:active { transform: scale(0.96); }
+.gv-mbar-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.gv-mbar-call { display: flex; gap: 0; }
+.gv-mbar-btn.is-call { flex: 1; border-radius: 12px 0 0 12px; background: var(--primary); color: #0b2614; border-color: var(--primary); }
+.gv-mbar-btn.is-pick { width: 34px; flex: none; border-radius: 0 12px 12px 0; border-left: 0; background: color-mix(in srgb, var(--primary) 75%, #000); color: #0b2614; border-color: var(--primary); }
+.gv-mbar-btn.is-close { color: var(--primary); border-color: color-mix(in srgb, var(--primary) 50%, var(--border)); }
+html[data-gv-mobile] body:has(.gv-mbar) .layout-content { padding-bottom: calc(150px + env(safe-area-inset-bottom)) !important; }
+/* El «Llamar» flotante de Gavriel pasa a la barra; el botón del softphone sube para no taparla */
+html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed:has(button[aria-label="Elegir otro contacto"]) { display: none !important; }
+html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed:has(button[aria-label="Abrir softphone"]) { bottom: calc(136px + env(safe-area-inset-bottom)) !important; }
+@media (prefers-reduced-motion: reduce) { .gv-mbar-btn:active { transform: none; } }
+/* Mensajes de WhatsApp en el celular: hoja inferior con la lista grande; un toque copia y abre Compartir (la vista previa sobra) */
+html[data-gv-mobile] .gv-wa { place-items: end stretch; }
+html[data-gv-mobile] .gv-wa-box { width: 100%; height: auto; max-height: 88vh; border-radius: 20px 20px 0 0; padding-bottom: env(safe-area-inset-bottom); animation: gv-sheet-up 0.18s ease-out; }
+html[data-gv-mobile] .gv-wa-help, html[data-gv-mobile] .gv-wa-side, html[data-gv-mobile] .gv-wa-item kbd { display: none; }
+html[data-gv-mobile] .gv-wa-body { display: block; overflow-y: auto; }
+html[data-gv-mobile] .gv-wa-list { max-height: none; border: 0; gap: 4px; }
+html[data-gv-mobile] .gv-wa-item { grid-template-columns: 1fr; grid-template-areas: "l" "h"; min-height: 56px; padding: 10px 12px; }
 /* La rueda de cierre en el celular: hoja que sube desde abajo, plantillas en dos columnas grandes (al alcance del pulgar) */
 html[data-gv-mobile] .gv-wheel { align-items: flex-end; }
 html[data-gv-mobile] .gv-wheel-ring {

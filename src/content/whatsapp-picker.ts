@@ -10,6 +10,7 @@ import type { AccountEvent } from '../shared/account-events';
 import { type TemplateId, WA_TEMPLATES, fillTemplate, suggest } from '../shared/whatsapp-templates';
 import { renderWa } from '../shared/wa-format';
 import { isEditable } from './page';
+import { MOBILE_QUERY } from './mobile-panel';
 
 export const PICKER_CLASS = 'gv-wa';
 
@@ -94,6 +95,8 @@ export function createWhatsappPicker(deps: WhatsappDeps): WhatsappPicker {
     if (!item) return;
     const ok = await deps.copy(item.text);
     close();
+    // En el celular además se abre el menú Compartir del sistema (WhatsApp con el texto listo); enviarlo lo hace la persona
+    if (matchMedia(MOBILE_QUERY).matches && typeof navigator.share === 'function') void navigator.share({ text: item.text }).catch(() => {});
     deps.toast(ok ? `Copiado: ${item.label}${item.missing.length > 0 ? ' · revisá los **' : ''}` : 'No se pudo copiar el mensaje');
   };
 

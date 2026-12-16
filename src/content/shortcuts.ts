@@ -85,6 +85,7 @@ const ALT_SHIFT_HINT_UNTIL = Date.parse('2026-12-25T23:59:59-03:00');
 import { createApiRequester } from './account-index';
 import { installPanelHide } from './panel-hide';
 import { cardNumber, installMobilePanel } from './mobile-panel';
+import { installMobileAccount } from './mobile-account';
 import { guard, watchDom } from './runtime';
 import { fault } from '../shared/fault';
 import { bindSettings, settingsNow, watchSettings } from './settings-sync';
@@ -498,10 +499,12 @@ function main(): void {
     if (document.hidden) return;
     hideButton?.mount();
     mobilePanel?.mount();
+    mobileAccount?.mount();
     page.snapshot(paint);
   });
   let hideButton: ReturnType<typeof installPanelHide> | undefined;
   let mobilePanel: ReturnType<typeof installMobilePanel> | undefined;
+  let mobileAccount: ReturnType<typeof installMobileAccount> | undefined;
 
   let timer: number | undefined;
   const schedule = (): void => {
@@ -1009,6 +1012,14 @@ function main(): void {
       },
     });
     mobilePanel.mount();
+    // Barra Llamar / Cámaras / WhatsApp / Cerrar en la cuenta (celular): las mismas acciones de Llamar, F, «,» y «.»
+    mobileAccount = installMobileAccount({
+      cameras: () => miguelVideo.openCameras(),
+      whatsapp: () => whatsapp.open(),
+      close: () => closeWheel.open(),
+      toast,
+    });
+    mobileAccount.mount();
     document.addEventListener('focusin', (event) => {
       if (!isEditable(event.target)) schedule(); // enfocar un campo de texto no cambia ningún indicador
     });
