@@ -140,7 +140,8 @@ export async function miguelRequest(method: string, path: string, body?: unknown
  * Una sola conexión a Miguel por cámara (grabador + canal), repartida entre todos los que la miran (cuadro de Gavriel,
  * pared, otras pestañas): cada uno recibe a su propio ritmo y el cuadro se codifica una sola vez. Se corta al irse el último.
  */
-interface Viewer { port: chrome.runtime.Port; fps: number; last: number }
+/** `wall`: lo pidió el operador (F, la pared): tiene prioridad sobre el video de fondo de los cuadros de Gavriel. */
+interface Viewer { port: chrome.runtime.Port; fps: number; last: number; wall: boolean }
 /** `gop`: en H.264, los mensajes desde el último cuadro clave (quien se suma arranca ahí, sin esperar el próximo). */
 interface Feed { viewers: Set<Viewer>; ac: AbortController; gop: object[]; started?: boolean; idle?: ReturnType<typeof setTimeout> }
 /**
@@ -164,9 +165,23 @@ function dropViewer(key: string, v: Viewer): void {
   feed.idle = setTimeout(() => !feed.viewers.size && closeFeed(key, feed), LINGER_MS);
 }
 
-/** Lugar para una cámara nueva: primero se cierran las que nadie mira. */
-function makeRoom(): boolean {
+/** Mensaje a quien pierde su cámara para dejarle lugar a la pared: suelta y vuelve el video de Gavriel (sin probar MJPEG). */
+export const YIELDED = { error: 'Cámara cedida a la pared de cámaras.', status: 503 };
+
+/**
+ * Lugar para una cámara nueva: primero se cierran las que nadie mira; si no alcanza y la pide la pared (`wall`), se le quita
+ * a los cuadros de Gavriel de fondo (en cualquier pestaña), que vuelven a su propio video. La pared nunca le saca a otra pared.
+ */
+export function makeRoom(wall = false): boolean {
   for (const [key, feed] of feeds) if (feeds.size >= MAX_STREAMS && !feed.viewers.size) closeFeed(key, feed);
+  if (wall) {
+    for (const [key, feed] of feeds) {
+      if (feeds.size < MAX_STREAMS) break;
+      if ([...feed.viewers].some((v) => v.wall)) continue;
+      tell(feed, YIELDED);
+      closeFeed(key, feed);
+    }
+  }
   return feeds.size < MAX_STREAMS;
 }
 
@@ -278,10 +293,11 @@ export function serveVideo(port: chrome.runtime.Port): void {
     const h264 = m?.codec === 'h264';
     const path = m?.src !== undefined ? videoSrcPath(m.src, h264) : videoPath(String(m?.serial ?? ''), Number(m?.channel), h264);
     const fps = Math.min(10, Math.max(0.5, Number(m?.fps) || 4));
+    const wall = m?.wall === true;
     if (!path) return port.postMessage({ error: 'Cámara inválida.' });
     let feed = feeds.get(path);
     if (!feed) {
-      if (!makeRoom()) return port.postMessage({ error: 'Demasiadas cámaras abiertas a la vez.' });
+      if (!makeRoom(wall)) return port.postMessage({ error: 'Demasiadas cámaras abiertas a la vez.' });
       feed = { viewers: new Set(), ac: new AbortController(), gop: [] };
       feeds.set(path, feed);
       void runFeed(path, path, feed);
@@ -290,7 +306,7 @@ export function serveVideo(port: chrome.runtime.Port): void {
       if (snap) void sendSnapshot(feed, snap);
     }
     clearTimeout(feed.idle); // alguien vuelve a mirar: sigue la misma conexión
-    const v: Viewer = { port, fps, last: 0 };
+    const v: Viewer = { port, fps, last: 0, wall };
     feed.viewers.add(v);
     joined = { key: path, v };
     for (const message of feed.gop) port.postMessage(message); // H.264: arranca en el último cuadro clave

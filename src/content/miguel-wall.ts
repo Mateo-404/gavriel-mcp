@@ -171,6 +171,7 @@ export function openWall({ cameras, title, onClose, onEmpty, events }: WallOptio
         c.retry = window.setTimeout(() => startCell(c), retryDelay(c.tries++)); // sin tope: una central reconecta siempre
       },
       (takenAt) => (c.status.textContent = stillLabel(takenAt, Date.now())),
+      true, // la pared tiene prioridad sobre el video de fondo de los cuadros de Gavriel
     );
   };
 

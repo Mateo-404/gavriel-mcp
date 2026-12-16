@@ -72,7 +72,7 @@ const MAX_DECODE_QUEUE = 8;
  * al MJPEG (`createImageBitmap`). Entrega `ImageBitmap` en los dos casos (el que lo recibe lo cierra o lo transfiere).
  * `fps` solo limita el MJPEG: en H.264 llegan todos los cuadros (cada uno depende del anterior).
  */
-export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: ImageBitmap) => void, onError: (message: string, denied?: boolean) => void, onStill?: (takenAt: number | null) => void): () => void {
+export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: ImageBitmap) => void, onError: (message: string, denied?: boolean) => void, onStill?: (takenAt: number | null) => void, wall = false): () => void {
   ensureProbe();
   let port: chrome.runtime.Port | null = null;
   let stopped = false;
@@ -210,6 +210,8 @@ export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: ImageB
       } else if (typeof m.error === 'string') {
         // 403: sin permiso de video (o «solo con alerta» y la cuenta no tiene una). No se reintenta ni se prueba el MJPEG.
         if (m.status === 403) return onError(m.error, true);
+        // 503: la pared la necesitaba; este cuadro de fondo suelta (vuelve el de Gavriel) sin probar el MJPEG
+        if (m.status === 503) return onError(m.error);
         // Miguel no dio el H.264 de esta cámara: se prueba su MJPEG, sin tocar las demás (casi siempre es una cámara caída)
         if (h264 && !gotFrame && !firstKeyAt) return fallBack(`Miguel: ${m.error}`, false);
         onError(m.error);
@@ -218,7 +220,7 @@ export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: ImageB
     p.onDisconnect.addListener(() => {
       if (!stopped && port === p) onError('Se cortó el video.');
     });
-    p.postMessage(src.kind === 'hpp' ? { serial: src.serial, channel: src.channel, fps, codec: h264 ? 'h264' : 'mjpeg' } : { src, fps, codec: h264 ? 'h264' : 'mjpeg' });
+    p.postMessage(src.kind === 'hpp' ? { serial: src.serial, channel: src.channel, fps, codec: h264 ? 'h264' : 'mjpeg', wall } : { src, fps, codec: h264 ? 'h264' : 'mjpeg', wall });
     count(h264 ? 'h264' : 'mjpeg');
   };
 
