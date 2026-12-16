@@ -84,7 +84,7 @@ import { USAGE_KEY, type Usage, mergeUsage } from '../shared/shortcut-usage';
 const ALT_SHIFT_HINT_UNTIL = Date.parse('2026-12-25T23:59:59-03:00');
 import { createApiRequester } from './account-index';
 import { installPanelHide } from './panel-hide';
-import { installMobilePanel } from './mobile-panel';
+import { cardNumber, installMobilePanel } from './mobile-panel';
 import { guard, watchDom } from './runtime';
 import { fault } from '../shared/fault';
 import { bindSettings, settingsNow, watchSettings } from './settings-sync';
@@ -999,7 +999,15 @@ function main(): void {
   const start = (): void => {
     watchDom(decorate, { delayMs: 150, fallbackMs: 1500, name: 'indicadores' });
     hideButton = installPanelHide();
-    mobilePanel = installMobilePanel();
+    mobilePanel = installMobilePanel(window, {
+      // Deslizar una tarjeta a la izquierda (celular): la rueda de cierre de esa cuenta, con las mismas operaciones de siempre
+      onSwipeClose: (card) => {
+        const number = cardNumber(card);
+        const account = number ? indexFeature.byNumber(number) : null;
+        if (!account) return toast('No encontré esa cuenta en el índice: abrila y usá «.»');
+        closeWheel.open({ id: account.id, name: account.name });
+      },
+    });
     mobilePanel.mount();
     document.addEventListener('focusin', (event) => {
       if (!isEditable(event.target)) schedule(); // enfocar un campo de texto no cambia ningún indicador

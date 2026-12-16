@@ -34,8 +34,14 @@ export interface CloseWheelDeps {
   now?: () => number;
 }
 
+/** Cuenta elegida desde el panel (deslizar una tarjeta en el celular): la rueda no depende de la pantalla ni del último contacto. */
+export interface WheelTarget {
+  id: string;
+  name: string;
+}
+
 export interface CloseWheel {
-  open: () => void;
+  open: (target?: WheelTarget) => void;
   close: () => void;
   isOpen: () => boolean;
   /** true si la tecla es de la rueda (ya consumida). */
@@ -59,13 +65,16 @@ export function createCloseWheel(deps: CloseWheelDeps): CloseWheel {
   let busy = false;
   /** Cuenta donde se abrió la rueda: si la pantalla pasó a otra, no se cierra nada (el nombre y la lectura son de esta). */
   let wheelId: string | null = null;
+  /** Abierta desde una tarjeta del panel: no se compara con la cuenta en pantalla y al cerrar no se navega. */
+  let fromPanel: WheelTarget | null = null;
   let name: string | null = null;
   let searching: Promise<void> | null = null;
   let categories: { at: number; list: Category[] } | null = null;
   const slices = new Map<number, HTMLButtonElement>();
   /** Lectura anticipada de la intervención abierta (al abrir la rueda): al elegir solo falta escribir. */
   let early: { id: string; at: number; statuses: Promise<AccountStatus[] | null> } | null = null;
-  const accountOf = (id: string) => ({ id, number: '', name: deps.accountName?.(id) ?? '' });
+  const nameOf = (id: string): string | undefined => (fromPanel?.id === id ? fromPanel.name : deps.accountName?.(id));
+  const accountOf = (id: string) => ({ id, number: '', name: nameOf(id) ?? '' });
 
   const paintName = (): void => {
     if (hubName) hubName.textContent = name ?? (searching ? 'buscando contacto…' : 'sin contacto');
@@ -93,7 +102,8 @@ export function createCloseWheel(deps: CloseWheelDeps): CloseWheel {
   async function choose(template: CloseTemplate): Promise<void> {
     if (busy || !root) return;
     const id = wheelId;
-    const here = (): boolean => !!id && deps.accountId() === id;
+    const panel = fromPanel;
+    const here = (): boolean => !!id && (panel ? panel.id === id : deps.accountId() === id);
     if (!here()) return close(); // cambió la pantalla con la rueda abierta: nada que cerrar acá
     busy = true; // antes de cualquier espera: dos teclas seguidas nunca cierran dos veces
     try {
@@ -123,7 +133,7 @@ export function createCloseWheel(deps: CloseWheelDeps): CloseWheel {
       close();
       deps.onClosed(id!);
       deps.toast(`Cerrada · ${category.name.slice(0, 40)}`);
-      deps.navigate(PANEL_URL);
+      if (!panel) deps.navigate(PANEL_URL); // desde el panel ya estás en el panel
     } catch (error) {
       deps.toast(`No se pudo cerrar (${error instanceof Error ? error.message : 'error'})`);
     } finally {
@@ -142,7 +152,7 @@ export function createCloseWheel(deps: CloseWheelDeps): CloseWheel {
     });
     const ring = el(doc, 'div', 'gv-wheel-ring');
     const hub = el(doc, 'div', 'gv-wheel-hub');
-    const account = el(doc, 'div', 'gv-wheel-account', deps.accountName?.(id) ?? 'Cuenta');
+    const account = el(doc, 'div', 'gv-wheel-account', nameOf(id) ?? 'Cuenta');
     hubName = el(doc, 'div', 'gv-wheel-name');
     // Al apuntar una porción (mouse o Tab) el centro muestra el texto exacto que se va a guardar; si no, la ayuda
     const help = el(doc, 'div', 'gv-wheel-help', HELP);
@@ -173,17 +183,19 @@ export function createCloseWheel(deps: CloseWheelDeps): CloseWheel {
   }
 
   return {
-    open() {
+    open(target) {
       if (!enabled || root) return;
-      const id = deps.accountId();
+      const id = target?.id ?? deps.accountId();
       if (!id) return;
       wheelId = id;
-      name = deps.knownName();
+      fromPanel = target ?? null;
+      // Desde el panel no hubo llamada en esa pantalla: las plantillas con nombre quedan en espera (avisan si se eligen)
+      name = target ? null : deps.knownName();
       const mine = build(id);
       root = mine;
       doc.body.append(mine);
       // El nombre del último contacto: al instante si la página ya lo recibió; si no, se lee de la pantalla en segundo plano
-      if (name === null) {
+      if (name === null && !target) {
         searching = deps
           .findName()
           .then((found) => {
@@ -205,7 +217,7 @@ export function createCloseWheel(deps: CloseWheelDeps): CloseWheel {
     isOpen: () => root !== null,
     onKey(event) {
       if (!root) return false;
-      if (wheelId !== deps.accountId() && !busy) {
+      if (!fromPanel && wheelId !== deps.accountId() && !busy) {
         close(); // la pantalla cambió con la rueda abierta: se suelta el teclado
         return false;
       }

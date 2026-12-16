@@ -47,6 +47,8 @@ export const ATTR = {
   mobile: 'data-gv-mobile',
   /** Columna del panel que se ve en el celular (las demás quedan ocultas): una sola a la vez, como pestañas. */
   mobileOn: 'data-gv-mon',
+  /** Tarjeta del panel arrastrándose hacia la izquierda: «close» mientras se arrastra, «ready» pasado el umbral (al soltar, cierra). */
+  swipe: 'data-gv-swipe',
   hideRail: 'data-gv-hide-rail',
   // ---- Diagnóstico (solo números y estados, nunca datos de clientes) ----
   autoRound: 'data-gv-autoround',
