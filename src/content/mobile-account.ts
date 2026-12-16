@@ -34,6 +34,8 @@ export interface MobileAccountDeps {
   lastCalled?: (accountId: string) => string | null;
   /** Resumen de la cuenta leído del caché de la página (null si todavía no está). */
   summary?: (accountId: string) => Promise<AccountSummary | null>;
+  /** Silencio del micrófono en la llamada (el mismo de Alt+M). */
+  mute?: { toggle: () => Promise<boolean>; isMuted: () => boolean };
 }
 
 /** Contactos en orden de llamada (como los numera Gavriel: 1, 2, 3…). */
@@ -70,6 +72,8 @@ const SVG = (paths: string): string =>
   `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 // Íconos de lucide (los mismos que usa Gavriel)
 const ICONS = {
+  mic: SVG('<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>'),
+  micOff: SVG('<path d="m2 2 20 20"/><path d="M9 9v3a3 3 0 0 0 5.1 2.1"/><path d="M15 9.3V5a3 3 0 0 0-5.9-.8"/><path d="M19 10v2a7 7 0 0 1-.9 3.4"/><path d="M5 10v2a7 7 0 0 0 11.7 5.2"/><path d="M12 19v3"/>'),
   call: SVG('<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>'),
   hangup: SVG('<path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="22" x2="2" y1="2" y2="22"/>'),
   whatsapp: SVG('<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/>'),
@@ -166,7 +170,17 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
       const live = el('div', 'gv-mpane-live');
       const who = id ? deps.lastCalled?.(id) : null;
       live.append(el('span', 'gv-mpane-dot'), el('strong', '', who ? `En llamada con ${who}` : 'En llamada'));
-      live.append(button('gv-mpane-hang', 'Cortar', ICONS.hangup, deps.hangUp));
+      const ctrls = el('div', 'gv-mpane-ctrls');
+      if (deps.mute) {
+        const muted = deps.mute.isMuted();
+        const m = button(`gv-mpane-mute${muted ? ' is-on' : ''}`, muted ? 'Activar micrófono' : 'Silenciar', muted ? ICONS.micOff : ICONS.mic, () =>
+          void deps.mute!.toggle().then(() => { paneKey = ''; mount(); }),
+        );
+        m.setAttribute('aria-pressed', String(muted));
+        ctrls.append(m);
+      }
+      ctrls.append(button('gv-mpane-hang', 'Cortar', ICONS.hangup, deps.hangUp));
+      live.append(ctrls);
       box.append(live);
     } else {
       const round = button('gv-mpane-round', 'Ronda: llamar al siguiente', ICONS.round, () => {
@@ -241,6 +255,8 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
       if (!v) return;
       dl.append(el('dt', '', k), el('dd', '', v));
     };
+    fact('Cuenta', [account?.name, account?.accountNumber].filter(Boolean).join(' · '));
+    fact('Dirección', [account?.address, account?.city].filter(Boolean).join(', '));
     fact('Teléfono', s.phone);
     fact('Instaladora', s.installer);
     fact('Monitoreo', s.monitoring);

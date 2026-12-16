@@ -19,6 +19,8 @@ export interface CallMute {
   /** Alterna el silencio (botón o atajo). Devuelve false si no había nada que silenciar. */
   toggle: () => Promise<boolean>;
   setEnabled: (on: boolean) => void;
+  /** ¿El micrófono está silenciado ahora? (para pintar el botón del celular) */
+  isMuted: () => boolean;
 }
 
 export function createCallMute({
@@ -95,6 +97,7 @@ export function createCallMute({
   };
 
   return {
+    isMuted: () => muted,
     setEnabled(on) {
       enabled = on;
       if (!on) button?.remove();
