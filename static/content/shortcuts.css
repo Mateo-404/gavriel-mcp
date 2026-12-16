@@ -1045,6 +1045,19 @@ html[data-gv-mobile] .monitoring-panel-kpi-card {
   border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: transparent !important;
 }
 html[data-gv-mobile] .monitoring-panel-kpi-card + .monitoring-panel-kpi-card { border-left: 1px solid var(--border) !important; }
+/* Buscador del panel fuera; el botón de filtros pasa a ser el último segmento de la tira de contadores */
+html[data-gv-mobile] .monitoring-panel:has(> .monitoring-panel-kpi-row) { position: relative; }
+html[data-gv-mobile] .monitoring-panel-kpi-row { padding-right: 44px; }
+html[data-gv-mobile] .monitoring-panel-toolbar { position: absolute; top: 0; right: 0; left: 0; z-index: 5; pointer-events: none; }
+html[data-gv-mobile] .monitoring-panel-toolbar > div:first-child > input { display: none !important; }
+html[data-gv-mobile] .monitoring-panel-toolbar > div:first-child { justify-content: flex-end; }
+html[data-gv-mobile] .monitoring-panel-toolbar button { pointer-events: auto; }
+html[data-gv-mobile] .monitoring-panel-toolbar > div:first-child button {
+  width: 44px; height: 40px !important; border: 0 !important; border-left: 1px solid var(--border) !important; border-radius: 0 12px 12px 0 !important; background: transparent !important;
+}
+html[data-gv-mobile] .monitoring-panel-toolbar-filters:not(.hidden) {
+  pointer-events: auto; margin-top: 6px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+}
 /* El total de eventos sobra en el celular: alcanza con cuentas y prioridades */
 html[data-gv-mobile] .monitoring-panel-kpi-card:first-child { display: none !important; }
 html[data-gv-mobile] .monitoring-panel-kpi-card:nth-child(2) { border-left: 0 !important; }
