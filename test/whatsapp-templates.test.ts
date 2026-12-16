@@ -28,7 +28,7 @@ describe('eventos de la cuenta (lo que cruza desde la página)', () => {
     };
     const parsed = parseAccountEvents(body);
     expect(parsed).toHaveLength(3);
-    expect(parsed[0]).toEqual({ id: 'ev1', interventionId: 'cmficticio000000000000001', type: 'BUR', code: 'E130', status: 'attending', zone: { code: '6', name: 'Escalera (1 NV500)' }, ref: '6', user: '', device: '', at: Date.parse('2026-12-10T11:00:00Z') });
+    expect(parsed[0]).toEqual({ id: 'ev1', interventionId: 'cmficticio000000000000001', type: 'BUR', code: 'E130', status: 'attending', zone: { code: '6', name: 'Escalera (1 NV500)' }, ref: '6', user: '', device: '', label: '', at: Date.parse('2026-12-10T11:00:00Z') });
     expect(parsed[1]!.ref).toBe('3');
     expect(JSON.stringify(parsed)).not.toContain('Receptora');
     expect(JSON.stringify(parsed)).not.toContain('599E');

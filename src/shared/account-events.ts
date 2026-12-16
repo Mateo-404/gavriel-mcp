@@ -22,6 +22,8 @@ export interface AccountEvent {
   user: string;
   /** Datos del dispositivo de la zona que manda Gavriel además del nombre (modelo, descripción…), para reconocer el sensor. */
   device: string;
+  /** Nombre legible del tipo («Alarma de robo»), para el aviso de la pared de cámaras. */
+  label?: string;
   at: number;
 }
 
@@ -90,6 +92,7 @@ export function parseAccountEvents(body: unknown): AccountEvent[] {
       ref: refOf(raw),
       user: userOf(raw),
       device: deviceOf(raw.zone),
+      label: (isRecord(code.eventsType) ? text(code.eventsType.description, 60) : '') || text(code.description, 60) || text(raw.description, 60),
       at: Number.isFinite(at) ? at : 0,
     });
   }
@@ -102,6 +105,6 @@ export function parseTappedEvents(value: unknown): AccountEvent[] {
   return value.slice(0, MAX_EVENTS).flatMap((e): AccountEvent[] => {
     if (!isRecord(e)) return [];
     const zone = isRecord(e.zone) ? { code: text(e.zone.code, 10), name: text(e.zone.name, 80) } : null;
-    return [{ id: text(e.id, 64), interventionId: /^c[a-z0-9]{20,32}$/.test(text(e.interventionId, 40)) ? text(e.interventionId, 40) : '', type: text(e.type, 40), code: text(e.code, 40), status: text(e.status, 20), zone, ref: text(e.ref, 10), user: text(e.user, 10), device: text(e.device, 120), at: typeof e.at === 'number' ? e.at : 0 }];
+    return [{ id: text(e.id, 64), interventionId: /^c[a-z0-9]{20,32}$/.test(text(e.interventionId, 40)) ? text(e.interventionId, 40) : '', type: text(e.type, 40), code: text(e.code, 40), status: text(e.status, 20), zone, ref: text(e.ref, 10), user: text(e.user, 10), device: text(e.device, 120), label: text(e.label, 60), at: typeof e.at === 'number' ? e.at : 0 }];
   });
 }

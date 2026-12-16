@@ -24,7 +24,7 @@ import { ATTR } from '../shared/html-attrs';
 import { type Recorder, parseEquipos, recorderFor, recordersOf, videoAccountsOf } from '../shared/miguel';
 import { miguel, framePainter, streamFrames } from './miguel-client';
 import { type VideoCam, allowedCams, videoAccess, ajaxCams, directCams, directRecorders, equipoCams, mergeCams, rtspCams } from '../shared/miguel-video';
-import { type Wall, openWall } from './miguel-wall';
+import { type Wall, type WallOptions, openWall } from './miguel-wall';
 import { guard, watchDom } from './runtime';
 import { isPopoutButton, markPopout, takePopout } from '../shared/popout-wall';
 
@@ -54,6 +54,8 @@ const channelOf = (tile: HTMLElement): number => labelOf(tile)?.channel ?? 0;
 interface Deps {
   accountNumber: () => string | null;
   configured: () => Promise<boolean>;
+  /** Eventos de la cuenta abierta en pantalla, para avisar los nuevos sobre la pared. */
+  events?: WallOptions['events'];
 }
 
 export interface MiguelVideoSwap {
@@ -85,7 +87,7 @@ const typing = (t: EventTarget | null): boolean =>
 
 const CAMS_TTL_MS = 2 * 60_000;
 
-export function createMiguelVideoSwap({ accountNumber, configured }: Deps): MiguelVideoSwap {
+export function createMiguelVideoSwap({ accountNumber, configured, events }: Deps): MiguelVideoSwap {
   let enabled = false;
   let stopWatch: (() => void) | null = null;
   let account: string | null = null;
@@ -282,6 +284,7 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
         title: `Cuenta ${n}`,
         onClose: () => ((wall = null), scan()),
         onEmpty: () => void gavrielAll(), // sin Miguel para esta cuenta: queda el de Gavriel
+        ...(here && events ? { events } : {}), // en la ventana aparte no hay cuenta en pantalla: sin eventos
       });
     } finally {
       opening = false;
