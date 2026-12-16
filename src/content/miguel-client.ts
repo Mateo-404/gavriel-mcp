@@ -7,6 +7,7 @@ import { base64ToBytes } from '../shared/font-bytes';
 import { asRecord } from '../shared/schema';
 import { ATTR } from '../shared/html-attrs';
 import { type VideoSrc } from '../shared/miguel-video';
+import { type Pacer, createPacer } from '../shared/pacer';
 import { nalTypes } from '../shared/ts-demux';
 import { hardwareDecode, storeProbe, storedProbe } from '../shared/hw-probe';
 
@@ -54,9 +55,37 @@ const videoStats = { h264: 0, mjpeg: 0, vuelta: 0 };
 /** Fotos de espera mostradas (diagnóstico en data-gv-video). */
 let stills = 0;
 let lastWhy = '';
+/**
+ * Medidor (diagnóstico en data-gv-video): cuadros que llegan de Miguel y cuadros que se dibujan por segundo y por cámara, y el
+ * peor hueco entre dos cuadros de una misma cámara en los últimos 5 s. Llegan pocos = Miguel o la red; se dibujan menos que los
+ * que llegan = esta PC no da abasto.
+ */
+const meter = { got: 0, shown: 0, worst: 0, at: 0, text: '' };
+let meterTimer: ReturnType<typeof setInterval> | undefined;
+const meterTick = (): void => {
+  const open = videoStats.h264 + videoStats.mjpeg;
+  const now = performance.now();
+  const secs = (now - meter.at) / 1000;
+  if (!open) {
+    clearInterval(meterTimer);
+    meterTimer = undefined;
+    meter.text = '';
+  } else if (secs > 0) {
+    const per = (n: number): string => (n / secs / open).toFixed(1);
+    meter.text = ` llegan:${per(meter.got)} dibuja:${per(meter.shown)}/s·cám hueco:${Math.round(meter.worst)}ms`;
+  }
+  meter.got = meter.shown = meter.worst = 0;
+  meter.at = now;
+  publishVideo();
+};
+const meterStart = (): void => {
+  if (meterTimer !== undefined) return;
+  meter.at = performance.now();
+  meterTimer = setInterval(meterTick, 5000);
+};
 const publishVideo = (): void => {
   try {
-    document.documentElement.setAttribute(ATTR.videoStats, `h264:${videoStats.h264} mjpeg:${videoStats.mjpeg} vuelta:${videoStats.vuelta} foto:${stills}${lastWhy ? ` (${lastWhy})` : ''}`);
+    document.documentElement.setAttribute(ATTR.videoStats, `h264:${videoStats.h264} mjpeg:${videoStats.mjpeg} vuelta:${videoStats.vuelta} foto:${stills}${meter.text}${lastWhy ? ` (${lastWhy})` : ''}`);
   } catch {
     /* sin documento */
   }
@@ -72,7 +101,11 @@ const MAX_DECODE_QUEUE = 8;
  * al MJPEG (`createImageBitmap`). Entrega `ImageBitmap` en los dos casos (el que lo recibe lo cierra o lo transfiere).
  * `fps` solo limita el MJPEG: en H.264 llegan todos los cuadros (cada uno depende del anterior).
  */
-export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: ImageBitmap) => void, onError: (message: string, denied?: boolean) => void, onStill?: (takenAt: number | null) => void, wall = false): () => void {
+/** Un cuadro listo para dibujar: el VideoFrame del H.264 tal cual (sin copias) o el ImageBitmap del MJPEG. Quien lo recibe lo cierra. */
+export type Frame = ImageBitmap | VideoFrame;
+export const frameSize = (f: Frame): [number, number] => ('displayWidth' in f ? [f.displayWidth, f.displayHeight] : [f.width, f.height]);
+
+export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: Frame) => void, onError: (message: string, denied?: boolean) => void, onStill?: (takenAt: number | null) => void, wall = false, hd = true): () => void {
   ensureProbe();
   let port: chrome.runtime.Port | null = null;
   let stopped = false;
@@ -92,21 +125,10 @@ export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: ImageB
     publishVideo();
   };
 
-  /** Arma el ImageBitmap del cuadro; `done` libera la fuente (el VideoFrame) cuando ya no hace falta. */
-  const give = (source: ImageBitmapSource, done?: () => void): void => {
-    if (busy || stopped) return done?.();
-    busy = true;
-    createImageBitmap(source)
-      .then((bmp) => (stopped ? bmp.close() : onFrame(bmp)))
-      .catch(() => undefined)
-      .finally(() => {
-        busy = false;
-        done?.();
-      });
-  };
-
   const closeDecoder = (): void => {
     clearTimeout(watchdog);
+    pacer?.stop();
+    pacer = null;
     try {
       if (decoder && decoder.state !== 'closed') decoder.close();
     } catch {
@@ -129,7 +151,9 @@ export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: ImageB
     open(false);
   };
 
+  let lastShown = 0;
   const feedH264 = (m: Record<string, unknown>): void => {
+    meter.got++;
     const key = m.key === true;
     if (!decoder) {
       if (!key || typeof m.codec !== 'string') return; // se arranca en un cuadro clave con su SPS
@@ -138,7 +162,13 @@ export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: ImageB
         decoder = new VideoDecoder({
           output: (frame) => {
             gotFrame = true;
-            give(frame, () => frame.close());
+            // directo al canvas: createImageBitmap era una copia más y, mientras corría, se tiraban los cuadros que llegaban
+            if (stopped) return frame.close();
+            const now = performance.now();
+            if (lastShown) meter.worst = Math.max(meter.worst, now - lastShown);
+            lastShown = now;
+            meter.shown++;
+            onFrame(frame);
           },
           error: (e) => {
             if (!gotFrame && accel !== 'prefer-software') {
@@ -168,11 +198,20 @@ export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: ImageB
     if (decoder.decodeQueueSize > MAX_DECODE_QUEUE) waitKey = true; // atrasado: se descarta hasta el próximo cuadro clave
     if (waitKey && !key) return;
     waitKey = false;
+    const data = base64ToBytes(String(m.h264));
+    const timestamp = typeof m.pts === 'number' ? m.pts : seq * 83_333;
+    seq++;
+    const chunk = new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp, data });
+    // Hasta el primer cuadro se decodifica en el acto (que la imagen aparezca ya); después, al ritmo del colchón (shared/pacer.ts)
+    if (!gotFrame) return decodeNow(chunk);
+    pacer ??= createPacer<EncodedVideoChunk>({ release: decodeNow });
+    pacer.push(chunk, key);
+  };
+  let pacer: Pacer<EncodedVideoChunk> | null = null;
+  const decodeNow = (chunk: EncodedVideoChunk): void => {
+    if (!decoder || decoder.state !== 'configured') return;
     try {
-      const data = base64ToBytes(String(m.h264));
-      const timestamp = typeof m.pts === 'number' ? m.pts : seq * 83_333;
-      seq++;
-      decoder.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp, data }));
+      decoder.decode(chunk);
     } catch (e) {
       fallBack(`decode: ${(e as Error).name}`);
     }
@@ -220,8 +259,9 @@ export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: ImageB
     p.onDisconnect.addListener(() => {
       if (!stopped && port === p) onError('Se cortó el video.');
     });
-    p.postMessage(src.kind === 'hpp' ? { serial: src.serial, channel: src.channel, fps, codec: h264 ? 'h264' : 'mjpeg', wall } : { src, fps, codec: h264 ? 'h264' : 'mjpeg', wall });
+    p.postMessage(src.kind === 'hpp' ? { serial: src.serial, channel: src.channel, fps, codec: h264 ? 'h264' : 'mjpeg', wall, hd } : { src, fps, codec: h264 ? 'h264' : 'mjpeg', wall, hd });
     count(h264 ? 'h264' : 'mjpeg');
+    meterStart();
   };
 
   open(canH264());
@@ -274,25 +314,17 @@ export function subscribeChanges(onChange: () => void, onLive: (live: boolean) =
  * (`transferFromImageBitmap`); si no está, se dibuja con 2D. Devuelve null si el canvas no da contexto.
  * Cierra el cuadro en ambos casos.
  */
-export function framePainter(canvas: HTMLCanvasElement): ((bmp: ImageBitmap) => void) | null {
-  const fit = (bmp: ImageBitmap): void => {
-    if (canvas.width !== bmp.width || canvas.height !== bmp.height) {
-      canvas.width = bmp.width;
-      canvas.height = bmp.height;
-    }
-  };
-  const br = canvas.getContext('bitmaprenderer');
-  if (br) {
-    return (bmp) => {
-      fit(bmp);
-      br.transferFromImageBitmap(bmp); // el cuadro queda del canvas (cero copias)
-    };
-  }
-  const ctx = canvas.getContext('2d');
+export function framePainter(canvas: HTMLCanvasElement): ((frame: Frame) => void) | null {
+  // 2d (no bitmaprenderer): dibuja igual un VideoFrame que un ImageBitmap, en la placa de video
+  const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
   if (!ctx) return null;
-  return (bmp) => {
-    fit(bmp);
-    ctx.drawImage(bmp, 0, 0);
-    bmp.close();
+  return (frame) => {
+    const [w, h] = frameSize(frame);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    ctx.drawImage(frame, 0, 0);
+    frame.close();
   };
 }

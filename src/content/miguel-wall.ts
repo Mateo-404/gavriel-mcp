@@ -15,7 +15,7 @@ import { type EventTone, eventLine, eventTone, freshEvents, isOpenEvent, pending
 import { ATTR } from '../shared/html-attrs';
 import { type VideoSrc, stillLabel } from '../shared/miguel-video';
 import { fillScreen, isNoSignal } from '../shared/wall-layout';
-import { framePainter, streamFrames } from './miguel-client';
+import { type Frame, framePainter, frameSize, streamFrames } from './miguel-client';
 
 const GAP = 4;
 
@@ -45,6 +45,21 @@ export interface WallOptions {
   onEmpty?: () => void;
   /** Eventos de la cuenta (los que ya pidió la página) para avisar los nuevos sin tapar las cámaras (shared/wall-events.ts). */
   events?: { list: () => readonly AccountEvent[]; watch: (fn: () => void) => () => void };
+}
+
+/**
+ * ¿HD? Con cuadros grandes (4 o menos, o la cámara agrandada) sí; con más, la versión liviana de Miguel (¼ de los píxeles).
+ * `localStorage['gv-wall-quality']` = 'hd' o 'sd' lo fija para diagnosticar.
+ */
+export function wantHd(cameras: number, focused: boolean): boolean {
+  let forced: string | null = null;
+  try {
+    forced = localStorage.getItem('gv-wall-quality');
+  } catch {
+    /* sin localStorage */
+  }
+  if (forced === 'hd' || forced === 'sd') return forced === 'hd';
+  return focused || cameras <= 4;
 }
 
 /** Cuadros por segundo de cada cuadro según cuántos hay en pantalla. */
@@ -78,7 +93,7 @@ interface Cell {
 const BLANK_RETRY_MS = 60_000;
 let thumbCtx: CanvasRenderingContext2D | null | undefined;
 /** ¿El cuadro es el «sin video» del grabador? (miniatura de 32×18) */
-function blank(bmp: ImageBitmap): boolean {
+function blank(bmp: Frame): boolean {
   if (thumbCtx === undefined) {
     const t = document.createElement('canvas');
     t.width = 32;
@@ -151,7 +166,8 @@ export function openWall({ cameras, title, onClose, onEmpty, events }: WallOptio
           }
         }
         if (c.status.textContent) c.status.textContent = ''; // llegó el video: se va el rótulo de la foto
-        const r = bmp.width / bmp.height; // antes de pintar: con bitmaprenderer el cuadro pasa al canvas
+        const [fw, fh] = frameSize(bmp);
+        const r = fw / fh; // antes de pintar (después el cuadro queda cerrado)
         paint(bmp);
         c.tries = 0;
         if (!c.shown || Math.abs(r - c.ratio) > 0.01) {
@@ -172,6 +188,7 @@ export function openWall({ cameras, title, onClose, onEmpty, events }: WallOptio
       },
       (takenAt) => (c.status.textContent = stillLabel(takenAt, Date.now())),
       true, // la pared tiene prioridad sobre el video de fondo de los cuadros de Gavriel
+      wantHd(channels, focused === c),
     );
   };
 

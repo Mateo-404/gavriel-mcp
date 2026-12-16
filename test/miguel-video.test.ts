@@ -101,3 +101,15 @@ describe('rótulo de la foto de espera', () => {
     expect(stillLabel(now - 3 * 3_600_000, now)).toStartWith('Foto de hace 3 h');
   });
 });
+
+describe('calidad según el tamaño del cuadro', () => {
+  test('HD con cuadros grandes; la versión liviana (sin hd) con cuadros chicos', async () => {
+    const { videoSrcPath } = await import('../src/shared/miguel-video');
+    const { videoPath } = await import('../src/shared/miguel');
+    const src = { kind: 'hpp', serial: 'K36000000', channel: 3 };
+    expect(videoSrcPath(src, true)).toBe('/api/hpp/mjpeg/K36000000/3?fmt=ts&hd=1');
+    expect(videoSrcPath(src, true, false)).toBe('/api/hpp/mjpeg/K36000000/3?fmt=ts');
+    expect(videoSrcPath(src, false, false)).toBe('/api/hpp/mjpeg/K36000000/3');
+    expect(videoPath('K36000000', 3, true, false)).toBe('/api/hpp/mjpeg/K36000000/3?fmt=ts');
+  });
+});

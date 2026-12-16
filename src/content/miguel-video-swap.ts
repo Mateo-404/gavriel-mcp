@@ -22,7 +22,7 @@
  */
 import { ATTR } from '../shared/html-attrs';
 import { type Recorder, parseEquipos, recorderFor, recordersOf, videoAccountsOf } from '../shared/miguel';
-import { miguel, framePainter, streamFrames } from './miguel-client';
+import { miguel, framePainter, frameSize, streamFrames } from './miguel-client';
 import { type VideoCam, allowedCams, videoAccess, ajaxCams, directCams, directRecorders, equipoCams, mergeCams, rtspCams } from '../shared/miguel-video';
 import { type Wall, type WallOptions, openWall } from './miguel-wall';
 import { guard, watchDom } from './runtime';
@@ -301,9 +301,10 @@ export function createMiguelVideoSwap({ accountNumber, configured, events }: Dep
       { kind: 'hpp', serial, channel },
       FPS,
       (bmp) => {
-        if (canvas.width !== bmp.width || canvas.height !== bmp.height) {
-          canvas.width = bmp.width;
-          canvas.height = bmp.height;
+        const [w, h] = frameSize(bmp);
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
         }
         ctx.drawImage(bmp, 0, 0);
         bmp.close();

@@ -32,10 +32,11 @@ const ch = (n: unknown, min: number, max: number): n is number => Number.isInteg
 const e = encodeURIComponent;
 
 /** Ruta del vivo de una cámara, o null si algún dato no es válido (el fondo solo pide estas rutas). */
-export function videoSrcPath(src: unknown, h264 = false): string | null {
+/** `hd`: la versión HD de Miguel; sin ella, la liviana (¼ de los píxeles), para cuadros chicos de la pared. */
+export function videoSrcPath(src: unknown, h264 = false, hd = true): string | null {
   if (typeof src !== 'object' || src === null) return null;
   const s = src as Record<string, unknown>;
-  const q = h264 ? '?fmt=ts&hd=1' : '';
+  const q = h264 ? (hd ? '?fmt=ts&hd=1' : '?fmt=ts') : '';
   const str = (k: string, re: RegExp): string | null => (typeof s[k] === 'string' && re.test(s[k]) ? s[k] : null);
   switch (s.kind) {
     case 'hpp': {

@@ -84,8 +84,8 @@ export const allowedRequest = (method: unknown, path: unknown): method is Method
 
 /** Video en vivo (MJPEG de la app operador de Miguel): grabador y canal. */
 /** `h264`: el video liviano de la app operador de Miguel (H.264 en MPEG-TS, 1280 px, 12 cuadros/s, ~1,3 Mbps contra ~2 del MJPEG). */
-export const videoPath = (serial: string, channel: number, h264 = false): string | null =>
-  new RegExp(`^${SERIAL}$`).test(serial) && Number.isInteger(channel) && channel >= 1 && channel <= 64 ? `/api/hpp/mjpeg/${serial}/${channel}${h264 ? '?fmt=ts&hd=1' : ''}` : null;
+export const videoPath = (serial: string, channel: number, h264 = false, hd = true): string | null =>
+  new RegExp(`^${SERIAL}$`).test(serial) && Number.isInteger(channel) && channel >= 1 && channel <= 64 ? `/api/hpp/mjpeg/${serial}/${channel}${h264 ? (hd ? '?fmt=ts&hd=1' : '?fmt=ts') : ''}` : null;
 
 /** Cuánto se reutiliza una lectura (Miguel pide no consultar en bucle). */
 export function cacheMs(path: string): number {
