@@ -63,6 +63,8 @@ export interface MiguelVideoSwap {
   /** Abrir «Ver cámaras» de Gavriel al entrar a una cuenta. */
   setAutoShow: (on: boolean) => void;
   onKey: (event: KeyboardEvent) => boolean;
+  /** Lo mismo que F, desde un botón (barra de la cuenta en el celular). false si no hay una cuenta en pantalla. */
+  openCameras: () => boolean;
   /** ¿Está abierta la pared? (sus teclas se atienden antes que cualquier otro atajo) */
   isOpen: () => boolean;
   /** Para los tests. */
@@ -446,6 +448,12 @@ export function createMiguelVideoSwap({ accountNumber, configured, events }: Dep
       const n = accountNumber();
       if (!n || !document.querySelector('video, button')) return false;
       event.preventDefault();
+      void openFor(n);
+      return true;
+    },
+    openCameras() {
+      const n = accountNumber();
+      if (!n || wall) return false;
       void openFor(n);
       return true;
     },
