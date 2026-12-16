@@ -1205,6 +1205,19 @@ html[data-gv-mobile] .account-analysis-event-item > div > div.flex-col > :first-
 /* El estado («Atendiendo», «Procesado») arriba a la derecha: los datos usan todo el ancho */
 html[data-gv-mobile] .account-analysis-event-item { position: relative; }
 html[data-gv-mobile] .account-analysis-event-item > div.justify-between > div:last-child:not(:first-child) { position: absolute; top: 8px; right: 8px; max-width: 45%; }
+/* Eventos: fuera lo técnico que repite el título o no sirve para decidir (código «NSR - …» y el puente); quedan hora,
+   zona, usuario, estado de la intervención y la RECEPTORA (por dónde entró: imprescindible para el operador) */
+html[data-gv-mobile] .account-analysis-event-item div.flex-col > :has(> i.pi-tag),
+html[data-gv-mobile] .account-analysis-event-item :is(span, div):has(> i.pi-server) { display: none !important; }
+/* Resolución de la intervención: el texto es lo que importa; rótulo y autor en un renglón chico, sin caja grande */
+html[data-gv-mobile] .account-analysis-event-item :has(> .gv-ivres-text) { padding: 6px 8px !important; margin-top: 4px !important; gap: 2px !important; }
+html[data-gv-mobile] .gv-ivres-label { font-size: 10.5px !important; letter-spacing: 0 !important; text-transform: none !important; }
+html[data-gv-mobile] .gv-ivres-text { font-size: 13.5px !important; font-weight: 500 !important; line-height: 1.3 !important; }
+html[data-gv-mobile] .gv-ivres-meta { font-size: 11.5px !important; }
+/* «Ver cámaras» de Gavriel: un toque a las cámaras, abajo a la derecha justo arriba de la barra (no flotando sobre los eventos) */
+html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed:has(button[aria-label="Ver cámaras"]),
+html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed[title="Ver cámaras"],
+html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed[aria-label="Ver cámaras"] { bottom: calc(72px + env(safe-area-inset-bottom)) !important; right: 12px !important; }
 /* El «Llamar» flotante de Gavriel pasa a la barra y a los contactos del encabezado */
 html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed:has(button[aria-label="Elegir otro contacto"]) { display: none !important; }
 @media (prefers-reduced-motion: reduce) { .gv-mbar-btn:active { transform: none; } }
