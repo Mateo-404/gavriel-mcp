@@ -198,8 +198,8 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
   };
 
   // ---- Cuenta (página propia, a la derecha): todo en una sola página que se desplaza ----
-  const section = (title: string, count?: number, action?: [string, () => void]): HTMLElement => {
-    const box = el('section', 'gv-msum-sec');
+  const section = (tone: string, title: string, count?: number, action?: [string, () => void]): HTMLElement => {
+    const box = el('section', `gv-msum-sec is-${tone}`);
     const h = el('div', 'gv-msum-h');
     const t = el('h3', '', title);
     if (count !== undefined) t.append(el('span', 'gv-msum-count', String(count)));
@@ -219,7 +219,7 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     text.append(el('span', 'gv-msum-main', main));
     if (sub) text.append(el('span', 'gv-msum-sub', sub));
     li.append(text);
-    if (badge) li.append(el('span', 'gv-msum-badge', badge));
+    if (badge) li.append(el('span', `gv-msum-badge is-${badge === 'Activo' || badge === 'Inactivo' ? badge.toLowerCase() : 'otro'}`, badge));
     return li;
   };
   const empty = (text: string): HTMLElement => el('p', 'gv-msum-empty', text);
@@ -231,7 +231,7 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
       return box;
     }
     // Datos: lo que se usa en una alarma primero (teléfono, quién instala y la jurisdicción)
-    const datos = section('Datos');
+    const datos = section('datos', 'Datos');
     const dl = el('dl', 'gv-msum-facts');
     const fact = (k: string, v: string): void => {
       if (!v) return;
@@ -260,17 +260,17 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     if (acts.childElementCount) datos.append(acts);
     box.append(datos);
 
-    const eq = section('Equipos', s.devices.length);
+    const eq = section('equipos', 'Equipos', s.devices.length);
     if (s.devices.length === 0) eq.append(empty('Sin equipos cargados'));
     else {
       const ul = el('ul', 'gv-msum-list');
-      for (const d of s.devices) ul.append(row(d.name, [d.zone, d.serial].filter(Boolean).join(' · '), d.active ? '' : 'Inactivo'));
+      for (const d of s.devices) ul.append(row(d.name, [d.zone, d.serial].filter(Boolean).join(' · '), d.active ? 'Activo' : 'Inactivo'));
       eq.append(ul);
     }
     box.append(eq);
 
     if (s.zones.length) {
-      const z = el('details', 'gv-msum-sec gv-msum-zones');
+      const z = el('details', 'gv-msum-sec gv-msum-zones is-zonas');
       const sum = el('summary', 'gv-msum-h');
       const t = el('h3', '', 'Zonas');
       t.append(el('span', 'gv-msum-count', String(s.zones.length)));
@@ -281,7 +281,7 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
       box.append(z);
     }
 
-    const sv = section('Servicio técnico', s.services.length);
+    const sv = section('servicios', 'Servicio técnico', s.services.length);
     if (s.services.length === 0) sv.append(empty('Sin servicios'));
     else {
       const ul = el('ul', 'gv-msum-list');
@@ -290,7 +290,7 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     }
     box.append(sv);
 
-    const nb = section('Bitácoras', s.notes.length, ['Abrir ›', () => go('bitacoras')]);
+    const nb = section('notas', 'Bitácoras', s.notes.length, ['Abrir ›', () => go('bitacoras')]);
     if (s.notes.length === 0) nb.append(empty('Sin bitácoras'));
     else {
       const ul = el('ul', 'gv-msum-list');
@@ -301,9 +301,9 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
       }
       nb.append(ul);
     }
-    box.append(nb);
+    datos.after(nb); // Bitácoras segunda, justo después de los datos (pedido del usuario)
 
-    box.append(section('Tickets', undefined, ['Abrir ›', () => go('tickets')]));
+    box.append(section('tickets', 'Tickets', undefined, ['Abrir ›', () => go('tickets')]));
     return box;
   };
 

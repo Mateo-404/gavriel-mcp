@@ -1205,6 +1205,32 @@ details.gv-msum-zones[open] > summary::after { transform: rotate(90deg); }
 .gv-msum-row.is-note .gv-msum-sub { color: var(--foreground); font-size: 14px; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .gv-msum-badge { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--muted); color: var(--muted-foreground); font-size: 11px; }
 .gv-msum-empty { margin: 4px 0 0; color: var(--muted-foreground); font-size: 13px; }
+/* Color por sección (Okabe-Ito, apto daltonismo, ≥4,5:1 sobre el fondo oscuro): tarjeta con borde de color a la izquierda,
+   título del color y punto; así cada bloque se reconoce de un vistazo */
+.gv-msum { gap: 10px; padding-top: 6px; }
+.gv-msum-sec { --tone: #9aa0a6; padding: 10px 12px 12px; border: 1px solid var(--border); border-left: 4px solid var(--tone); border-radius: 12px;
+  background: color-mix(in srgb, var(--tone) 7%, var(--card, transparent)); }
+.gv-msum-sec.is-datos { --tone: #56B4E9; }
+.gv-msum-sec.is-equipos { --tone: #E69F00; }
+.gv-msum-sec.is-zonas { --tone: #CC79A7; }
+.gv-msum-sec.is-servicios { --tone: #F0E442; }
+.gv-msum-sec.is-notas { --tone: #009E73; }
+.gv-msum-sec.is-tickets { --tone: #D55E00; }
+.gv-msum-h h3 { color: var(--tone); font-size: 13px; }
+.gv-msum-h h3::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--tone); }
+.gv-msum-count { background: color-mix(in srgb, var(--tone) 25%, transparent); }
+.gv-msum-link { color: var(--tone); }
+.gv-msum-facts dd { color: var(--foreground); font-weight: 600; }
+.gv-msum-facts dd:first-of-type { color: var(--tone); font-size: 16px; letter-spacing: .02em; }
+.gv-msum-note { border-left-color: var(--tone); }
+.gv-msum-act { border-color: color-mix(in srgb, var(--tone) 50%, var(--border)); color: var(--tone); font-weight: 600; }
+.gv-msum-main { font-weight: 600; }
+.gv-msum-badge { font-weight: 600; }
+.gv-msum-badge.is-activo { background: color-mix(in srgb, #009E73 22%, transparent); color: #3fd1a0; }
+.gv-msum-badge.is-inactivo { background: color-mix(in srgb, #D55E00 22%, transparent); color: #ff8a4c; }
+.gv-msum-badge.is-otro { background: color-mix(in srgb, var(--tone) 22%, transparent); color: var(--foreground); }
+.gv-msum-row.is-note { border-left: 2px solid color-mix(in srgb, var(--tone) 60%, transparent); padding-left: 10px; margin-top: 6px; }
+.gv-msum-row.is-note + .gv-msum-row.is-note { border-top: 0; }
 /* Contactos: tapa la pestaña de Gavriel de abajo; lista grande, una fila por contacto con el botón de llamar al alcance del pulgar */
 html[data-gv-mobile][data-gv-mcontacts] .account-analysis-page { display: none !important; }
 .gv-mpane { display: flex; flex-direction: column; gap: 10px; padding: 4px 2px 16px; animation: gv-pane-in 0.16s ease-out; }
