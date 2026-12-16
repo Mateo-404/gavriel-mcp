@@ -45,6 +45,60 @@ export function nalTypes(data: Uint8Array): { types: number[]; sps: Uint8Array |
   return { types, sps };
 }
 
+/** Los NAL SPS (7) y PPS (8) de un cuadro, con código de inicio de 4 bytes; null si no trae SPS. */
+export function paramSets(data: Uint8Array): Uint8Array | null {
+  const parts: Uint8Array[] = [];
+  const n = data.length;
+  let hasSps = false;
+  for (let i = 0; i + 3 < n; i++) {
+    if (data[i] !== 0 || data[i + 1] !== 0 || data[i + 2] !== 1) continue;
+    const start = i + 3;
+    const type = (data[start] ?? 0) & 0x1f;
+    let end = start + 1;
+    while (end + 2 < n && !(data[end] === 0 && data[end + 1] === 0 && (data[end + 2] === 1 || data[end + 2] === 0))) end++;
+    if (end + 2 >= n) end = n;
+    if (type === 7 || type === 8) {
+      hasSps ||= type === 7;
+      parts.push(new Uint8Array([0, 0, 0, 1]), data.subarray(start, end));
+    }
+    i = end - 1;
+  }
+  if (!hasSps) return null;
+  const out = new Uint8Array(parts.reduce((a, p) => a + p.length, 0));
+  let o = 0;
+  for (const p of parts) (out.set(p, o), (o += p.length));
+  return out;
+}
+
+/** NAL que no hacen falta para mostrar la imagen: SEI (6, Hikvision mete datos privados de la marca), delimitador (9) y relleno (12). */
+const UNUSED_NALS = new Set([6, 9, 12]);
+
+/**
+ * Saca los NAL que el decodificador no necesita (menos bytes por el puerto y para decodificar). Si no hay ninguno, devuelve
+ * el mismo arreglo sin copiar.
+ */
+export function dropUnusedNals(data: Uint8Array): Uint8Array {
+  const n = data.length;
+  const keep: [number, number][] = [];
+  let found = false;
+  let cur = -1;
+  for (let i = 0; i + 3 < n; i++) {
+    if (data[i] !== 0 || data[i + 1] !== 0 || data[i + 2] !== 1) continue;
+    const begin = i > 0 && data[i - 1] === 0 ? i - 1 : i; // código de inicio de 4 bytes
+    if (cur >= 0) keep.push([cur, begin]);
+    const unused = UNUSED_NALS.has((data[i + 3] ?? 0) & 0x1f);
+    found ||= unused;
+    cur = unused ? -1 : begin;
+    i += 3;
+  }
+  if (!found) return data;
+  if (cur >= 0) keep.push([cur, n]);
+  const out = new Uint8Array(keep.reduce((a, [x, y]) => a + y - x, 0));
+  let o = 0;
+  for (const [x, y] of keep) (out.set(data.subarray(x, y), o), (o += y - x));
+  return out;
+}
+
 export class TsDemuxer {
   private rest = new Uint8Array(0);
   private pmtPid = -1;
@@ -53,6 +107,8 @@ export class TsDemuxer {
   private pesSize = 0;
   /** Último código de códec visto en un SPS. */
   codec: string | null = null;
+  /** SPS + PPS del último cuadro que los trajo: Hik-Partner Pro los manda solo al principio. */
+  private params: Uint8Array | null = null;
 
   /** Agrega bytes del flujo y devuelve los cuadros que se completaron. */
   push(chunk: Uint8Array): AccessUnit[] {
@@ -164,10 +220,22 @@ export class TsDemuxer {
       const ticks = ((b(0) >> 1) & 0x07) * 2 ** 30 + (b(1) << 22) + ((b(2) >> 1) << 15) + (b(3) << 7) + (b(4) >> 1);
       pts = Math.round((ticks * 1000) / 90);
     }
-    const data = pes.subarray(9 + headerLen);
+    let data = dropUnusedNals(pes.subarray(9 + headerLen));
     if (!data.length) return;
     const { types, sps } = nalTypes(data);
-    if (sps && sps.length >= 4) this.codec = avcCodec(sps);
-    out.push({ data, key: types.includes(5), pts });
+    if (sps && sps.length >= 4) {
+      this.codec = avcCodec(sps);
+      this.params = paramSets(data);
+    }
+    const key = types.includes(5);
+    // Cuadro clave sin SPS/PPS: se le agregan los últimos, para que quien se suma tarde (otra pestaña, reabrir la pared)
+    // pueda arrancar ahí; sin ellos el decodificador da EncodingError.
+    if (key && !types.includes(7) && this.params) {
+      const joined = new Uint8Array(this.params.length + data.length);
+      joined.set(this.params);
+      joined.set(data, this.params.length);
+      data = joined;
+    }
+    out.push({ data, key, pts });
   }
 }

@@ -142,15 +142,32 @@ export async function miguelRequest(method: string, path: string, body?: unknown
  */
 interface Viewer { port: chrome.runtime.Port; fps: number; last: number }
 /** `gop`: en H.264, los mensajes desde el último cuadro clave (quien se suma arranca ahí, sin esperar el próximo). */
-interface Feed { viewers: Set<Viewer>; ac: AbortController; gop: object[]; started?: boolean }
+interface Feed { viewers: Set<Viewer>; ac: AbortController; gop: object[]; started?: boolean; idle?: ReturnType<typeof setTimeout> }
+/**
+ * Sin nadie mirando, la conexión sigue viva este rato: reabrir la cámara (salir y volver a la pared, pasar de una a todas)
+ * arranca al instante desde el último cuadro clave, en vez de esperar de nuevo a Miguel (hasta ~13 s en Hik-Partner Pro).
+ */
+export const LINGER_MS = 20_000;
 const MAX_GOP = 300;
 const feeds = new Map<string, Feed>();
+
+function closeFeed(key: string, feed: Feed): void {
+  clearTimeout(feed.idle);
+  if (feeds.get(key) === feed) feeds.delete(key);
+  feed.ac.abort();
+}
 
 function dropViewer(key: string, v: Viewer): void {
   const feed = feeds.get(key);
   if (!feed?.viewers.delete(v) || feed.viewers.size) return;
-  feeds.delete(key);
-  feed.ac.abort();
+  clearTimeout(feed.idle);
+  feed.idle = setTimeout(() => !feed.viewers.size && closeFeed(key, feed), LINGER_MS);
+}
+
+/** Lugar para una cámara nueva: primero se cierran las que nadie mira. */
+function makeRoom(): boolean {
+  for (const [key, feed] of feeds) if (feeds.size >= MAX_STREAMS && !feed.viewers.size) closeFeed(key, feed);
+  return feeds.size < MAX_STREAMS;
 }
 
 function tell(feed: Feed, message: object): void {
@@ -166,9 +183,8 @@ function tell(feed: Feed, message: object): void {
 async function runFeed(key: string, path: string, feed: Feed): Promise<void> {
   /** `status`: el de Miguel (403 = sin permiso de video: quien mira no reintenta). */
   const end = (error: string, status = 0): void => {
-    if (feeds.get(key) === feed) feeds.delete(key);
     if (!feed.ac.signal.aborted) tell(feed, { error, ...(status ? { status } : {}) });
-    feed.ac.abort();
+    closeFeed(key, feed);
   };
   const cfg = await config();
   if (!cfg) return end('Falta configurar Miguel (Ajustes › Miguel).');
@@ -265,7 +281,7 @@ export function serveVideo(port: chrome.runtime.Port): void {
     if (!path) return port.postMessage({ error: 'Cámara inválida.' });
     let feed = feeds.get(path);
     if (!feed) {
-      if (feeds.size >= MAX_STREAMS) return port.postMessage({ error: 'Demasiadas cámaras abiertas a la vez.' });
+      if (!makeRoom()) return port.postMessage({ error: 'Demasiadas cámaras abiertas a la vez.' });
       feed = { viewers: new Set(), ac: new AbortController(), gop: [] };
       feeds.set(path, feed);
       void runFeed(path, path, feed);
@@ -273,6 +289,7 @@ export function serveVideo(port: chrome.runtime.Port): void {
       const snap = h264 ? snapshotPath(src) : null;
       if (snap) void sendSnapshot(feed, snap);
     }
+    clearTimeout(feed.idle); // alguien vuelve a mirar: sigue la misma conexión
     const v: Viewer = { port, fps, last: 0 };
     feed.viewers.add(v);
     joined = { key: path, v };
