@@ -17,6 +17,7 @@ import {
 import { readSettings, readSetting, touches, writeSettings } from '../shared/storage';
 import { setComfortFont, setLocalFonts } from './fonts';
 import { ATTR } from '../shared/html-attrs';
+import { unlockZoom } from '../shared/viewport';
 import { SOUND_FILES_INDEX, SOUND_REPLACE_EVENT, SOUND_REPLACE_REQUEST, isAudioDataUrl, sanitizeIndex, soundFileKey } from '../shared/sound-files';
 
 const root = document.documentElement;
@@ -76,6 +77,9 @@ async function load(): Promise<void> {
 applyLook(DEFAULT_SETTINGS);
 apply(DEFAULT_SETTINGS); // valores por defecto hasta leer lo guardado
 void load();
+// Gavriel bloquea el zoom (user-scalable=no): se habilita apenas está su etiqueta (en document_start todavía no se leyó el <head>)
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => unlockZoom(document), { once: true });
+else unlockZoom(document);
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && 'netStatus' in changes) void showNetStatus();
