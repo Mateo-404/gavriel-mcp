@@ -148,6 +148,9 @@ export const SIP_RESULT_EVENT = 'gavriel:sip-result';
 /** Llamada de la ronda desde cualquier pantalla (ver shared/round-dial.ts). */
 export const RDIAL_REQUEST_EVENT = 'gavriel:rdial-request';
 export const RDIAL_RESULT_EVENT = 'gavriel:rdial-result';
+/** Resumen de la cuenta abierta (celular) leído del caché de la página (ver shared/account-summary.ts). */
+export const ASUM_REQUEST_EVENT = 'gavriel:asum-request';
+export const ASUM_RESULT_EVENT = 'gavriel:asum-result';
 
 /** Nombres de sonido aceptados al guardarlos (evita guardar basura de la página). */
 export const SOUND_NAME_PATTERN = /^[\w.-]{1,40}$/;

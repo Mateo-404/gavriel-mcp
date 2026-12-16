@@ -85,7 +85,7 @@ const ALT_SHIFT_HINT_UNTIL = Date.parse('2026-12-25T23:59:59-03:00');
 import { createApiRequester } from './account-index';
 import { installPanelHide } from './panel-hide';
 import { MOBILE_QUERY, cardNumber, installMobilePanel, isHardwareKey } from './mobile-panel';
-import { installMobileAccount } from './mobile-account';
+import { createAccountSummaryClient, installMobileAccount } from './mobile-account';
 import { guard, watchDom } from './runtime';
 import { fault } from '../shared/fault';
 import { bindSettings, settingsNow, watchSettings } from './settings-sync';
@@ -1034,6 +1034,7 @@ function main(): void {
       accountId: currentAccountId,
       account: (id) => dataStore.account(id),
       lastCalled: (id) => dataStore.lastCalledName(id),
+      summary: createAccountSummaryClient(),
       callContact: (position) => void callContact(position),
       // Lo mismo que Alt+Enter: arranca la ronda o sigue con el siguiente
       roundNext: () => (roundOn() ? void roundNext() : toast('La ronda de llamados está apagada en Ajustes')),
