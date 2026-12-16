@@ -20,6 +20,8 @@ import { type Frame, framePainter, frameSize, streamFrames } from './miguel-clie
 const GAP = 4;
 
 /** Espera entre reintentos como la app operador de Miguel: 2, 4, 8, 16 y después cada 30 s, ±20 % para no reintentar todas juntas. */
+/** Reintentos con la cámara en su lugar (último cuadro + «Reconectando…») antes de sacarla de la grilla: ~0,5 + 2 + 4 + 8 s. */
+const RECONNECT_IN_PLACE = 4;
 export const retryDelay = (attempt: number, random = Math.random): number => Math.round(Math.min(30, 2 * 2 ** Math.max(0, attempt)) * (0.8 + random() * 0.4) * 1000);
 
 export interface Wall {
@@ -178,6 +180,13 @@ export function openWall({ cameras, title, onClose, onEmpty, events }: WallOptio
       },
       (message, denied) => {
         stopCell(c);
+        // Una cámara que ya se veía y se cortó: queda en su lugar con el último cuadro y «Reconectando…» (la grilla no salta);
+        // primer reintento al medio segundo. Solo si sigue sin volver después de varios intentos deja su lugar.
+        if (!denied && c.shown && c.tries < RECONNECT_IN_PLACE) {
+          c.status.textContent = 'Reconectando…';
+          c.retry = window.setTimeout(() => startCell(c), c.tries++ ? retryDelay(c.tries - 2) : 500);
+          return;
+        }
         hide(c); // sin conexión: no ocupa lugar mientras reintenta
         if (denied) {
           c.denied = message; // sin permiso: no se insiste
