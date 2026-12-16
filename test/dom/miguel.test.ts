@@ -300,7 +300,7 @@ describe('candado junto al nombre de la cuenta', () => {
     const node = document.querySelector<HTMLElement>('.gv-lock')!;
     expect(node.classList.contains('gv-lock-armed')).toBe(true);
     expect(node.previousElementSibling?.tagName).toBe('H1');
-    expect(node.getAttribute('aria-label')).toBe('Alarma armada');
+    expect(node.getAttribute('aria-label')).toBe('Armado');
     expect(document.querySelector('h1')!.textContent).toBe('1-CASA (HIK AX)'); // el título de Gavriel no se toca
     expect(sent.every((x) => x.method === 'GET')).toBe(true);
     lock.setEnabled(false);

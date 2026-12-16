@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, test, jest } from 'bun:test';
 import fc from 'fast-check';
 import { MjpegParser } from '../src/shared/mjpeg';
 import {
@@ -201,7 +201,7 @@ describe('video MJPEG', () => {
 
 describe('video de Miguel en el fondo', () => {
   test('dos que miran la misma cámara comparten una sola conexión; se corta cuando se va el último', async () => {
-    const { serveVideo } = await import('../src/miguel-server');
+    const { serveVideo, LINGER_MS } = await import('../src/miguel-server');
     const stub = (globalThis as unknown as { __chromeStub: { data: Record<string, unknown> } }).__chromeStub;
     stub.data.miguelKey = `mgl_${'a'.repeat(30)}`;
     const realFetch = globalThis.fetch;
@@ -241,7 +241,16 @@ describe('video de Miguel en el fondo', () => {
       expect(b.got[0]).toEqual(a.got[0]);
       a.leave();
       expect(aborted).toBe(false);
+      jest.useFakeTimers();
       b.leave();
+      expect(aborted).toBe(false); // sigue viva un rato: reabrir arranca al instante
+      const c = port();
+      serveVideo(c.p);
+      c.send({ serial: 'K266', channel: 1, fps: 10 });
+      expect(fetches).toBe(1); // la misma conexión
+      c.leave();
+      jest.advanceTimersByTime(LINGER_MS + 1);
+      jest.useRealTimers();
       expect(aborted).toBe(true);
     } finally {
       globalThis.fetch = realFetch;
@@ -433,7 +442,10 @@ describe('candado de armado', () => {
   test('lockState: armada, desarmada, parcial, disparada y sin dato', async () => {
     const { lockState } = await import('../src/shared/miguel');
     const a = (...arming: string[]) => ({ areas: arming.map((x, i) => ({ name: `A${i}`, arming: x, alarm: false })), alarmZones: [], bypassed: [], openZones: [], lowBattery: [], offlineZones: [], faultyZones: [], tamperedZones: [], acPower: null, faults: 0, tamper: false, network: '' });
-    expect(lockState([a('away', 'stay')])).toBe('armed');
+    expect(lockState([a('away', 'away')])).toBe('armed');
+    expect(lockState([a('stay')])).toBe('partial'); // modo presente: gente en casa (CLP en Gavriel)
+    expect(lockState([a('away', 'stay')])).toBe('partial');
+    expect(lockState([a('stay', 'disarm')])).toBe('partial');
     expect(lockState([a('disarm', 'disarm')])).toBe('disarmed');
     expect(lockState([a('away', 'disarm')])).toBe('partial');
     expect(lockState([a('away'), { ...a('away'), areas: [{ name: 'X', arming: 'away', alarm: true }] }])).toBe('alarm');

@@ -7,6 +7,7 @@ import { base64ToBytes } from '../shared/font-bytes';
 import { asRecord } from '../shared/schema';
 import { ATTR } from '../shared/html-attrs';
 import { type VideoSrc } from '../shared/miguel-video';
+import { nalTypes } from '../shared/ts-demux';
 
 export interface Reply {
   ok: boolean;
@@ -31,7 +32,20 @@ let h264Broken = false;
  * Primero el decodificador por hardware; si no saca ningún cuadro (pasa con algunos drivers, p. ej. VA-API en Linux con el
  * Baseline de x264), el de software de WebCodecs, que sigue siendo nativo. La elección queda para toda la pestaña.
  */
-let accel: HardwareAcceleration = 'no-preference';
+/**
+ * Si el decodificador por hardware de esta PC no pudo con el video de Miguel, se recuerda 7 días: así cada apertura no
+ * espera un cuadro clave entero (varios segundos) antes de pasar al de software.
+ */
+const SOFTWARE_KEY = 'gv-h264-software';
+const SOFTWARE_MS = 7 * 86_400_000;
+const softwareRemembered = (): boolean => {
+  try {
+    return Date.now() - Number(localStorage.getItem(SOFTWARE_KEY)) < SOFTWARE_MS;
+  } catch {
+    return false;
+  }
+};
+let accel: HardwareAcceleration = softwareRemembered() ? 'prefer-software' : 'no-preference';
 /** Cámaras abiertas por formato y vueltas a MJPEG, en <html data-gv-video="h264:4 mjpeg:0 vuelta:0"> (para revisar en vivo). */
 const videoStats = { h264: 0, mjpeg: 0, vuelta: 0 };
 /** Fotos de espera mostradas (diagnóstico en data-gv-video). */
@@ -62,6 +76,7 @@ export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: ImageB
   let decoder: VideoDecoder | null = null;
   let waitKey = true;
   let gotFrame = false;
+  let firstNals = '';
   let firstKeyAt = 0;
   let seq = 0;
   let watchdog: number | undefined;
@@ -114,6 +129,7 @@ export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: ImageB
     const key = m.key === true;
     if (!decoder) {
       if (!key || typeof m.codec !== 'string') return; // se arranca en un cuadro clave con su SPS
+      firstNals = `${String(m.codec)}/${nalTypes(base64ToBytes(String(m.h264))).types.slice(0, 8).join('.')}`;
       try {
         decoder = new VideoDecoder({
           output: (frame) => {
@@ -124,7 +140,13 @@ export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: ImageB
             if (!gotFrame && accel !== 'prefer-software') {
               // el de hardware no pudo con este video: se reintenta por software en el próximo cuadro clave
               accel = 'prefer-software';
-              lastWhy = 'hardware → software';
+              try {
+                localStorage.setItem(SOFTWARE_KEY, String(Date.now()));
+              } catch {
+                /* sin almacenamiento: se vuelve a probar el de hardware la próxima vez */
+              }
+              // diagnóstico: el motivo del navegador y qué traía el primer cuadro (tipos de NAL), sin datos de la cámara
+              lastWhy = `hardware → software: ${(e.message || e.name).slice(0, 50)} nal:${firstNals}`;
               publishVideo();
               closeDecoder();
               waitKey = true;

@@ -386,6 +386,7 @@ export function ago(iso: string, now = Date.now()): string {
 
 // --- Candado junto al nombre de la cuenta ------------------------------------------------------------------------------
 
+/** `partial`: armado parcial como lo llama Gavriel (CLA/CLP): modo presente (stay, gente en casa) o solo algunas particiones. */
 export type LockState = 'armed' | 'partial' | 'disarmed' | 'alarm' | 'unknown';
 
 /**
@@ -396,14 +397,15 @@ export function lockState(panels: readonly (Arming | null)[]): LockState {
   const areas = panels.flatMap((a) => a?.areas ?? []).filter((x) => x.arming);
   if (areas.length === 0) return 'unknown';
   if (areas.some((x) => x.alarm || x.arming === 'alarm')) return 'alarm';
-  const armed = areas.filter((x) => x.arming !== 'disarm').length;
-  return armed === 0 ? 'disarmed' : armed === areas.length ? 'armed' : 'partial';
+  const armed = areas.filter((x) => x.arming !== 'disarm');
+  if (armed.length === 0) return 'disarmed';
+  return armed.length < areas.length || armed.some((x) => x.arming === 'stay') ? 'partial' : 'armed';
 }
 
 export const LOCK_TEXT: Readonly<Record<LockState, string>> = {
-  armed: 'Alarma armada',
-  partial: 'Alarma armada en parte',
-  disarmed: 'Alarma desarmada',
+  armed: 'Armado',
+  partial: 'Armado parcial',
+  disarmed: 'Desarmado',
   alarm: 'Alarma disparada',
   unknown: 'Sin dato de armado en Miguel',
 };

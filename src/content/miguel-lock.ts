@@ -32,9 +32,23 @@ export interface MiguelLock {
   setEnabled: (on: boolean) => void;
 }
 
+/** Armado parcial: casa con chimenea y una persona, el dibujo de Gavriel para CLA y CLP (fa-house-chimney-user), con trazo. */
+const HOME_PATHS = ['M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', 'M16 6.3V4h3v4.8', 'M8.5 21v-1a3.5 3.5 0 0 1 7 0v1'];
+
 function lockIcon(state: LockState): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
   for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: '18', height: '18', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+  if (state === 'partial') {
+    for (const d of HOME_PATHS) {
+      const p = document.createElementNS(SVG_NS, 'path');
+      p.setAttribute('d', d);
+      svg.append(p);
+    }
+    const head = document.createElementNS(SVG_NS, 'circle');
+    for (const [k, v] of Object.entries({ cx: '12', cy: '13', r: '2' })) head.setAttribute(k, v);
+    svg.append(head);
+    return svg;
+  }
   const body = document.createElementNS(SVG_NS, 'rect');
   for (const [k, v] of Object.entries({ x: '3', y: '11', width: '18', height: '11', rx: '2', ry: '2' })) body.setAttribute(k, v);
   const shackle = document.createElementNS(SVG_NS, 'path');

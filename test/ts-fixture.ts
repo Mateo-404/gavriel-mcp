@@ -48,3 +48,5 @@ export function stream(aus: Uint8Array[]): Uint8Array {
 export const flushTail = new Uint8Array(packets(VIDEO_PID, pes(new Uint8Array([0, 0, 1, 0x09, 0xf0]), 0))[0]!); // un PES nuevo cierra el anterior
 
 export { VIDEO_PID };
+/** Cuadro clave sin SPS/PPS (Hik-Partner Pro los manda solo al principio de la transmisión). */
+export const bareIdr = (n: number): Uint8Array => new Uint8Array([0, 0, 0, 1, 0x09, 0xf0, 0, 0, 1, 0x65, ...Array.from({ length: n }, (_, i) => (i % 250) + 1)]);

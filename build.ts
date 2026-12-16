@@ -7,8 +7,10 @@
  *   bun run dev       recompila al guardar
  */
 import { watch } from 'node:fs';
+import { transform } from 'lightningcss';
+import { minify } from 'terser';
 import { cp, readFile, rm, writeFile } from 'node:fs/promises';
-import { forChrome, forFirefox, type Manifest } from './manifest-targets';
+import { CHROME_MIN_VERSION, forChrome, forFirefox, type Manifest } from './manifest-targets';
 import { requestReload } from './scripts/dev-reload';
 import { verifyBudget } from './scripts/verify-budget';
 import { verifyPackage } from './scripts/verify-package';
@@ -51,12 +53,27 @@ async function build(): Promise<void> {
     throw new Error('Falló la compilación');
   }
 
+  // Producción: una segunda pasada con terser (compresión en 3 pasadas + nombres cortos) sobre lo que sacó Bun. Deja el JS
+  // ~10-45 % más chico que el minificador de Bun solo: menos para leer y compilar en cada pestaña. Solo transformaciones seguras.
+  if (!watching) {
+    await Promise.all(
+      result.outputs
+        .filter((out) => out.path.endsWith('.js'))
+        .map(async (out) => {
+          const min = await minify(await readFile(out.path, 'utf8'), { ecma: 2020, compress: { passes: 3 }, mangle: true, format: { comments: false } });
+          if (!min.code) throw new Error(`terser no devolvió código para ${out.path}`);
+          await writeFile(out.path, min.code);
+        }),
+    );
+  }
+
   await cp('static', 'dist', { recursive: true });
   // CSS propio minificado (el de producción es lo que se inyecta en cada pantalla de Gavriel); en `dev` queda legible
   if (!watching) {
     for (const css of ['content/shortcuts.css', 'options/options.css', 'popup/popup.css']) {
-      const out = await Bun.build({ entrypoints: [`static/${css}`], outdir: `dist/${css.slice(0, css.lastIndexOf('/'))}`, minify: true });
-      if (!out.success) throw new Error(`No se pudo minificar ${css}`);
+      // lightningcss con el Chrome mínimo del manifest: sin prefijos ni reescrituras para navegadores viejos
+      const { code } = transform({ filename: css, code: await readFile(`static/${css}`), minify: true, targets: { chrome: Number(CHROME_MIN_VERSION) << 16 } });
+      await writeFile(`dist/${css}`, code);
     }
   }
 
