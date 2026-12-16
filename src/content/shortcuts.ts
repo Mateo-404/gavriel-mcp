@@ -84,6 +84,7 @@ import { USAGE_KEY, type Usage, mergeUsage } from '../shared/shortcut-usage';
 const ALT_SHIFT_HINT_UNTIL = Date.parse('2026-12-25T23:59:59-03:00');
 import { createApiRequester } from './account-index';
 import { installPanelHide } from './panel-hide';
+import { installMobilePanel } from './mobile-panel';
 import { guard, watchDom } from './runtime';
 import { fault } from '../shared/fault';
 import { bindSettings, settingsNow, watchSettings } from './settings-sync';
@@ -496,9 +497,11 @@ function main(): void {
   const decorate = guard('indicadores', (): void => {
     if (document.hidden) return;
     hideButton?.mount();
+    mobilePanel?.mount();
     page.snapshot(paint);
   });
   let hideButton: ReturnType<typeof installPanelHide> | undefined;
+  let mobilePanel: ReturnType<typeof installMobilePanel> | undefined;
 
   let timer: number | undefined;
   const schedule = (): void => {
@@ -996,6 +999,8 @@ function main(): void {
   const start = (): void => {
     watchDom(decorate, { delayMs: 150, fallbackMs: 1500, name: 'indicadores' });
     hideButton = installPanelHide();
+    mobilePanel = installMobilePanel();
+    mobilePanel.mount();
     document.addEventListener('focusin', (event) => {
       if (!isEditable(event.target)) schedule(); // enfocar un campo de texto no cambia ningún indicador
     });

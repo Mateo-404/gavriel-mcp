@@ -1023,6 +1023,39 @@ html[data-gv-hide-rail] .layout-content-wrapper { padding-left: 0 !important; }
 html[data-gv-hide-rail] nav.app-rail { transform: translateX(calc(-100% + 6px)); transition: transform 0.18s; z-index: 50; box-shadow: none; }
 html[data-gv-hide-rail] nav.app-rail:hover { transform: none; box-shadow: 8px 0 24px rgb(0 0 0 / 0.45); }
 
+/* ===== Panel en el celular (≤640 px, mobile-panel.ts): el diseño de Gavriel, acomodado para el pulgar ===== */
+html[data-gv-mobile] .layout-content:has(.monitoring-panel) { padding: 8px !important; }
+html[data-gv-mobile] .monitoring-panel { gap: 8px !important; padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+/* Barra de arriba (Tiempo real, sonido, grilla/mapa): más baja */
+html[data-gv-mobile] .monitoring-panel > div:first-child { padding: 2px 8px !important; }
+/* Contadores: una sola fila; el ícono dice qué es (archivo = eventos, personas = cuentas, flechas = prioridad) */
+html[data-gv-mobile] .monitoring-panel-kpi-row { display: flex !important; gap: 6px !important; }
+html[data-gv-mobile] .monitoring-panel-kpi-card { flex: 1 1 0; min-width: 0; height: 44px !important; padding: 0 6px !important; justify-content: center; gap: 4px !important; }
+html[data-gv-mobile] .monitoring-panel-kpi-card span.text-sm { display: none; }
+html[data-gv-mobile] .monitoring-panel-kpi-card i { font-size: 1rem !important; }
+html[data-gv-mobile] .monitoring-panel-kpi-card span.font-bold { font-size: 1.05rem; }
+/* Pestañas Nuevo / En intervención / En observación: barra fija abajo, en la zona del pulgar */
+html[data-gv-mobile] .monitoring-panel > .sticky {
+  position: fixed !important; top: auto !important; bottom: 0; left: 0; right: 0; z-index: 40; margin: 0 !important;
+  padding: 8px 8px calc(8px + env(safe-area-inset-bottom)) !important; gap: 6px !important; overflow: visible !important;
+  background: var(--card) !important; border-top: 1px solid var(--border); box-shadow: 0 -4px 16px rgb(0 0 0 / 0.35);
+}
+html[data-gv-mobile] .monitoring-panel > .sticky > * {
+  flex: 1 1 0; min-width: 0; min-height: 52px; justify-content: center; flex-direction: column; gap: 2px !important;
+  border-radius: 12px !important; font-size: 12px; line-height: 1.1; white-space: normal; text-align: center;
+}
+html[data-gv-mobile] .monitoring-panel > .sticky > [data-gv-mon] {
+  background: color-mix(in srgb, var(--primary) 16%, var(--card)) !important; border-color: var(--primary) !important; color: var(--foreground) !important;
+}
+/* Una columna a la vez, a todo el ancho y sin la caja que la envuelve */
+html[data-gv-mobile] .monitoring-panel-column-card:not([data-gv-mon]) { display: none !important; }
+html[data-gv-mobile] .monitoring-panel-column-card[data-gv-mon] { border: 0 !important; background: transparent !important; box-shadow: none !important; }
+html[data-gv-mobile] .monitoring-panel-column-card[data-gv-mon] > button { display: none !important; }
+html[data-gv-mobile] .monitoring-panel-column-card[data-gv-mon] > div { padding: 0 !important; gap: 10px !important; }
+/* Tarjetas: más aire y el nombre más grande; se tocan enteras */
+html[data-gv-mobile] .monitoring-panel-event-card { padding: 14px !important; border-radius: 14px !important; }
+html[data-gv-mobile] .monitoring-panel-card-title { font-size: 1.05rem; }
+
 /* ===== Resaltar dirección, Clave y Contraclave (Opciones › Panel de monitoreo) =====
    Solo actúa con html[data-gv-keys]. Estructura de Gavriel verificada: la dirección es el span.account-analysis-text-wrap de la tarjeta
    «Localización y contacto»; Clave y Contraclave son los dos hijos de .account-analysis-contacts-grid (la Clave lleva el ojito). */
@@ -1096,6 +1129,7 @@ html[data-gv-keys]::highlight(gv-key-value) { color: #fff; }
 /* Tipografía Atkinson Hyperlegible Next (o Inter o IBM Plex Sans, a elección; la hoja @font-face se inyecta solo con el ajuste prendido; ver fonts.ts) y blanco suave:
    #e6e6e6 en vez de #f7f7f7 baja el contraste de 15:1 a ≈13:1 sin perder legibilidad ni dejar de pasar AAA */
 
+
 /* ===== Estilo «Comodidad» (Opciones › Panel de monitoreo): para muchas horas seguidas =====
    Se apaga con el interruptor: el atributo data-gv-comfort deja de estar y todo vuelve a como era. */
 html.dark[data-gv-comfort] {
@@ -1122,4 +1156,3 @@ html[data-gv-comfort][data-gv-comfort-size="xl"] .monitoring-panel-event-card,
 html[data-gv-comfort][data-gv-comfort-size="xl"] .account-analysis-event-item { zoom: 1.14; }
 html[data-gv-comfort][data-gv-comfort-size="m"] .monitoring-panel-event-card,
 html[data-gv-comfort][data-gv-comfort-size="m"] .account-analysis-event-item { zoom: 1; }
-
