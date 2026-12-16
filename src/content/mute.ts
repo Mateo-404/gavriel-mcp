@@ -24,6 +24,7 @@ import { isDebugNoise } from '../shared/console-filter';
 import { installGavrielApi } from './gavriel-api';
 import { installGavrielActions } from './gavriel-actions';
 import { installRoundDial } from './round-dial';
+import { installAccountSummary } from './account-summary';
 import { getAuthHeader, installNetTap } from './net-tap';
 import { installMicTracker } from './mic';
 import { installPushGuard } from './push-guard';
@@ -73,6 +74,8 @@ function main(): void {
   installGavrielActions(getAuthHeader);
   // Llamada de la ronda desde cualquier pantalla: registro + softphone, como el botón del contacto (ver round-dial.ts)
   installRoundDial({ getAuth: getAuthHeader });
+  // Resumen de la cuenta para la página «Cuenta» del celular: solo lee el caché de la página (ver account-summary.ts)
+  installAccountSummary();
 
   // Modo ahorro: se descartan los mensajes de depuración con emoji de Gavriel (ver console-filter.ts)
   for (const method of ['log', 'info', 'debug'] as const) {
