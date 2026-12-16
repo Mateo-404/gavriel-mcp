@@ -1126,8 +1126,8 @@ html[data-gv-mobile] [data-gv-swipe="ready"]::before { color: #0b2614; }
 /* Cuenta en el celular (mobile-account.ts): UNA barra abajo (reemplaza la de Gavriel) y un encabezado con dirección y contactos */
 .gv-mbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 902;
-  display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 5px; padding: 5px 6px calc(5px + env(safe-area-inset-bottom));
-  background: var(--card); border-top: 1px solid var(--border); box-shadow: 0 -4px 16px rgb(0 0 0 / 0.35);
+  display: grid; grid-template-columns: 1.7fr 1fr 1fr 1fr; gap: 4px; padding: 2px 8px calc(2px + env(safe-area-inset-bottom));
+  background: var(--card); border-top: 1px solid var(--border);
 }
 .gv-mbar-btn.is-hangup { background: #e5484d !important; border-color: #e5484d !important; color: #fff !important; }
 /* Barra de Gavriel (Eventos/Bitácoras/Tickets/Cuenta) y su botón flotante del teléfono: pasan a «Más» */
@@ -1135,44 +1135,53 @@ html[data-gv-mobile] body:has(.gv-mbar) nav.gv-scope.fixed:has(button[aria-label
 html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed:has(button[aria-label="Abrir softphone"]) { display: none !important; }
 /* Encabezado propio: dirección, quién atiende y los contactos; reemplaza las filas de Gavriel (volver, número, estado, banner, cerrar) */
 html[data-gv-mobile] body:has(.gv-mhead) .account-analysis-page > div > div:first-child:not(.grid) { display: none !important; }
-.gv-mhead { display: flex; align-items: flex-start; gap: 8px; padding: 2px 0 8px; }
+.gv-mhead { display: flex; align-items: flex-start; gap: 12px; padding: 8px 6px 10px; }
 .gv-mhead-info { flex: 1; min-width: 0; }
 /* El nombre de la cuenta siempre entero: corta renglón, nunca «…» */
 .gv-mhead-name { margin: 0; font-size: 17px; line-height: 1.25; font-weight: 700; color: var(--foreground); overflow-wrap: anywhere; }
 .gv-mhead-num { font-weight: 500; color: var(--muted-foreground); }
 .gv-mhead-addr { margin-top: 2px; font-size: 13px; color: var(--muted-foreground); overflow-wrap: anywhere; }
-.gv-mhead-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--foreground); cursor: pointer; }
+.gv-mhead-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: -6px; border: 0; border-radius: 50%; background: transparent; color: var(--foreground); cursor: pointer; }
+/* El nombre ya está entero en el encabezado: el título cortado de la barra de arriba sobra */
+html[data-gv-mobile] body:has(.gv-mhead) .layout-topbar h1 { visibility: hidden; }
 .gv-mhead-icon:active { transform: scale(0.96); }
 .gv-mhead-icon:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 /* Hojas inferiores («Más» y «Llamar a») */
 .gv-msheet { position: fixed; inset: 0; z-index: 2147482000; display: flex; align-items: flex-end; background: rgba(0, 0, 0, 0.5); animation: gv-wheel-fade 0.14s ease-out; }
+/* Hoja inferior como lista (Material 3): manija arriba, filas de ícono + texto a todo el ancho, sin cajas */
 .gv-msheet-box {
-  width: 100%; max-height: 80vh; overflow-y: auto; display: grid; grid-template-columns: repeat(var(--gv-cols, 2), 1fr); gap: 8px;
-  padding: 10px 12px calc(14px + env(safe-area-inset-bottom));
-  background: var(--card); border-top: 1px solid var(--border); border-radius: 20px 20px 0 0; animation: gv-sheet-up 0.18s ease-out;
+  width: 100%; max-height: 80vh; overflow-y: auto; display: flex; flex-direction: column;
+  padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
+  background: var(--card); border-radius: 20px 20px 0 0; animation: gv-sheet-up 0.18s ease-out;
 }
-.gv-msheet-title { grid-column: 1 / -1; text-align: center; font-size: 13px; color: var(--muted-foreground); padding-bottom: 2px; }
+.gv-msheet-box::before { content: ""; align-self: center; width: 32px; height: 4px; margin: 2px 0 8px; border-radius: 2px; background: var(--border); }
+.gv-msheet-title { padding: 0 20px 6px; font-size: 13px; color: var(--muted-foreground); }
 .gv-msheet-item {
-  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-height: 52px; padding: 6px 14px; text-align: left;
-  border: 1px solid var(--border); border-radius: 12px; background: var(--background); color: var(--foreground); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+  display: grid; grid-template-columns: 24px 1fr; column-gap: 16px; align-items: center; min-height: 52px; padding: 6px 20px; text-align: left;
+  border: 0; background: transparent; color: var(--foreground); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer;
 }
-.gv-msheet-item small { font-size: 12px; font-weight: 400; color: var(--muted-foreground); }
-.gv-msheet-item.is-primary { background: var(--primary); border-color: var(--primary); color: #0b2614; }
-.gv-msheet-item.is-primary small { color: #0b2614; }
+.gv-msheet-item svg { grid-row: 1 / span 2; color: var(--muted-foreground); }
+.gv-msheet-item small { grid-column: 2; font-size: 12px; font-weight: 400; color: var(--muted-foreground); }
+.gv-msheet-item:active { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+.gv-msheet-item.is-primary, .gv-msheet-item.is-primary svg { color: var(--primary); font-weight: 600; }
+/* Barra inferior (Material 3 bottom app bar): Llamar como acción principal en píldora; el resto ícono + rótulo, sin cajas */
 .gv-mbar-btn {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 48px; padding: 3px;
-  border: 1px solid var(--border); border-radius: 12px; background: var(--background); color: var(--foreground);
-  font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; touch-action: manipulation;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; padding: 0;
+  border: 0; border-radius: 16px; background: transparent; color: var(--muted-foreground);
+  font: inherit; font-size: 11px; font-weight: 500; cursor: pointer; touch-action: manipulation;
 }
-.gv-mbar-btn svg { width: 20px; height: 20px; }
+.gv-mbar-btn svg { width: 22px; height: 22px; color: var(--foreground); }
+.gv-mbar-btn.is-call { flex-direction: row; gap: 8px; margin: 4px 0; min-height: 48px; font-size: 15px; font-weight: 600; }
+.gv-mbar-btn.is-call svg { color: inherit; }
 .gv-wheel-other {
   grid-column: 1 / -1; min-height: 48px; border: 1px dashed var(--border); border-radius: var(--radius, 8px);
   background: transparent; color: var(--muted-foreground); font: inherit; font-size: 14px; cursor: pointer;
 }
 .gv-mbar-btn:active { transform: scale(0.96); }
 .gv-mbar-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.gv-mbar-btn.is-call { background: var(--primary); color: #0b2614; border-color: var(--primary); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.gv-mbar-btn.is-close { color: var(--primary); border-color: color-mix(in srgb, var(--primary) 50%, var(--border)); }
+.gv-mbar-btn.is-call { background: var(--primary); color: #0b2614; border-radius: 999px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.gv-mbar-btn.is-close svg { color: var(--primary); }
+.gv-mbar-btn:not(.is-call):active { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
 html[data-gv-mobile] body:has(.gv-mbar) .layout-content { padding: 6px 6px calc(72px + env(safe-area-inset-bottom)) !important; border: 0 !important; border-radius: 0 !important; }
 /* El zoom del estilo «Comodidad» es para el monitor: en el celular el tamaño ya está pensado para leer a un brazo */
 html[data-gv-mobile] .account-analysis-event-item, html[data-gv-mobile] .monitoring-panel-event-card { zoom: 1 !important; }
