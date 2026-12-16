@@ -22,6 +22,8 @@ const GAP = 4;
 /** Espera entre reintentos como la app operador de Miguel: 2, 4, 8, 16 y después cada 30 s, ±20 % para no reintentar todas juntas. */
 /** Reintentos con la cámara en su lugar (último cuadro + «Reconectando…») antes de sacarla de la grilla: ~0,5 + 2 + 4 + 8 s. */
 const RECONNECT_IN_PLACE = 4;
+/** Separación entre el arranque de dos cámaras de la pared. */
+export const STAGGER_MS = 350;
 export const retryDelay = (attempt: number, random = Math.random): number => Math.round(Math.min(30, 2 * 2 ** Math.max(0, attempt)) * (0.8 + random() * 0.4) * 1000);
 
 export interface Wall {
@@ -201,6 +203,19 @@ export function openWall({ cameras, title, onClose, onEmpty, events }: WallOptio
     );
   };
 
+  /**
+   * Arranque escalonado (como Milestone/Nx al abrir una vista): abrir 16 a la vez contra el mismo grabador por la nube de
+   * Hik-Partner Pro saturaba el armado de sesiones («el equipo no devolvió video a tiempo» y 4 sin conectar). Una cada
+   * STAGGER_MS, en el orden de la grilla: las primeras se ven enseguida.
+   */
+  const startAll = (list: Cell[]): void => {
+    list.forEach((c, i) => {
+      clearTimeout(c.retry);
+      if (i === 0) startCell(c);
+      else c.retry = window.setTimeout(() => startCell(c), i * STAGGER_MS);
+    });
+  };
+
   /** Solo las que muestran video, en filas justificadas que llenan la pantalla (shared/wall-layout.ts). */
   const visibleCells = (): Cell[] => (focused ? [focused] : cells.filter((c) => c.shown));
   const layout = (): void => {
@@ -247,7 +262,7 @@ export function openWall({ cameras, title, onClose, onEmpty, events }: WallOptio
   }
   emptyTimer = window.setTimeout(() => cells.every((x) => x.denied) || (empty.textContent = 'Ninguna cámara de este grabador está dando video ahora (se sigue intentando).'), 20_000);
   layout();
-  if (!document.hidden) for (const c of cells) startCell(c);
+  if (!document.hidden) startAll(cells);
   };
 
   // Eventos nuevos de la cuenta: una línea abajo a la izquierda que entra una vez y a los 8 s se va; queda un contador fijo
@@ -308,7 +323,7 @@ export function openWall({ cameras, title, onClose, onEmpty, events }: WallOptio
 
   const onVisibility = (): void => {
     if (document.hidden) for (const c of cells) stopCell(c);
-    else for (const c of cells) if (!focused || focused === c) startCell(c);
+    else startAll(cells.filter((c) => !focused || focused === c));
   };
   // Esc con pantalla completa: Chrome sale de la pantalla completa y no entrega la tecla; la pared se cierra con ella
   const onFullscreen = (): void => {
