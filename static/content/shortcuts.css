@@ -1045,6 +1045,9 @@ html[data-gv-mobile] .monitoring-panel-kpi-card {
   border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: transparent !important;
 }
 html[data-gv-mobile] .monitoring-panel-kpi-card + .monitoring-panel-kpi-card { border-left: 1px solid var(--border) !important; }
+/* El total de eventos sobra en el celular: alcanza con cuentas y prioridades */
+html[data-gv-mobile] .monitoring-panel-kpi-card:first-child { display: none !important; }
+html[data-gv-mobile] .monitoring-panel-kpi-card:nth-child(2) { border-left: 0 !important; }
 html[data-gv-mobile] .monitoring-panel-kpi-card::before, html[data-gv-mobile] .monitoring-panel-kpi-card::after { display: none !important; }
 html[data-gv-mobile] .monitoring-panel-kpi-card span.font-bold { font-variant-numeric: tabular-nums; }
 html[data-gv-mobile] .monitoring-panel-kpi-card span.text-sm { display: none; }
