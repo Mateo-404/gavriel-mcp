@@ -43,6 +43,10 @@ export const ATTR = {
   focus: 'data-gv-focus',
   round: 'data-gv-round',
   hideStrip: 'data-gv-hide-strip',
+  /** Pantalla de celular (≤640 px): el CSS acomoda el panel para usar con el pulgar. */
+  mobile: 'data-gv-mobile',
+  /** Columna del panel que se ve en el celular (las demás quedan ocultas): una sola a la vez, como pestañas. */
+  mobileOn: 'data-gv-mon',
   hideRail: 'data-gv-hide-rail',
   // ---- Diagnóstico (solo números y estados, nunca datos de clientes) ----
   autoRound: 'data-gv-autoround',
