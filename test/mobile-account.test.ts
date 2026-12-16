@@ -3,7 +3,8 @@ import { isSideSwipe, nextPage, orderedContacts } from '../src/content/mobile-ac
 
 describe('lugares de la cuenta', () => {
   test('dedo a la izquierda = lugar de la derecha, y al revés; en los extremos se queda', () => {
-    expect(nextPage('eventos', -100)).toBe('cuenta');
+    expect(nextPage('eventos', -100)).toBe('datos');
+    expect(nextPage('datos', -100)).toBe('equipos');
     expect(nextPage('eventos', 100)).toBe('contactos');
     expect(nextPage('contactos', 100)).toBe('contactos');
     expect(nextPage('tickets', -100)).toBe('tickets');
