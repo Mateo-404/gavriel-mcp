@@ -62,6 +62,8 @@ interface Cell {
   stop: (() => void) | null;
   retry: number | undefined;
   tries: number;
+  /** Miguel dijo que no (403): motivo, sin reintentos. */
+  denied?: string;
 }
 
 const BLANK_RETRY_MS = 60_000;
@@ -101,7 +103,7 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
   let fullscreen = false;
   const empty = make('div', 'gv-wall-empty', 'Conectando con las cámaras…');
   grid.append(empty);
-  const emptyTimer = window.setTimeout(() => (empty.textContent = 'Ninguna cámara de este grabador está dando video ahora (se sigue intentando).'), 20_000);
+  const emptyTimer = window.setTimeout(() => cells.every((x) => x.denied) || (empty.textContent = 'Ninguna cámara de este grabador está dando video ahora (se sigue intentando).'), 20_000);
 
   const stopCell = (c: Cell): void => {
     clearTimeout(c.retry);
@@ -119,6 +121,7 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
 
   const startCell = (c: Cell): void => {
     stopCell(c);
+    if (c.denied) return;
     const paint = framePainter(c.canvas);
     if (!paint) return;
     c.checkedAt = 0;
@@ -147,9 +150,14 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
           layout();
         }
       },
-      () => {
+      (message, denied) => {
         stopCell(c);
         hide(c); // sin conexión: no ocupa lugar mientras reintenta
+        if (denied) {
+          c.denied = message; // sin permiso: no se insiste
+          if (cells.every((x) => x.denied)) empty.textContent = message;
+          return;
+        }
         c.retry = window.setTimeout(() => startCell(c), retryDelay(c.tries++)); // sin tope: una central reconecta siempre
       },
     );

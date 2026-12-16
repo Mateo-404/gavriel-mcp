@@ -53,7 +53,7 @@ const MAX_DECODE_QUEUE = 8;
  * al MJPEG (`createImageBitmap`). Entrega `ImageBitmap` en los dos casos (el que lo recibe lo cierra o lo transfiere).
  * `fps` solo limita el MJPEG: en H.264 llegan todos los cuadros (cada uno depende del anterior).
  */
-export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: ImageBitmap) => void, onError: (message: string) => void): () => void {
+export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: ImageBitmap) => void, onError: (message: string, denied?: boolean) => void): () => void {
   let port: chrome.runtime.Port | null = null;
   let stopped = false;
   let busy = false; // hay un ImageBitmap armándose: si la PC va atrasada se saltea el cuadro en lugar de acumularlos
@@ -168,13 +168,15 @@ export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: ImageB
       if (stopped || port !== p || !m) return;
       if (typeof m.h264 === 'string') feedH264(m);
       else if (typeof m.frame === 'string') {
-        if (busy) return;
+        if (busy || (h264 && gotFrame)) return; // en H.264 el único JPEG es la foto de espera: si ya hay video, sobra
         busy = true;
         createImageBitmap(new Blob([base64ToBytes(m.frame)], { type: 'image/jpeg' }))
           .then((bmp) => (stopped ? bmp.close() : onFrame(bmp)))
           .catch(() => undefined)
           .finally(() => (busy = false));
       } else if (typeof m.error === 'string') {
+        // 403: sin permiso de video (o «solo con alerta» y la cuenta no tiene una). No se reintenta ni se prueba el MJPEG.
+        if (m.status === 403) return onError(m.error, true);
         // Miguel no dio el H.264 de esta cámara: se prueba su MJPEG, sin tocar las demás (casi siempre es una cámara caída)
         if (h264 && !gotFrame && !firstKeyAt) return fallBack(`Miguel: ${m.error}`, false);
         onError(m.error);
