@@ -1014,6 +1014,13 @@ function main(): void {
     mobilePanel.mount();
     // Barra Llamar / Cámaras / WhatsApp / Cerrar en la cuenta (celular): las mismas acciones de Llamar, F, «,» y «.»
     mobileAccount = installMobileAccount({
+      accountId: currentAccountId,
+      account: (id) => dataStore.account(id),
+      callContact: (position) => void callContact(position),
+      // Lo mismo que Alt+Enter: arranca la ronda o sigue con el siguiente
+      roundNext: () => (roundOn() ? void roundNext() : toast('La ronda de llamados está apagada en Ajustes')),
+      isCalling,
+      hangUp: () => void hangUp(),
       cameras: () => miguelVideo.openCameras(),
       whatsapp: () => whatsapp.open(),
       close: () => closeWheel.open(),

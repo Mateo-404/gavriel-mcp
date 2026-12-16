@@ -1025,28 +1025,33 @@ html[data-gv-hide-rail] nav.app-rail:hover { transform: none; box-shadow: 8px 0 
 
 /* ===== Panel en el celular (≤640 px, mobile-panel.ts): el diseño de Gavriel, acomodado para el pulgar ===== */
 html[data-gv-mobile] .layout-content:has(.monitoring-panel) { padding: 6px !important; border: 0 !important; border-radius: 0 !important; }
+/* Barra de arriba de Gavriel más baja (70 → 52 px) en todas las pantallas del celular: cada píxel vertical es una alarma más */
+html[data-gv-mobile] .layout-topbar { height: 52px !important; min-height: 0 !important; }
+html[data-gv-mobile] .layout-content-wrapper { padding-top: 2px !important; }
+/* La fila grilla/mapa sobra en el celular (el mapa no se usa con el pulgar): 48 px menos */
+html[data-gv-mobile] .monitoring-panel > div:first-child:has(.monitoring-panel-view-buttonset) { display: none !important; }
 /* Abajo queda lugar para la barra de pestañas y el botón de llamar: la última tarjeta nunca queda tapada */
-html[data-gv-mobile] .monitoring-panel { gap: 8px !important; padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+html[data-gv-mobile] .monitoring-panel { gap: 6px !important; padding-bottom: calc(128px + env(safe-area-inset-bottom)); }
 /* Botón flotante del teléfono de Gavriel: arriba de la barra de pestañas, no encima de ella */
-html[data-gv-mobile] .layout-container:has(.monitoring-panel) > .gv-scope.fixed { bottom: calc(80px + env(safe-area-inset-bottom)) !important; }
-/* Barra de arriba (Tiempo real, sonido, grilla/mapa): más baja */
-html[data-gv-mobile] .monitoring-panel > div:first-child { padding: 2px 8px !important; }
+html[data-gv-mobile] .layout-container:has(.monitoring-panel) > .gv-scope.fixed { bottom: calc(64px + env(safe-area-inset-bottom)) !important; }
 /* Contadores: una sola fila; el ícono dice qué es (archivo = eventos, personas = cuentas, flechas = prioridad) */
 html[data-gv-mobile] .monitoring-panel-kpi-row { display: flex !important; gap: 6px !important; }
-html[data-gv-mobile] .monitoring-panel-kpi-card { flex: 1 1 0; min-width: 0; height: 44px !important; padding: 0 6px !important; justify-content: center; gap: 4px !important; }
+html[data-gv-mobile] .monitoring-panel-kpi-card { flex: 1 1 0; min-width: 0; height: 36px !important; padding: 0 6px !important; justify-content: center; gap: 4px !important; }
 html[data-gv-mobile] .monitoring-panel-kpi-card span.text-sm { display: none; }
 html[data-gv-mobile] .monitoring-panel-kpi-card i { font-size: 1rem !important; }
 html[data-gv-mobile] .monitoring-panel-kpi-card span.font-bold { font-size: 1.05rem; }
 /* Pestañas Nuevo / En intervención / En observación: barra fija abajo, en la zona del pulgar */
 html[data-gv-mobile] .monitoring-panel > .sticky {
   position: fixed !important; top: auto !important; bottom: 0; left: 0; right: 0; z-index: 40; margin: 0 !important;
-  padding: 8px 8px calc(8px + env(safe-area-inset-bottom)) !important; gap: 6px !important; overflow: visible !important;
+  padding: 5px 6px calc(5px + env(safe-area-inset-bottom)) !important; gap: 5px !important; overflow: visible !important;
   background: var(--card) !important; border-top: 1px solid var(--border); box-shadow: 0 -4px 16px rgb(0 0 0 / 0.35);
 }
 html[data-gv-mobile] .monitoring-panel > .sticky > * {
-  flex: 1 1 0; min-width: 0; min-height: 52px; justify-content: center; flex-direction: column; gap: 2px !important;
-  border-radius: 12px !important; font-size: 12px; line-height: 1.1; white-space: normal; text-align: center;
+  flex: 1 1 0; min-width: 0; min-height: 44px; justify-content: center; gap: 4px !important; padding: 0 4px !important;
+  border-radius: 10px !important; font-size: 11.5px; line-height: 1.1; white-space: normal; overflow: hidden; text-align: center;
 }
+/* Sin el ícono entra el nombre entero («En intervención») y la cantidad */
+html[data-gv-mobile] .monitoring-panel > .sticky > * > :is(svg, i):first-child { display: none; }
 html[data-gv-mobile] .monitoring-panel > .sticky > [data-gv-mon] {
   background: color-mix(in srgb, var(--primary) 16%, var(--card)) !important; border-color: var(--primary) !important; color: var(--foreground) !important;
 }
@@ -1054,14 +1059,16 @@ html[data-gv-mobile] .monitoring-panel > .sticky > [data-gv-mon] {
 html[data-gv-mobile] .monitoring-panel-column-card:not([data-gv-mon]) { display: none !important; }
 html[data-gv-mobile] .monitoring-panel-column-card[data-gv-mon] { border: 0 !important; background: transparent !important; box-shadow: none !important; }
 html[data-gv-mobile] .monitoring-panel-column-card[data-gv-mon] > button { display: none !important; }
-html[data-gv-mobile] .monitoring-panel-column-card[data-gv-mon] > div { padding: 0 !important; gap: 10px !important; }
+html[data-gv-mobile] .monitoring-panel-column-card[data-gv-mon] > div { padding: 0 !important; gap: 6px !important; min-height: 0 !important; }
 /* Pestaña vacía: un aviso en vez de una pantalla en blanco */
 html[data-gv-mobile] .monitoring-panel-column-card[data-gv-mon]:not(:has(.monitoring-panel-event-card)) > div::after {
   content: "Nada pendiente acá"; display: block; padding: 48px 0; text-align: center; color: var(--muted-foreground); font-size: 15px;
 }
-/* Tarjetas: más aire y el nombre más grande; se tocan enteras */
-html[data-gv-mobile] .monitoring-panel-event-card { padding: 14px !important; border-radius: 14px !important; }
-html[data-gv-mobile] .monitoring-panel-card-title { font-size: 1.05rem; }
+/* Tarjetas: densas pero legibles (nombre 16 px, márgenes de 10/12 px); se tocan enteras */
+html[data-gv-mobile] .monitoring-panel-event-card { padding: 10px 12px !important; border-radius: 12px !important; }
+html[data-gv-mobile] .monitoring-panel-card-header { margin-bottom: 4px !important; }
+html[data-gv-mobile] .monitoring-panel-event-card .gap-2 { gap: 4px !important; }
+html[data-gv-mobile] .monitoring-panel-card-title { font-size: 1rem; }
 /* Deslizar a la izquierda = cerrar: detrás de la tarjeta aparece «Cerrar»; pasado el umbral se pinta lleno */
 html[data-gv-mobile] .monitoring-panel-event-card { touch-action: pan-y; will-change: transform; }
 html[data-gv-mobile] [data-gv-swipe] { position: relative; border-radius: 14px; background: color-mix(in srgb, var(--primary) 22%, var(--card)); }
@@ -1071,27 +1078,75 @@ html[data-gv-mobile] [data-gv-swipe]::before {
   font-weight: 700; font-size: 15px; color: var(--primary);
 }
 html[data-gv-mobile] [data-gv-swipe="ready"]::before { color: #0b2614; }
-/* Cuenta en el celular (mobile-account.ts): fila Llamar / Cámaras / WhatsApp / Cerrar arriba de la barra de Gavriel */
+/* Cuenta en el celular (mobile-account.ts): UNA barra abajo (reemplaza la de Gavriel) y un encabezado con dirección y contactos */
 .gv-mbar {
-  position: fixed; left: 0; right: 0; bottom: calc(54px + env(safe-area-inset-bottom)); z-index: 902;
-  display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 6px; padding: 8px;
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 902;
+  display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr 0.8fr; gap: 5px; padding: 5px 6px calc(5px + env(safe-area-inset-bottom));
   background: var(--card); border-top: 1px solid var(--border); box-shadow: 0 -4px 16px rgb(0 0 0 / 0.35);
 }
+.gv-mbar-btn.is-hangup { background: #e5484d !important; border-color: #e5484d !important; color: #fff !important; }
+/* Barra de Gavriel (Eventos/Bitácoras/Tickets/Cuenta) y su botón flotante del teléfono: pasan a «Más» */
+html[data-gv-mobile] body:has(.gv-mbar) nav.gv-scope.fixed:has(button[aria-label="Eventos"], button[aria-label="Cuenta"]),
+html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed:has(button[aria-label="Abrir softphone"]) { display: none !important; }
+/* Encabezado propio: dirección, quién atiende y los contactos; reemplaza las filas de Gavriel (volver, número, estado, banner, cerrar) */
+html[data-gv-mobile] body:has(.gv-mhead) .account-analysis-page > div > div:first-child:not(.grid) { display: none !important; }
+.gv-mhead { display: flex; flex-direction: column; gap: 6px; padding: 2px 0 8px; }
+.gv-mhead-top { display: flex; align-items: center; gap: 6px; }
+.gv-mhead-info { flex: 1; min-width: 0; }
+.gv-mhead-addr { font-size: 14px; font-weight: 600; color: var(--foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gv-mhead-who { font-size: 12px; color: #f0b429; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gv-mhead-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--foreground); cursor: pointer; }
+.gv-mhead-contacts { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
+.gv-mhead-contacts::-webkit-scrollbar { display: none; }
+.gv-mhead-chip {
+  flex: none; scroll-snap-align: start; min-height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--card); color: var(--foreground); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; touch-action: manipulation;
+}
+.gv-mhead-chip b { color: var(--primary); margin-right: 2px; }
+.gv-mhead-none { align-self: center; font-size: 13px; color: var(--muted-foreground); }
+.gv-mhead-chip.is-round { background: var(--primary); border-color: var(--primary); color: #0b2614; }
+.gv-mhead-chip:active, .gv-mhead-icon:active { transform: scale(0.96); }
+.gv-mhead-chip:focus-visible, .gv-mhead-icon:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* Hoja «Más» */
+.gv-msheet { position: fixed; inset: 0; z-index: 2147482000; display: flex; align-items: flex-end; background: rgba(0, 0, 0, 0.5); animation: gv-wheel-fade 0.14s ease-out; }
+.gv-msheet-box {
+  width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 14px 12px calc(14px + env(safe-area-inset-bottom));
+  background: var(--card); border-top: 1px solid var(--border); border-radius: 20px 20px 0 0; animation: gv-sheet-up 0.18s ease-out;
+}
+.gv-msheet-item { min-height: 52px; border: 1px solid var(--border); border-radius: 12px; background: var(--background); color: var(--foreground); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .gv-mbar-btn {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; padding: 4px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 48px; padding: 3px;
   border: 1px solid var(--border); border-radius: 12px; background: var(--background); color: var(--foreground);
-  font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; touch-action: manipulation;
+  font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; touch-action: manipulation;
+}
+.gv-mbar-btn svg { width: 20px; height: 20px; }
+.gv-wheel-other {
+  grid-column: 1 / -1; min-height: 48px; border: 1px dashed var(--border); border-radius: var(--radius, 8px);
+  background: transparent; color: var(--muted-foreground); font: inherit; font-size: 14px; cursor: pointer;
 }
 .gv-mbar-btn:active { transform: scale(0.96); }
 .gv-mbar-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.gv-mbar-call { display: flex; gap: 0; }
-.gv-mbar-btn.is-call { flex: 1; border-radius: 12px 0 0 12px; background: var(--primary); color: #0b2614; border-color: var(--primary); }
-.gv-mbar-btn.is-pick { width: 34px; flex: none; border-radius: 0 12px 12px 0; border-left: 0; background: color-mix(in srgb, var(--primary) 75%, #000); color: #0b2614; border-color: var(--primary); }
+.gv-mbar-btn.is-call { background: var(--primary); color: #0b2614; border-color: var(--primary); }
 .gv-mbar-btn.is-close { color: var(--primary); border-color: color-mix(in srgb, var(--primary) 50%, var(--border)); }
-html[data-gv-mobile] body:has(.gv-mbar) .layout-content { padding-bottom: calc(150px + env(safe-area-inset-bottom)) !important; }
-/* El «Llamar» flotante de Gavriel pasa a la barra; el botón del softphone sube para no taparla */
+html[data-gv-mobile] body:has(.gv-mbar) .layout-content { padding: 6px 6px calc(72px + env(safe-area-inset-bottom)) !important; border: 0 !important; border-radius: 0 !important; }
+/* El zoom del estilo «Comodidad» es para el monitor: en el celular el tamaño ya está pensado para leer a un brazo */
+html[data-gv-mobile] .account-analysis-event-item, html[data-gv-mobile] .monitoring-panel-event-card { zoom: 1 !important; }
+/* Buscador de eventos: oculto hasta tocar la lupa del encabezado; abierto, una sola fila sin caja alrededor */
+html[data-gv-mobile]:not([data-gv-msearch]) body:has(.gv-mhead) .account-analysis-event-list > div > div.rounded-\[10px\]:first-child { display: none !important; }
+html[data-gv-mobile] body:has(.gv-mbar) .account-analysis-event-list > div > div.rounded-\[10px\]:first-child { padding: 0 !important; border: 0 !important; }
+html[data-gv-mobile] body:has(.gv-mbar) .account-analysis-event-list > div > div.rounded-\[10px\]:first-child > div { flex-wrap: nowrap !important; gap: 6px !important; }
+html[data-gv-mobile] body:has(.gv-mbar) .account-analysis-event-list > div > div.rounded-\[10px\]:first-child :is(input) { min-width: 0; height: 40px; }
+html[data-gv-mobile] body:has(.gv-mbar) .account-analysis-event-list > div > div.rounded-\[10px\]:first-child button { height: 40px; min-width: 40px; padding: 0 10px; flex: none; }
+html[data-gv-mobile] body:has(.gv-mbar) .account-analysis-event-list > div > div.rounded-\[10px\]:first-child button :is(.gv-kbd) { display: none; }
+/* Eventos: los datos (hora, código, zona, usuario, receptora) corren en renglón seguido en vez de uno por línea */
+html[data-gv-mobile] .account-analysis-event-item { padding: 10px !important; }
+html[data-gv-mobile] .account-analysis-event-item > div > div.flex-col { flex-direction: row !important; flex-wrap: wrap; column-gap: 10px !important; row-gap: 2px !important; }
+html[data-gv-mobile] .account-analysis-event-item > div > div.flex-col > :first-child { flex-basis: 100%; padding-right: 112px; }
+/* El estado («Atendiendo», «Procesado») arriba a la derecha: los datos usan todo el ancho */
+html[data-gv-mobile] .account-analysis-event-item { position: relative; }
+html[data-gv-mobile] .account-analysis-event-item > div.justify-between > div:last-child:not(:first-child) { position: absolute; top: 8px; right: 8px; max-width: 45%; }
+/* El «Llamar» flotante de Gavriel pasa a la barra y a los contactos del encabezado */
 html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed:has(button[aria-label="Elegir otro contacto"]) { display: none !important; }
-html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed:has(button[aria-label="Abrir softphone"]) { bottom: calc(136px + env(safe-area-inset-bottom)) !important; }
 @media (prefers-reduced-motion: reduce) { .gv-mbar-btn:active { transform: none; } }
 /* Mensajes de WhatsApp en el celular: hoja inferior con la lista grande; un toque copia y abre Compartir (la vista previa sobra) */
 html[data-gv-mobile] .gv-wa { place-items: end stretch; }
