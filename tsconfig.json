@@ -1,8 +1,8 @@
 {
   "compilerOptions": {
-    "target": "ESNext",
-    "lib": ["ESNext", "DOM", "DOM.Iterable"],
-    "module": "ESNext",
+    "target": "ES2024",
+    "lib": ["ES2024", "DOM"],
+    "module": "Preserve",
     "moduleResolution": "Bundler",
     "types": ["chrome", "bun"],
     "strict": true,
@@ -15,6 +15,9 @@
     "noImplicitReturns": true,
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
+    "noUncheckedSideEffectImports": true,
+    "allowUnreachableCode": false,
+    "allowUnusedLabels": false,
     "skipLibCheck": true,
     "noEmit": true
   },
