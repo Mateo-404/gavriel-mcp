@@ -19,6 +19,18 @@ export function pickTab(saved: string | null, count: number): number {
 /** Cuánto hay que arrastrar (fracción del ancho de la tarjeta) para que al soltar se abra la rueda de cierre. */
 export const SWIPE_FRACTION = 0.33;
 
+/**
+ * ¿Esta tecla vino de un teclado físico (USB o Bluetooth)? El navegador no avisa cuándo se conecta uno, así que se deduce de
+ * la tecla: el teclado en pantalla solo aparece con el foco en un campo y manda `Unidentified`/keyCode 229 al escribir.
+ * Una tecla con nombre real fuera de un campo, o Alt/Ctrl/Tab/Esc/flechas/F1–F12 en cualquier lado, solo sale de un teclado.
+ */
+export const isHardwareKey = (event: Pick<KeyboardEvent, 'key' | 'keyCode' | 'altKey' | 'ctrlKey'>, inField: boolean): boolean => {
+  if (event.key === 'Unidentified' || event.key === 'Process' || event.keyCode === 229) return false;
+  if (event.altKey || event.ctrlKey) return true;
+  if (/^(Tab|Escape|Arrow\w+|F\d{1,2}|Home|End|PageUp|PageDown)$/.test(event.key)) return true;
+  return !inField;
+};
+
 /** Arrastre horizontal → qué pasa al soltar. Solo hacia la izquierda cierra; lo demás vuelve a su lugar. */
 export const swipeOutcome = (dx: number, width: number): 'close' | 'none' => (width > 0 && dx <= -width * SWIPE_FRACTION ? 'close' : 'none');
 
