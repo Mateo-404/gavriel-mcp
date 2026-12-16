@@ -10,6 +10,7 @@
 import { ROTATION_DAYS, contactsDue } from '../shared/contact-rotation';
 import { GAPI_REQUEST_EVENT, GAPI_RESULT_EVENT } from '../shared/constants';
 import { createRpcClient } from '../shared/page-rpc';
+import { isRecord } from '../shared/schema';
 import {
   type IndexRow,
   type IndexedAccount,
@@ -63,8 +64,11 @@ export interface AccountIndex {
   byPhone: (number: string) => SearchResult[];
   /** La cuenta con ese número de abonado, o null si no está o si hay más de una (no se adivina). */
   byNumber: (number: string) => IndexedAccount | null;
-  /** Vuelve a leer lo guardado (otra pestaña lo armó o lo avanzó); no hace nada si esta pestaña lo está armando. */
-  reload: () => Promise<void>;
+  /**
+   * Vuelve a leer lo guardado (otra pestaña lo armó o lo avanzó); no hace nada si esta pestaña lo está armando. Con `meta` (la
+   * versión chica que avisa el cambio) no lee los ≈470 KB de datos si ya los tiene o si lo guardado tiene menos cuentas.
+   */
+  reload: (meta?: unknown) => Promise<void>;
   /** Cuentas ya indexadas (0 si todavía no hay nada). */
   size: () => number;
   /** Avance del armado, o null si no está armando. */
@@ -333,8 +337,14 @@ export function createAccountIndex({ request, store, sleep = defaultSleep, now =
       if (fresh(saved)) onStatus(`guardado: ${saved.accounts.length} cuentas`);
       else void build();
     },
-    async reload() {
+    async reload(meta) {
       if (building) return;
+      if (isRecord(meta)) {
+        const hinted = `${Number(meta.updatedAt ?? 0)}:${Number(meta.count ?? -1)}:${meta.complete === true}`;
+        const count = Number(meta.count ?? -1);
+        const news = typeof meta.lastError === 'string' && meta.lastError && Number(meta.failures ?? 0) > 0;
+        if (!news && (hinted === loadedKey || (count >= 0 && count < accounts.length))) return;
+      }
       const saved = await store.load();
       if (saved && adopt(saved)) onStatus(`${saved.complete ? 'completo' : 'parcial'} (armado por otra pestaña): ${saved.accounts.length} cuentas`);
       // Si el armado de otra pestaña falló, se ve el motivo desde esta también

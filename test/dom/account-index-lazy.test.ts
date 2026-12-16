@@ -44,4 +44,22 @@ describe('índice: armado perezoso de las filas de búsqueda', () => {
     expect(index.search('dos').map((r) => r.number)).toEqual(['2']);
     expect(index.search('uno').map((r) => r.number)).toEqual(['1']);
   });
+
+  test('reload con la versión avisada: no relee los datos si ya los tiene o si lo guardado tiene menos cuentas', async () => {
+    g.requestIdleCallback = undefined;
+    const accounts = [account('1', 'A'), account('2', 'B')];
+    const saved = { updatedAt: Date.now(), complete: true, accounts };
+    let loads = 0;
+    const store: IndexStore = { load: async () => (loads++, saved), save: async () => {}, exclusive: async (fn) => void (await fn()) };
+    const index = createAccountIndex({ request: async () => null, store });
+    await index.start();
+    expect(loads).toBe(1);
+    await index.reload({ updatedAt: saved.updatedAt, count: 2, complete: true });
+    await index.reload({ updatedAt: saved.updatedAt + 1, count: 1, complete: false });
+    expect(loads).toBe(1);
+    await index.reload({ updatedAt: saved.updatedAt + 5, count: 3, complete: true });
+    await index.reload({ updatedAt: 0, count: 2, complete: false, failures: 2, lastError: 'x' }); // un fallo de otra pestaña se muestra
+    await index.reload(); // sin versión: lee como antes
+    expect(loads).toBe(4);
+  });
 });
