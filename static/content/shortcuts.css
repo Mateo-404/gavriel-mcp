@@ -1142,8 +1142,14 @@ html[data-gv-mobile] body:has(.gv-mhead) .account-analysis-page > div > div:firs
 .gv-mhead-num { font-weight: 500; color: var(--muted-foreground); }
 .gv-mhead-addr { margin-top: 2px; font-size: 13px; color: var(--muted-foreground); overflow-wrap: anywhere; }
 .gv-mhead-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin: -6px; border: 0; border-radius: 50%; background: transparent; color: var(--foreground); cursor: pointer; }
-/* El nombre ya está entero en el encabezado: el título cortado de la barra de arriba sobra */
-html[data-gv-mobile] body:has(.gv-mhead) .layout-topbar h1 { visibility: hidden; }
+/* Interviniendo, la barra de arriba de Gavriel (menú, título, mapa, avatar) sobra: queda el encabezado propio, fijo arriba,
+   y el candado de armado baja a ese encabezado (el resto de la barra se oculta, el candado se ubica junto a la lupa) */
+html[data-gv-mobile] body:has(.gv-mhead) .layout-topbar { height: 0 !important; min-height: 0 !important; padding: 0 !important; border: 0 !important; overflow: visible !important; }
+html[data-gv-mobile] body:has(.gv-mhead) .layout-topbar *:not(.gv-lock, .gv-lock *, :has(.gv-lock)) { visibility: hidden !important; }
+html[data-gv-mobile] body:has(.gv-mhead) .layout-topbar .gv-lock { position: fixed; top: 14px; right: 54px; z-index: 46; width: 32px; height: 32px; }
+html[data-gv-mobile] body:has(.gv-mhead) .layout-content-wrapper { padding-top: 0 !important; }
+html[data-gv-mobile] body:has(.layout-topbar .gv-lock) .gv-mhead-info { padding-right: 38px; }
+.gv-mhead { position: sticky; top: 0; z-index: 45; background: var(--background); }
 .gv-mhead-icon:active { transform: scale(0.96); }
 .gv-mhead-icon:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 /* Hojas inferiores («Más» y «Llamar a») */
