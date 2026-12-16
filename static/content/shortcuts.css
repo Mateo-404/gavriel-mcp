@@ -1209,6 +1209,9 @@ html[data-gv-mobile] .account-analysis-event-item > div.justify-between > div:la
    zona, usuario, estado de la intervención y la RECEPTORA (por dónde entró: imprescindible para el operador) */
 html[data-gv-mobile] .account-analysis-event-item div.flex-col > :has(> i.pi-tag),
 html[data-gv-mobile] .account-analysis-event-item :is(span, div):has(> i.pi-server) { display: none !important; }
+/* Con la resolución a la vista, «Cerrada · Apertura: …» repite lo mismo; y el botón de cámara de cada evento sobra (cámaras en «Más» y abajo a la derecha) */
+html[data-gv-mobile] .account-analysis-event-item:has(.gv-ivres-text) div:has(> i.pi-shield),
+html[data-gv-mobile] .account-analysis-event-item button:has(> svg.lucide-video) { display: none !important; }
 /* Resolución de la intervención: el texto es lo que importa; rótulo y autor en un renglón chico, sin caja grande */
 html[data-gv-mobile] .account-analysis-event-item :has(> .gv-ivres-text) { padding: 6px 8px !important; margin-top: 4px !important; gap: 2px !important; }
 html[data-gv-mobile] .gv-ivres-label { font-size: 10.5px !important; letter-spacing: 0 !important; text-transform: none !important; }
