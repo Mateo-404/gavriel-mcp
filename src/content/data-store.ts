@@ -29,6 +29,8 @@ export interface DataStore {
   clientMessage: (accountId: string) => string | null;
   /** Eventos de la cuenta que ya pidió la página (los más nuevos primero), recortados: ver shared/account-events.ts. */
   events: (accountId: string) => AccountEvent[];
+  /** Avisa cada vez que llegan eventos de una cuenta (la página los volvió a pedir). Devuelve cómo dejar de escuchar. */
+  onEvents: (fn: (accountId: string) => void) => () => void;
   /** Intervención de un evento (por su id) de cualquier cuenta ya vista, o null. */
   interventionOf: (eventId: string) => string | null;
 }
@@ -39,6 +41,7 @@ export function createDataStore(onAlerts?: (alerts: Alert[]) => void): DataStore
   let calls: CallRecord[] = [];
   let pending: PendingAccount[] | null = null;
   const events = new Map<string, AccountEvent[]>();
+  const eventListeners = new Set<(accountId: string) => void>();
   /** evento → intervención, para cada tarjeta de la lista sin recorrer todos los eventos (se rehace al llegar eventos). */
   let interventionByEvent = new Map<string, string>();
   const reindex = (): void => {
@@ -66,6 +69,7 @@ export function createDataStore(onAlerts?: (alerts: Alert[]) => void): DataStore
         events.set(data.accountId, merged);
         if (events.size > MAX_ACCOUNTS) events.delete(events.keys().next().value as string);
         reindex();
+        for (const fn of eventListeners) fn(data.accountId);
       } else if (data.kind === 'calls') {
         calls = parseCalls(data.calls);
       } else if (data.kind === 'pending') {
@@ -92,6 +96,10 @@ export function createDataStore(onAlerts?: (alerts: Alert[]) => void): DataStore
   return {
     account: (id) => accounts.get(id),
     events: (id) => events.get(id) ?? [],
+    onEvents: (fn) => {
+      eventListeners.add(fn);
+      return () => void eventListeners.delete(fn);
+    },
     interventionOf: (eventId) => interventionByEvent.get(eventId) ?? null,
     recordLocalCall: (accountId, contactName) => local.set(accountId, { name: contactName, at: Date.now() }),
     lastCalledName: (accountId) => lastCalledName(accounts.get(accountId), calls, local.get(accountId)),

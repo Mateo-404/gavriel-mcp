@@ -10,6 +10,8 @@
  * - Un canal que el grabador no entrega a tiempo se reintenta solo (3 veces, cada 5 s) y después queda «Sin señal».
  * - Pestaña oculta: se corta todo el video y vuelve al mostrarla.
  */
+import type { AccountEvent } from '../shared/account-events';
+import { type EventTone, eventLine, eventTone, freshEvents, isOpenEvent, pendingText } from '../shared/wall-events';
 import { ATTR } from '../shared/html-attrs';
 import { type VideoSrc, stillLabel } from '../shared/miguel-video';
 import { fillScreen, isNoSignal } from '../shared/wall-layout';
@@ -27,6 +29,8 @@ export interface Wall {
 }
 
 /** Una cámara de la pared: de qué marca y equipo viene, y su rótulo. */
+const TONE_ICON: Readonly<Record<EventTone, string>> = { alarm: '⚠', trouble: '!', info: 'i' };
+
 export interface WallCamera {
   src: VideoSrc;
   label: string;
@@ -39,6 +43,8 @@ export interface WallOptions {
   onClose: () => void;
   /** No llegó ninguna cámara (o falló la lista): la pared ya se cerró sola. */
   onEmpty?: () => void;
+  /** Eventos de la cuenta (los que ya pidió la página) para avisar los nuevos sin tapar las cámaras (shared/wall-events.ts). */
+  events?: { list: () => readonly AccountEvent[]; watch: (fn: () => void) => () => void };
 }
 
 /** Cuadros por segundo de cada cuadro según cuántos hay en pantalla. */
@@ -84,7 +90,7 @@ function blank(bmp: ImageBitmap): boolean {
   return isNoSignal(thumbCtx.getImageData(0, 0, 32, 18).data);
 }
 
-export function openWall({ cameras, title, onClose, onEmpty }: WallOptions): Wall {
+export function openWall({ cameras, title, onClose, onEmpty, events }: WallOptions): Wall {
   let channels = 0;
   const root = make('div', 'gv-wall');
   root.setAttribute(ATTR.hint, '');
@@ -217,9 +223,50 @@ export function openWall({ cameras, title, onClose, onEmpty }: WallOptions): Wal
   if (!document.hidden) for (const c of cells) startCell(c);
   };
 
+  // Eventos nuevos de la cuenta: una línea abajo a la izquierda que entra una vez y a los 8 s se va; queda un contador fijo
+  const feed = make('div', 'gv-wall-feed');
+  feed.setAttribute('role', 'status');
+  feed.setAttribute('aria-live', 'polite');
+  const chip = make('button', 'gv-wall-chip');
+  chip.type = 'button';
+  chip.hidden = true;
+  chip.title = 'Volver a la cuenta';
+  feed.append(chip);
+  root.append(feed);
+  const toast = (e: AccountEvent): void => {
+    const t = make('div', `gv-wall-toast gv-tone-${eventTone(e.type)}`);
+    t.append(make('span', 'gv-wall-ico', TONE_ICON[eventTone(e.type)]), make('span', '', eventLine(e)));
+    feed.insertBefore(t, chip);
+    const toasts = feed.querySelectorAll('.gv-wall-toast');
+    if (toasts.length > 3) toasts[0]!.remove();
+    window.setTimeout(() => {
+      t.classList.add('gv-out');
+      window.setTimeout(() => t.remove(), 400);
+    }, 8000);
+  };
+  let stopEvents: (() => void) | undefined;
+  if (events) {
+    const seen = new Set<string>();
+    let first = true;
+    const refresh = (): void => {
+      if (closed) return;
+      const list = events.list();
+      const fresh = freshEvents(list, seen);
+      const open = list.filter(isOpenEvent);
+      chip.hidden = !open.length;
+      chip.textContent = pendingText(open.length);
+      chip.dataset.tone = open.some((e) => eventTone(e.type) === 'alarm') ? 'alarm' : 'trouble';
+      if (first) first = false; // los que ya estaban al abrir: solo el contador
+      else for (const e of fresh.slice(-3)) toast(e);
+    };
+    refresh();
+    stopEvents = events.watch(refresh);
+  }
+
   const close = (): void => {
     if (closed) return;
     closed = true;
+    stopEvents?.();
     for (const c of cells) stopCell(c);
     clearTimeout(emptyTimer);
     clearTimeout(headTimer);
@@ -261,6 +308,7 @@ export function openWall({ cameras, title, onClose, onEmpty }: WallOptions): Wal
   document.addEventListener('fullscreenchange', onFullscreen);
   window.addEventListener('resize', layout);
   back.addEventListener('click', close);
+  chip.addEventListener('click', close);
 
   document.body.append(root);
   layout();

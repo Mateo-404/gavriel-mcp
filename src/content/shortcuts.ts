@@ -272,6 +272,13 @@ function main(): void {
       return (id && dataStore.account(id)?.accountNumber) || null;
     },
     configured: miguelConfigured,
+    events: {
+      list: () => {
+        const id = currentAccountId();
+        return id ? dataStore.events(id) : [];
+      },
+      watch: (fn) => dataStore.onEvents((accountId) => accountId === currentAccountId() && fn()),
+    },
   });
   // Candado de armado junto al nombre de la cuenta (dato de Miguel)
   createMiguelLock({
