@@ -55,6 +55,8 @@ export const ATTR = {
   mobileAll: 'data-gv-mall',
   /** Cuenta en el celular con el lugar «Contactos» a la vista (los eventos de Gavriel se ocultan detrás). */
   mobileContacts: 'data-gv-mcontacts',
+  /** Barra de pestañas anidada de Gavriel en «Cuenta» que en el celular reemplazan los chips propios (se oculta). */
+  mobileHide: 'data-gv-mhide',
   hideRail: 'data-gv-hide-rail',
   // ---- Diagnóstico (solo números y estados, nunca datos de clientes) ----
   autoRound: 'data-gv-autoround',

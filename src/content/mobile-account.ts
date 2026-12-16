@@ -35,8 +35,18 @@ export interface MobileAccountDeps {
 export const orderedContacts = (account: AccountData | undefined): AccountData['contacts'] =>
   [...(account?.contacts ?? [])].sort((a, b) => a.order - b.order);
 
-/** Lugares de la cuenta, de izquierda a derecha. Los tres últimos son pestañas de Gavriel bajo «Cuenta». */
-export const PAGES = ['contactos', 'eventos', 'cuenta', 'bitacoras', 'tickets'] as const;
+/**
+ * Lugares de la cuenta, de izquierda a derecha. Los cinco últimos van bajo «Cuenta» en UN solo nivel de chips: Gavriel los
+ * tiene anidados en tres niveles (Datos Básicos | Contactos y dispositivos → Servicios | Dispositivos | Contactos); la
+ * extensión aprieta esos botones en orden y oculta sus barras. Sus contactos no se muestran: están en «Contactos».
+ */
+export const PAGES = ['contactos', 'eventos', 'datos', 'equipos', 'servicios', 'bitacoras', 'tickets'] as const;
+type CuentaSub = 'datos' | 'equipos' | 'servicios';
+const INNER: Record<CuentaSub, string[]> = {
+  datos: ['Datos Básicos'],
+  equipos: ['Contactos y dispositivos', 'Dispositivos'],
+  servicios: ['Contactos y dispositivos', 'Servicios'],
+};
 export type Page = (typeof PAGES)[number];
 /** Deslizar: dedo hacia la izquierda (dx < 0) = el lugar de la derecha. En los extremos se queda. */
 export const nextPage = (current: Page, dx: number): Page => {
@@ -47,7 +57,15 @@ export const nextPage = (current: Page, dx: number): Page => {
 export const isSideSwipe = (startX: number, dx: number, dy: number, width: number): boolean =>
   startX > 24 && startX < width - 24 && Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy);
 
-const GAVRIEL_TAB: Record<Exclude<Page, 'contactos'>, string> = { eventos: 'Eventos', cuenta: 'Cuenta', bitacoras: 'Bitácoras', tickets: 'Tickets' };
+const GAVRIEL_TAB: Record<Exclude<Page, 'contactos'>, string> = {
+  eventos: 'Eventos',
+  datos: 'Cuenta',
+  equipos: 'Cuenta',
+  servicios: 'Cuenta',
+  bitacoras: 'Bitácoras',
+  tickets: 'Tickets',
+};
+const isCuentaSub = (p: Page): p is CuentaSub => p === 'datos' || p === 'equipos' || p === 'servicios';
 
 const SVG = (paths: string): string =>
   `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
@@ -114,28 +132,46 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
 
   // ---- Lugar actual ----
   /** Pestaña de Gavriel activa (su botón de abajo, oculto, tiene el color «lavender»). */
+  let cuentaSub: CuentaSub = 'datos';
   const gavrielPage = (): Page => {
     const active = [...doc.querySelectorAll<HTMLButtonElement>('nav.gv-scope button')].find((b) => /text-lavender/.test(b.className));
     const text = active?.textContent?.trim() ?? '';
+    if (text === 'Cuenta') return cuentaSub;
     const hit = (Object.entries(GAVRIEL_TAB) as [Exclude<Page, 'contactos'>, string][]).find(([, label]) => label === text);
     return hit?.[0] ?? 'eventos';
   };
   const currentPage = (): Page => (contactsOpen ? 'contactos' : gavrielPage());
-  const go = (page: Page): void => {
+  /** Botón de las pestañas de la columna «Cuenta» de Gavriel con ese texto exacto (aunque su barra esté oculta por los chips). */
+  const innerButton = (label: string): HTMLButtonElement | undefined =>
+    [...doc.querySelectorAll<HTMLButtonElement>('.account-analysis-grid > :not(.hidden) button')].find((b) => b.textContent?.trim() === label);
+  const tick = (): Promise<void> => new Promise((r) => win.setTimeout(r, 60));
+  const go = async (page: Page): Promise<void> => {
+    win.navigator.vibrate?.(8);
     if (page === 'contactos') {
       contactsOpen = true;
-    } else {
-      contactsOpen = false;
-      // Solo los botones de Gavriel (su barra de abajo, oculta): los del indicador propio tienen el mismo texto
-      const tab = [...doc.querySelectorAll<HTMLButtonElement>('nav.gv-scope button')].find((b) => b.textContent?.trim() === GAVRIEL_TAB[page]);
-      if (gavrielPage() !== page) {
-        if (tab) tab.click();
-        else deps.toast(`${GAVRIEL_TAB[page]}: no está en esta pantalla`);
-      }
-      win.scrollTo({ top: 0 });
+      return void win.requestAnimationFrame(mount);
     }
-    win.navigator.vibrate?.(8);
-    win.requestAnimationFrame(mount);
+    contactsOpen = false;
+    // Solo los botones de Gavriel (su barra de abajo, oculta): los del indicador propio tienen el mismo texto
+    const tab = [...doc.querySelectorAll<HTMLButtonElement>('nav.gv-scope button')].find((b) => b.textContent?.trim() === GAVRIEL_TAB[page]);
+    if (!/text-lavender/.test(tab?.className ?? '')) {
+      if (!tab) return deps.toast(`${GAVRIEL_TAB[page]}: no está en esta pantalla`);
+      tab.click();
+      await tick();
+    }
+    if (isCuentaSub(page)) {
+      cuentaSub = page;
+      for (const label of INNER[page]) {
+        const b = innerButton(label);
+        if (b?.getAttribute('role') === 'tab') {
+          // Pestañas de Radix: se activan al apretar (mousedown), no con click
+          b.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+        } else b?.click();
+        await tick();
+      }
+    }
+    win.scrollTo({ top: 0 });
+    mount();
   };
 
   // ---- Contactos (panel propio, a la izquierda) ----
@@ -153,7 +189,7 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     } else {
       const round = button('gv-mpane-round', 'Ronda: llamar al siguiente', ICONS.round, () => {
         deps.roundNext();
-        go('eventos');
+        void go('eventos');
       });
       box.append(round);
     }
@@ -222,7 +258,7 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
   const buildBar = (): HTMLElement => {
     const nav = el('nav', 'gv-mbar');
     nav.setAttribute('aria-label', 'Acciones de la cuenta');
-    callBtn = button('gv-mbar-btn is-call', '', '', () => (deps.isCalling() ? deps.hangUp() : go(contactsOpen ? 'eventos' : 'contactos')));
+    callBtn = button('gv-mbar-btn is-call', '', '', () => (deps.isCalling() ? deps.hangUp() : void go(contactsOpen ? 'eventos' : 'contactos')));
     paintCall(false);
     nav.append(button('gv-mbar-btn', 'WhatsApp', ICONS.whatsapp, deps.whatsapp), buildClose(), callBtn);
     return nav;
@@ -247,20 +283,20 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     );
     const tabs = el('div', 'gv-mtabs');
     tabs.setAttribute('role', 'tablist');
-    for (const [page, label] of [['contactos', 'Contactos'], ['eventos', 'Eventos'], ['cuenta', 'Cuenta']] as const) {
+    for (const [page, label] of [['contactos', 'Contactos'], ['eventos', 'Eventos'], ['datos', 'Cuenta']] as const) {
       const t = el('button', 'gv-mtab', label);
       t.type = 'button';
       t.setAttribute('role', 'tab');
       t.dataset.page = page;
-      t.addEventListener('click', () => go(page));
+      t.addEventListener('click', () => void go(page === 'datos' ? cuentaSub : page));
       tabs.append(t);
     }
     const sub = el('div', 'gv-msub');
-    for (const [page, label] of [['cuenta', 'Datos'], ['bitacoras', 'Bitácoras'], ['tickets', 'Tickets']] as const) {
+    for (const [page, label] of [['datos', 'Datos'], ['equipos', 'Equipos'], ['servicios', 'Servicios'], ['bitacoras', 'Bitácoras'], ['tickets', 'Tickets']] as const) {
       const t = el('button', 'gv-msub-chip', label);
       t.type = 'button';
       t.dataset.page = page;
-      t.addEventListener('click', () => go(page));
+      t.addEventListener('click', () => void go(page));
       sub.append(t);
     }
     box.append(top, tabs, sub);
@@ -269,7 +305,7 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
   const paintTabs = (): void => {
     if (!head) return;
     const page = currentPage();
-    const main = page === 'contactos' || page === 'eventos' ? page : 'cuenta';
+    const main = page === 'contactos' || page === 'eventos' ? page : 'datos';
     head.querySelectorAll<HTMLElement>('.gv-mtab').forEach((t) => {
       const on = t.dataset.page === main;
       if (t.getAttribute('aria-selected') !== String(on)) t.setAttribute('aria-selected', String(on));
@@ -278,7 +314,12 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
       const on = t.dataset.page === page;
       if (t.getAttribute('aria-pressed') !== String(on)) t.setAttribute('aria-pressed', String(on));
     });
-    head.toggleAttribute('data-sub', main === 'cuenta');
+    head.toggleAttribute('data-sub', main === 'datos');
+    // Las barras de pestañas anidadas de Gavriel en «Cuenta» las reemplazan los chips (Gavriel las vuelve a dibujar: se marcan cada vez)
+    for (const label of ['Datos Básicos', 'Servicios']) {
+      const bar2 = innerButton(label)?.parentElement;
+      if (bar2 && !bar2.hasAttribute(ATTR.mobileHide)) bar2.setAttribute(ATTR.mobileHide, '');
+    }
   };
 
   // ---- Gestos ----
@@ -299,14 +340,14 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     if (start.inHead && dy > 70 && dy > 2 * Math.abs(dx)) return openCameras(); // tirar el encabezado hacia abajo
     if (isSideSwipe(start.x, dx, dy, win.innerWidth)) {
       const next = nextPage(currentPage(), dx);
-      if (next !== currentPage()) go(next);
+      if (next !== currentPage()) void go(next);
     }
   });
   doc.addEventListener('pointercancel', () => (touch = null));
   doc.addEventListener('keydown', (e) => {
     if (contactsOpen && e.key === 'Escape') {
       e.stopPropagation();
-      go('eventos');
+      void go('eventos');
     }
   }, true);
 
