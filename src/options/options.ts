@@ -17,6 +17,7 @@ import './miguel-ui'; // Miguel: dirección y clave personal de esta PC
 import './update-ui'; // buscar e instalar versiones nuevas sin comandos
 import './custom-keys-ui'; // atajos propios de cada usuario (teclado y mouse)
 import './voice-ui'; // permiso opcional de Meet y Discord
+import './hw-video-ui'; // Ajustes › Video por hardware: prueba y pasos para Linux
 
 /**
  * Id del <input> de cada interruptor en options.html. Es exhaustivo: si se agrega un ajuste en SWITCH_DEFAULTS y falta acá,
