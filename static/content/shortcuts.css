@@ -1322,6 +1322,36 @@ html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed[aria-label="Ver cámaras
 /* El «Llamar» flotante de Gavriel pasa a la barra y a los contactos del encabezado */
 html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed:has(button[aria-label="Elegir otro contacto"]) { display: none !important; }
 @media (prefers-reduced-motion: reduce) { .gv-mbar-btn:active { transform: none; } }
+/* ===== Sistema del celular (pasada de diseño, 16/12/2026) =====
+   Formas: tarjetas 14 px · botones de texto en píldora · botones de ícono en círculo. Un solo acento: --primary (acciones y
+   lugar activo). Color con significado: rojo = llamada/cortar, verde/naranja = estado del equipo, y un ícono chico de color
+   por sección para ubicarse. Toque: fondo en filas, escala 0,97 en botones (≤150 ms). */
+html[data-gv-mobile] body:has(.gv-mhead) .gv-obstip { display: none !important; } /* el cartel del panel tapaba el nombre */
+.gv-mpane-list, .gv-mpane-live, .gv-msum-sec { border-radius: 14px; }
+.gv-mpane-tool, .gv-msum-act, .gv-msub-chip, .gv-mpane-round, .gv-mpane-hang { border-radius: 999px; }
+.gv-mpane-round:disabled { background: var(--muted); color: var(--muted-foreground); cursor: default; }
+.gv-mpane-empty { padding: 16px; border: 1px dashed var(--border); border-radius: 14px; text-align: center; }
+.gv-mpane-row:active, .gv-msum-row:active { background: color-mix(in srgb, var(--foreground) 6%, transparent); }
+:is(.gv-mpane-tool, .gv-msum-act, .gv-mpane-round, .gv-mpane-hang, .gv-mpane-call, .gv-msum-link):active { transform: scale(0.97); }
+:is(.gv-mpane-tool, .gv-msum-act, .gv-mpane-round, .gv-mpane-hang, .gv-mpane-call, .gv-msum-link) { transition: transform .12s cubic-bezier(.23,1,.32,1); }
+:is(.gv-mpane-tool, .gv-msum-act, .gv-msum-link, .gv-msub-chip, .gv-mtab):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* Cuenta: tarjetas neutras; la sección se reconoce por su ícono de color, el texto va en el color de lectura */
+.gv-msum-sec { border: 1px solid var(--border); border-left-width: 1px; background: var(--card); padding: 12px 14px 14px; }
+.gv-msum-h h3 { color: var(--foreground); font-size: 15px; font-weight: 600; letter-spacing: 0; text-transform: none; gap: 10px; }
+.gv-msum-h h3::before { width: 26px; height: 26px; border-radius: 8px; flex: none;
+  background: radial-gradient(circle, var(--tone) 0 4px, color-mix(in srgb, var(--tone) 20%, transparent) 4.5px);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 45%, transparent); }
+.gv-msum-count { background: var(--muted); color: var(--muted-foreground); font-weight: 600; }
+.gv-msum-link { color: var(--primary); }
+.gv-msum-facts { grid-template-columns: 96px 1fr; row-gap: 8px; font-size: 14.5px; }
+.gv-msum-facts dd, .gv-msum-facts dd:first-of-type { color: var(--foreground); font-size: inherit; font-weight: 600; letter-spacing: 0; }
+.gv-msum-note { border-left-color: var(--primary); }
+.gv-msum-act { border-color: var(--border); color: var(--foreground); font-weight: 600; gap: 6px; }
+.gv-msum-act:first-child { background: color-mix(in srgb, var(--primary) 16%, transparent); border-color: color-mix(in srgb, var(--primary) 45%, transparent); color: var(--primary); }
+.gv-msum-row.is-note { border-left: 0; padding-left: 0; }
+.gv-msum-row.is-note .gv-msum-main { font-variant-numeric: tabular-nums; }
+.gv-msum-badge.is-activo::before, .gv-msum-badge.is-inactivo::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: currentColor; vertical-align: 1px; }
+@media (prefers-reduced-motion: reduce) { :is(.gv-mpane-tool, .gv-msum-act, .gv-mpane-round, .gv-mpane-hang, .gv-mpane-call, .gv-msum-link):active { transform: none; } }
 /* Mensajes de WhatsApp en el celular: hoja inferior con la lista grande; un toque copia y abre Compartir (la vista previa sobra) */
 html[data-gv-mobile] .gv-wa { place-items: end stretch; }
 html[data-gv-mobile] .gv-wa-box { width: 100%; height: auto; max-height: 88vh; border-radius: 20px 20px 0 0; padding-bottom: env(safe-area-inset-bottom); animation: gv-sheet-up 0.18s ease-out; }

@@ -173,10 +173,14 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
         deps.roundNext();
         go('eventos');
       });
+      // Sin contactos no hay ronda posible: el botón queda apagado en lugar de prometer algo que no hace
+      round.disabled = list.length === 0;
       box.append(round);
     }
     if (list.length === 0) {
-      box.append(el('p', 'gv-mpane-empty', id && deps.account(id) ? 'Esta cuenta no tiene contactos cargados.' : 'Cargando contactos…'));
+      box.append(
+        el('p', 'gv-mpane-empty', id && deps.account(id) ? 'Esta cuenta no tiene contactos cargados. Probá con «Otros contactos» o el teléfono.' : 'Cargando contactos…'),
+      );
     }
     const ul = el('ul', 'gv-mpane-list');
     list.forEach((c, i) => {
