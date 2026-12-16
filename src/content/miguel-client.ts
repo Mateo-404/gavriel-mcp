@@ -262,6 +262,8 @@ export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: Frame)
         if (m.status === 403) return onError(m.error, true);
         // 503: la pared la necesitaba; este cuadro de fondo suelta (vuelve el de Gavriel) sin probar el MJPEG
         if (m.status === 503) return onError(m.error);
+        // 504: Miguel colgado (sin respuesta o mudo): el MJPEG sale del mismo servidor, no se prueba; reintenta quien mira
+        if (m.status === 504) return onError(m.error);
         // Miguel no dio el H.264 de esta cámara: se prueba su MJPEG, sin tocar las demás (casi siempre es una cámara caída)
         if (h264 && !gotFrame && !firstKeyAt) return fallBack(`Miguel: ${m.error}`, false);
         onError(m.error);

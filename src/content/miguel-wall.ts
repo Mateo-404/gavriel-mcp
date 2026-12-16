@@ -92,6 +92,8 @@ interface Cell {
   tries: number;
   /** Miguel dijo que no (403): motivo, sin reintentos. */
   denied?: string;
+  /** Caída general: espera sin reintentar mientras una sola cámara (la sonda) prueba. */
+  parked?: boolean;
 }
 
 const BLANK_RETRY_MS = 60_000;
@@ -132,6 +134,12 @@ export function openWall({ cameras, title, onClose, onEmpty, events }: WallOptio
   const empty = make('div', 'gv-wall-empty', 'Conectando con las cámaras…');
   grid.append(empty);
   let emptyTimer: number | undefined;
+  /**
+   * Caída general (Miguel no da video de ninguna, visto el 16/12/2026): en vez de 16 cámaras reintentando, prueba una sola
+   * (la sonda) con su espera creciente; las demás esperan. Al primer cuadro de cualquiera, arrancan todas (escalonadas).
+   */
+  let probe: Cell | null = null;
+  const OUTAGE_TEXT = 'Miguel no está dando video ahora. Se reintenta solo…';
 
   const stopCell = (c: Cell): void => {
     clearTimeout(c.retry);
@@ -150,6 +158,7 @@ export function openWall({ cameras, title, onClose, onEmpty, events }: WallOptio
   const startCell = (c: Cell): void => {
     stopCell(c);
     if (c.denied) return;
+    c.parked = false;
     const paint = framePainter(c.canvas);
     if (!paint) return;
     c.checkedAt = 0;
@@ -170,6 +179,13 @@ export function openWall({ cameras, title, onClose, onEmpty, events }: WallOptio
           }
         }
         if (c.status.textContent) c.status.textContent = ''; // llegó el video: se va el rótulo de la foto
+        if (probe || cells.some((x) => x.parked)) {
+          probe = null; // volvió Miguel: arrancan las que esperaban
+          const waiting = cells.filter((x) => x.parked);
+          for (const x of waiting) x.parked = false;
+          if (empty.textContent === OUTAGE_TEXT) empty.textContent = '';
+          startAll(waiting);
+        }
         const [fw, fh] = frameSize(bmp);
         const r = fw / fh; // antes de pintar (después el cuadro queda cerrado)
         paint(bmp);
@@ -190,6 +206,15 @@ export function openWall({ cameras, title, onClose, onEmpty, events }: WallOptio
           return;
         }
         hide(c); // sin conexión: no ocupa lugar mientras reintenta
+        if (!denied && !cells.some((x) => x.shown)) {
+          if (probe && probe !== c && !probe.denied) {
+            c.parked = true;
+            c.tries++;
+            if (cells.every((x) => x.denied || x.parked || x === probe)) empty.textContent = OUTAGE_TEXT;
+            return;
+          }
+          probe = c;
+        }
         if (denied) {
           c.denied = message; // sin permiso: no se insiste
           if (cells.every((x) => x.denied)) empty.textContent = message;
