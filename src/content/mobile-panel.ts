@@ -10,10 +10,14 @@ import { ATTR } from '../shared/html-attrs';
 const KEY = 'gv-mobile-tab';
 export const MOBILE_QUERY = '(max-width: 640px)';
 
-/** Pestaña a mostrar: la guardada si existe, si no la primera. */
+/** «Todas»: las columnas una debajo de otra, en el orden de urgencia de Gavriel (Nuevo, En intervención, En observación). */
+export const ALL_TABS = -1;
+
+/** Pestaña a mostrar: la guardada si existe; si no, «Todas» (una sola lista para no tener que ir y venir). */
 export function pickTab(saved: string | null, count: number): number {
+  if (saved === null || saved === '') return ALL_TABS;
   const n = Number(saved);
-  return Number.isInteger(n) && n >= 0 && n < count ? n : 0;
+  return Number.isInteger(n) && n >= 0 && n < count ? n : ALL_TABS;
 }
 
 /** Cuánto hay que arrastrar (fracción del ancho de la tarjeta) para que al soltar se abra la rueda de cierre. */
@@ -59,6 +63,27 @@ export function installMobilePanel(win: Window = window, deps: MobilePanelDeps =
 
   const tabsBar = (): HTMLElement | null => doc.querySelector<HTMLElement>('.monitoring-panel > .sticky');
   const columns = (): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>('.monitoring-panel-column-card')];
+  /** Pestañas de Gavriel (sin el «Todas» propio, que va primero en la misma barra). */
+  const gavrielTabs = (bar: HTMLElement): Element[] => [...bar.children].filter((c) => !c.classList.contains('gv-mtab-all'));
+
+  // Pantalla siempre encendida mientras el panel está a la vista en el celular (se suelta sola al ocultar la pestaña)
+  let wake: { release: () => Promise<void> } | null = null;
+  const keepAwake = (): void => {
+    const nav = win.navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void>; addEventListener: (t: string, f: () => void) => void }> } };
+    if (wake || !nav.wakeLock || doc.visibilityState !== 'visible') return;
+    nav.wakeLock.request('screen').then(
+      (lock) => {
+        wake = lock;
+        lock.addEventListener('release', () => (wake = null));
+      },
+      () => {
+        /* sin permiso o sin batería: sigue sin bloquear */
+      },
+    );
+  };
+  doc.addEventListener('visibilitychange', () => {
+    if (mq.matches && doc.querySelector('.monitoring-panel')) keepAwake();
+  });
 
   const mount = (): void => {
     const on = mq.matches;
@@ -66,20 +91,36 @@ export function installMobilePanel(win: Window = window, deps: MobilePanelDeps =
     if (!on) return;
     const cols = columns();
     const bar = tabsBar();
-    if (cols.length === 0 || !bar) return;
+    if (cols.length === 0 || !bar) {
+      if (wake) void wake.release().catch(() => {});
+      return;
+    }
+    keepAwake();
+    if (!bar.querySelector(':scope > .gv-mtab-all')) {
+      const all = doc.createElement('button');
+      all.type = 'button';
+      all.className = 'gv-mtab-all';
+      all.textContent = 'Todas';
+      bar.prepend(all);
+    }
     const active = pickTab(storage?.getItem(KEY) ?? null, cols.length);
+    const isAll = active === ALL_TABS;
+    if (root.hasAttribute(ATTR.mobileAll) !== isAll) root.toggleAttribute(ATTR.mobileAll, isAll);
     cols.forEach((col, i) => {
-      if (col.hasAttribute(ATTR.mobileOn) !== (i === active)) col.toggleAttribute(ATTR.mobileOn, i === active);
+      const show = isAll || i === active;
+      if (col.hasAttribute(ATTR.mobileOn) !== show) col.toggleAttribute(ATTR.mobileOn, show);
+      // Columna plegada en Gavriel (solo queda su encabezado): se despliega una vez, si no se vería vacía
+      if (show && col.children.length < 2 && !expanded.has(i)) {
+        expanded.add(i);
+        col.querySelector<HTMLElement>(':scope > button')?.click();
+      }
     });
-    [...bar.children].forEach((btn, i) => {
-      if (btn.hasAttribute(ATTR.mobileOn) !== (i === active)) btn.toggleAttribute(ATTR.mobileOn, i === active);
-      if (btn instanceof HTMLElement && btn.getAttribute('aria-pressed') !== String(i === active)) btn.setAttribute('aria-pressed', String(i === active));
-    });
-    // Columna plegada en Gavriel (solo queda su encabezado): se despliega una vez, si no la pestaña se vería vacía.
-    const col = cols[active];
-    if (col && col.children.length < 2 && !expanded.has(active)) {
-      expanded.add(active);
-      col.querySelector<HTMLElement>(':scope > button')?.click();
+    const allBtn = bar.querySelector(':scope > .gv-mtab-all');
+    const tabs: [Element | null, boolean][] = [[allBtn, isAll], ...gavrielTabs(bar).map((b, i): [Element, boolean] => [b, i === active])];
+    for (const [btn, on2] of tabs) {
+      if (!btn) continue;
+      if (btn.hasAttribute(ATTR.mobileOn) !== on2) btn.toggleAttribute(ATTR.mobileOn, on2);
+      if (btn.getAttribute('aria-pressed') !== String(on2)) btn.setAttribute('aria-pressed', String(on2));
     }
   };
 
@@ -89,7 +130,7 @@ export function installMobilePanel(win: Window = window, deps: MobilePanelDeps =
     const target = event.target instanceof Element ? event.target : null;
     const btn = target && bar ? [...bar.children].find((child) => child.contains(target)) : undefined;
     if (!bar || !btn) return;
-    const index = [...bar.children].indexOf(btn);
+    const index = btn.classList.contains('gv-mtab-all') ? ALL_TABS : gavrielTabs(bar).indexOf(btn);
     try {
       storage?.setItem(KEY, String(index));
     } catch {
