@@ -165,5 +165,14 @@ export const hasSerial = (src: VideoSrc): boolean => src.kind === 'hpp' || src.k
 /** Las cámaras que este operador puede ver. */
 export const allowedCams = (cams: readonly VideoCam[], access: VideoAccess): VideoCam[] => (access === 'none' ? [] : access === 'alert' ? cams.filter((c) => hasSerial(c.src)) : [...cams]);
 
+/** Rótulo de la foto de espera, como la app de Miguel: cuánto hace que se sacó (o que es guardada, si no se sabe). */
+export function stillLabel(takenAt: number | null, now: number): string {
+  if (takenAt === null || !Number.isFinite(takenAt)) return 'Foto de hasta 10 min · conectando video…'; // la guardada de Miguel
+  const s = Math.max(0, Math.round((now - takenAt) / 1000));
+  if (s < 60) return `Foto de hace ${s} s · conectando video…`;
+  const min = Math.round(s / 60);
+  return min < 60 ? `Foto de hace ${min} min · conectando video…` : `Foto de hace ${Math.round(min / 60)} h · conectando video…`;
+}
+
 /** Foto guardada de un canal de Hik-Partner Pro (Miguel la guarda 10 min y la devuelve al instante): cuadro de espera del H.264. */
 export const snapshotPath = (src: VideoSrc): string | null => (src.kind === 'hpp' && videoSrcPath(src) ? `/api/hpp/snapshot/${src.serial}/${src.channel}` : null);

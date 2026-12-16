@@ -34,10 +34,12 @@ let h264Broken = false;
 let accel: HardwareAcceleration = 'no-preference';
 /** Cámaras abiertas por formato y vueltas a MJPEG, en <html data-gv-video="h264:4 mjpeg:0 vuelta:0"> (para revisar en vivo). */
 const videoStats = { h264: 0, mjpeg: 0, vuelta: 0 };
+/** Fotos de espera mostradas (diagnóstico en data-gv-video). */
+let stills = 0;
 let lastWhy = '';
 const publishVideo = (): void => {
   try {
-    document.documentElement.setAttribute(ATTR.videoStats, `h264:${videoStats.h264} mjpeg:${videoStats.mjpeg} vuelta:${videoStats.vuelta}${lastWhy ? ` (${lastWhy})` : ''}`);
+    document.documentElement.setAttribute(ATTR.videoStats, `h264:${videoStats.h264} mjpeg:${videoStats.mjpeg} vuelta:${videoStats.vuelta} foto:${stills}${lastWhy ? ` (${lastWhy})` : ''}`);
   } catch {
     /* sin documento */
   }
@@ -53,7 +55,7 @@ const MAX_DECODE_QUEUE = 8;
  * al MJPEG (`createImageBitmap`). Entrega `ImageBitmap` en los dos casos (el que lo recibe lo cierra o lo transfiere).
  * `fps` solo limita el MJPEG: en H.264 llegan todos los cuadros (cada uno depende del anterior).
  */
-export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: ImageBitmap) => void, onError: (message: string, denied?: boolean) => void): () => void {
+export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: ImageBitmap) => void, onError: (message: string, denied?: boolean) => void, onStill?: (takenAt: number | null) => void): () => void {
   let port: chrome.runtime.Port | null = null;
   let stopped = false;
   let busy = false; // hay un ImageBitmap armándose: si la PC va atrasada se saltea el cuadro en lugar de acumularlos
@@ -168,10 +170,19 @@ export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: ImageB
       if (stopped || port !== p || !m) return;
       if (typeof m.h264 === 'string') feedH264(m);
       else if (typeof m.frame === 'string') {
-        if (busy || (h264 && gotFrame)) return; // en H.264 el único JPEG es la foto de espera: si ya hay video, sobra
+        const still = m.still === true;
+        if (busy || (still && gotFrame)) return; // la foto de espera sobra si ya hay video
         busy = true;
         createImageBitmap(new Blob([base64ToBytes(m.frame)], { type: 'image/jpeg' }))
-          .then((bmp) => (stopped ? bmp.close() : onFrame(bmp)))
+          .then((bmp) => {
+            if (stopped || (still && gotFrame)) return bmp.close();
+            onFrame(bmp);
+            if (still) {
+              stills++;
+              publishVideo();
+              onStill?.(typeof m.takenAt === 'number' ? m.takenAt : null);
+            }
+          })
           .catch(() => undefined)
           .finally(() => (busy = false));
       } else if (typeof m.error === 'string') {

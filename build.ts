@@ -72,7 +72,8 @@ async function build(): Promise<void> {
         if (out.path.endsWith('.js') && /\bconsole\s*\./.test(await readFile(out.path, 'utf8'))) throw new Error(`Quedó un console.* en ${out.path}`);
       }
     }
-    const over = verifyBudget('dist');
+    // el tope es del paquete que se instala: el de desarrollo suma el cliente de recarga (src/dev-reload.ts)
+    const over = process.env.GV_DEV === '1' ? [] : verifyBudget('dist');
     if (over.length > 0) throw new Error(`Presupuesto de tamaño superado (ver scripts/verify-budget.ts):\n - ${over.join('\n - ')}`);
   }
   const write = (dir: string, manifest: Manifest): Promise<void> =>

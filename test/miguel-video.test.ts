@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { ajaxCams, allowedCams, directCams, directRecorders, equipoCams, mergeCams, rtspCams, snapshotPath, videoAccess, videoAccountMatch, videoSrcPath } from '../src/shared/miguel-video';
+import { stillLabel, ajaxCams, allowedCams, directCams, directRecorders, equipoCams, mergeCams, rtspCams, snapshotPath, videoAccess, videoAccountMatch, videoSrcPath } from '../src/shared/miguel-video';
 import { allowedRequest, type Equipo } from '../src/shared/miguel';
 
 describe('rutas de video por marca', () => {
@@ -89,5 +89,15 @@ describe('permiso de video', () => {
   test('foto de espera solo para Hik-Partner Pro', () => {
     expect(snapshotPath(cams[0]!.src)).toBe('/api/hpp/snapshot/K266ABC/1');
     expect(snapshotPath(cams[1]!.src)).toBeNull();
+  });
+});
+
+describe('rótulo de la foto de espera', () => {
+  test('dice de cuándo es, como Miguel', () => {
+    const now = 1_000_000_000;
+    expect(stillLabel(null, now)).toStartWith('Foto de hasta 10 min');
+    expect(stillLabel(now - 4000, now)).toStartWith('Foto de hace 4 s');
+    expect(stillLabel(now - 5 * 60_000, now)).toStartWith('Foto de hace 5 min');
+    expect(stillLabel(now - 3 * 3_600_000, now)).toStartWith('Foto de hace 3 h');
   });
 });

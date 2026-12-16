@@ -227,15 +227,20 @@ async function runFeed(key: string, path: string, feed: Feed): Promise<void> {
  * Cuadro de espera: la última foto que Miguel tiene guardada de ese canal (la devuelve al instante; el H.264 de Hik-Partner
  * Pro tarda hasta ~13 s en su primer cuadro clave). Una sola por conexión nueva, nunca en bucle, y solo si todavía no llegó video.
  */
+/** Una foto que tarda más que esto la sacó Miguel en el momento (la guardada sale al instante). */
+const SNAP_FRESH_MS = 3000;
 async function sendSnapshot(feed: Feed, path: string): Promise<void> {
   const cfg = await config();
   if (!cfg) return;
   try {
+    const asked = Date.now();
     const r = await fetch(cfg.base + path, { headers: { Authorization: `Bearer ${cfg.key}` }, credentials: 'omit', signal: feed.ac.signal });
     if (!r.ok || !(r.headers.get('content-type') ?? '').startsWith('image/')) return;
     const bytes = new Uint8Array(await r.arrayBuffer());
     if (bytes.length < 100 || bytes.length > 2_000_000 || feed.started || feed.ac.signal.aborted) return;
-    const message = { frame: bytesToBase64(bytes) };
+    // Miguel no dice de cuándo es: si contestó al instante es la guardada (de hasta 10 min); si tardó, la sacó recién
+    const fresh = Date.now() - asked > SNAP_FRESH_MS;
+    const message = { frame: bytesToBase64(bytes), still: true, ...(fresh ? { takenAt: Date.now() } : {}) };
     for (const v of feed.viewers) {
       try {
         v.port.postMessage(message);

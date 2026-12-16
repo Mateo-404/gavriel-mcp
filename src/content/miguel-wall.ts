@@ -11,7 +11,7 @@
  * - Pestaña oculta: se corta todo el video y vuelve al mostrarla.
  */
 import { ATTR } from '../shared/html-attrs';
-import { type VideoSrc } from '../shared/miguel-video';
+import { type VideoSrc, stillLabel } from '../shared/miguel-video';
 import { fillScreen, isNoSignal } from '../shared/wall-layout';
 import { framePainter, streamFrames } from './miguel-client';
 
@@ -141,6 +141,7 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
             return;
           }
         }
+        if (c.status.textContent) c.status.textContent = ''; // llegó el video: se va el rótulo de la foto
         const r = bmp.width / bmp.height; // antes de pintar: con bitmaprenderer el cuadro pasa al canvas
         paint(bmp);
         c.tries = 0;
@@ -160,6 +161,7 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
         }
         c.retry = window.setTimeout(() => startCell(c), retryDelay(c.tries++)); // sin tope: una central reconecta siempre
       },
+      (takenAt) => (c.status.textContent = stillLabel(takenAt, Date.now())),
     );
   };
 
