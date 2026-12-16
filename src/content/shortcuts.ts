@@ -1035,6 +1035,7 @@ function main(): void {
       account: (id) => dataStore.account(id),
       lastCalled: (id) => dataStore.lastCalledName(id),
       summary: createAccountSummaryClient(),
+      mute: { toggle: () => callMute.toggle(), isMuted: () => callMute.isMuted() },
       callContact: (position) => void callContact(position),
       // Lo mismo que Alt+Enter: arranca la ronda o sigue con el siguiente
       roundNext: () => (roundOn() ? void roundNext() : toast('La ronda de llamados está apagada en Ajustes')),
