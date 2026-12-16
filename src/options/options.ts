@@ -48,6 +48,7 @@ const SWITCH_IDS: Record<Exclude<SwitchKey, 'muteEnabled'>, string> = {
   accountHighlight: 'opt-keys',
   closeSelected: 'opt-closesel',
   closeWheel: 'opt-closewheel',
+  autoCameras: 'opt-autocameras',
   interventionNotes: 'opt-ivnotes',
   whatsappPicker: 'opt-whatsapp',
   leaderKey: 'opt-leader',

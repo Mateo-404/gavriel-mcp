@@ -954,6 +954,7 @@ function main(): void {
   // ---------- Ajustes e inicio ----------
 
   // Lo que depende de varios ajustes mira todos juntos (watchSettings): el orden de llegada ya no importa
+  watchSettings(['autoCameras'], (s) => miguelVideo.setAutoShow(s.autoCameras));
   watchSettings(['shortcutsEnabled', 'callRound'], (s) => {
     round.setEnabled(s.shortcutsEnabled && s.callRound);
     voice.setRoundDeafen(s.voiceRoundDeafen);

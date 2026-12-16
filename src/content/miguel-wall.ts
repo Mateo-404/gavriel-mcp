@@ -33,9 +33,12 @@ export interface WallCamera {
 }
 
 export interface WallOptions {
-  cameras: readonly WallCamera[];
+  /** La lista, o la promesa de la lista: la pared se abre al instante (con «Conectando…») y las cámaras entran al llegar. */
+  cameras: readonly WallCamera[] | Promise<readonly WallCamera[]>;
   title: string;
   onClose: () => void;
+  /** No llegó ninguna cámara (o falló la lista): la pared ya se cerró sola. */
+  onEmpty?: () => void;
 }
 
 /** Cuadros por segundo de cada cuadro según cuántos hay en pantalla. */
@@ -81,8 +84,8 @@ function blank(bmp: ImageBitmap): boolean {
   return isNoSignal(thumbCtx.getImageData(0, 0, 32, 18).data);
 }
 
-export function openWall({ cameras, title, onClose }: WallOptions): Wall {
-  const channels = cameras.length;
+export function openWall({ cameras, title, onClose, onEmpty }: WallOptions): Wall {
+  let channels = 0;
   const root = make('div', 'gv-wall');
   root.setAttribute(ATTR.hint, '');
   root.setAttribute('role', 'dialog');
@@ -103,7 +106,7 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
   let fullscreen = false;
   const empty = make('div', 'gv-wall-empty', 'Conectando con las cámaras…');
   grid.append(empty);
-  const emptyTimer = window.setTimeout(() => cells.every((x) => x.denied) || (empty.textContent = 'Ninguna cámara de este grabador está dando video ahora (se sigue intentando).'), 20_000);
+  let emptyTimer: number | undefined;
 
   const stopCell = (c: Cell): void => {
     clearTimeout(c.retry);
@@ -195,7 +198,9 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
     }
   };
 
-  for (const cam of cameras) {
+  const addCameras = (list: readonly WallCamera[]): void => {
+  channels = list.length;
+  for (const cam of list) {
     const figure = make('figure', 'gv-wall-cell');
     const canvas = make('canvas');
     const caption = make('figcaption', '', cam.label);
@@ -207,6 +212,10 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
     cells.push(cell);
     grid.append(figure);
   }
+  emptyTimer = window.setTimeout(() => cells.every((x) => x.denied) || (empty.textContent = 'Ninguna cámara de este grabador está dando video ahora (se sigue intentando).'), 20_000);
+  layout();
+  if (!document.hidden) for (const c of cells) startCell(c);
+  };
 
   const close = (): void => {
     if (closed) return;
@@ -255,7 +264,17 @@ export function openWall({ cameras, title, onClose }: WallOptions): Wall {
 
   document.body.append(root);
   layout();
-  for (const c of cells) startCell(c);
+  const accept = (list: readonly WallCamera[]): void => {
+    if (closed) return;
+    if (!list.length) {
+      close();
+      onEmpty?.();
+      return;
+    }
+    addCameras(list);
+  };
+  if (Array.isArray(cameras)) accept(cameras);
+  else void Promise.resolve(cameras).then(accept, () => accept([]));
   root.tabIndex = -1;
   root.focus({ preventScroll: true }); // el foco en la pared, no en «Volver»: si no, la barra flotante no se esconde
   // Pantalla completa real (hace falta el gesto de la tecla que la abrió); si no se puede, la pared igual cubre la página
