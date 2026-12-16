@@ -1024,8 +1024,11 @@ html[data-gv-hide-rail] nav.app-rail { transform: translateX(calc(-100% + 6px));
 html[data-gv-hide-rail] nav.app-rail:hover { transform: none; box-shadow: 8px 0 24px rgb(0 0 0 / 0.45); }
 
 /* ===== Panel en el celular (≤640 px, mobile-panel.ts): el diseño de Gavriel, acomodado para el pulgar ===== */
-html[data-gv-mobile] .layout-content:has(.monitoring-panel) { padding: 8px !important; }
-html[data-gv-mobile] .monitoring-panel { gap: 8px !important; padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+html[data-gv-mobile] .layout-content:has(.monitoring-panel) { padding: 6px !important; border: 0 !important; border-radius: 0 !important; }
+/* Abajo queda lugar para la barra de pestañas y el botón de llamar: la última tarjeta nunca queda tapada */
+html[data-gv-mobile] .monitoring-panel { gap: 8px !important; padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+/* Botón flotante del teléfono de Gavriel: arriba de la barra de pestañas, no encima de ella */
+html[data-gv-mobile] .layout-container:has(.monitoring-panel) > .gv-scope.fixed { bottom: calc(80px + env(safe-area-inset-bottom)) !important; }
 /* Barra de arriba (Tiempo real, sonido, grilla/mapa): más baja */
 html[data-gv-mobile] .monitoring-panel > div:first-child { padding: 2px 8px !important; }
 /* Contadores: una sola fila; el ícono dice qué es (archivo = eventos, personas = cuentas, flechas = prioridad) */
