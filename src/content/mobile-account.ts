@@ -369,9 +369,14 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     const info = el('div', 'gv-mhead-info');
     const name = el('h2', 'gv-mhead-name');
     name.append(el('span', '', account?.name ?? ''));
-    if (account?.accountNumber) name.append(el('span', 'gv-mhead-num', account.accountNumber));
+    // Número y candado van juntos (nunca el candado solo en un renglón): el candado entra en este grupo (miguel-lock.ts)
+    const meta = el('span', 'gv-mhead-meta');
+    meta.append(el('span', 'gv-mhead-num', account?.accountNumber ?? ''));
+    // Abajo del nombre, una línea de estado: número · candado · dirección
     const where = [account?.address, account?.city].filter(Boolean).join(', ');
-    info.append(name, el('div', 'gv-mhead-addr', where || (account ? 'Sin dirección cargada' : 'Cargando…')));
+    const line2 = el('div', 'gv-mhead-addr');
+    line2.append(meta, el('span', 'gv-mhead-where', where || (account ? 'Sin dirección cargada' : 'Cargando…')));
+    info.append(name, line2);
     top.append(
       info,
       button('gv-mhead-icon', '', ICONS.cameras, openCameras, 'Cámaras (o tirá hacia abajo el encabezado)'),

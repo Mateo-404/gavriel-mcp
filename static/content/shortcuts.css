@@ -1156,8 +1156,15 @@ html[data-gv-mobile] body:has(.gv-mhead) .layout-content-wrapper { padding-top: 
 }
 .gv-mhead .gv-mhead-icon { width: 48px; height: 48px; margin: 0; }
 .gv-mhead-name { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; row-gap: 2px; }
-.gv-mhead-name .gv-lock { width: 26px; height: 26px; border-radius: 7px; }
-.gv-mhead-name .gv-lock svg { width: 16px; height: 16px; }
+/* Nombre en bloque (puede ocupar dos renglones); al final, sin cortarse, el número y el candado como una pastilla de estado */
+.gv-mhead-name { display: block; }
+.gv-mhead-addr { display: flex; align-items: flex-start; gap: 8px; margin-top: 3px; }
+.gv-mhead-meta { display: inline-flex; align-items: center; gap: 6px; flex: none; white-space: nowrap; }
+.gv-mhead-num { font-size: 13px; font-weight: 700; color: var(--foreground); font-variant-numeric: tabular-nums; }
+.gv-mhead-where { min-width: 0; overflow-wrap: anywhere; line-height: 1.3; }
+.gv-mhead-num:empty { display: none; }
+.gv-mhead-meta .gv-lock { width: 20px; height: 20px; border-radius: 6px; }
+.gv-mhead-meta .gv-lock svg { width: 13px; height: 13px; }
 .gv-mhead-icon:active { transform: scale(0.96); }
 .gv-mhead-icon:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 /* Encabezado en tres pisos: fila superior, indicador de lugares (Contactos · Eventos · Cuenta) y, en Cuenta, sus secciones */
