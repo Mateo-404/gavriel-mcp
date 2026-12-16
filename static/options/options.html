@@ -456,6 +456,21 @@
         <p class="note" id="miguel-state" role="status" aria-live="polite"></p>
       </section>
 
+      <section id="video" class="block" aria-labelledby="h-video">
+        <h2 id="h-video">Video por hardware</h2>
+        <p class="note">Las cámaras de Miguel se decodifican con la placa de video si este Chrome puede; si no, con el procesador (anda igual, gasta más). La prueba tarda menos de un segundo.</p>
+        <p class="note" id="hw-state" role="status" aria-live="polite">Probando…</p>
+        <div class="actions"><button type="button" class="btn btn-quiet" id="hw-retry">Probar de nuevo</button></div>
+        <div id="hw-howto" hidden>
+          <p class="note">En Linux, Chrome necesita arrancar con unas opciones para usar la placa. Cerrá Chrome del todo después del paso 2 y abrilo de nuevo (sin llamadas en curso). Placa detectada: <strong id="hw-vendor"></strong>.</p>
+          <ol class="hw-steps">
+            <li>Instalar lo necesario:<pre id="hw-install"></pre><button type="button" class="btn btn-quiet" data-copy="hw-install">Copiar</button></li>
+            <li>Lanzador de Chrome con video por hardware (el del sistema no se toca):<pre id="hw-launcher"></pre><button type="button" class="btn btn-quiet" data-copy="hw-launcher">Copiar</button></li>
+            <li>Para volver atrás:<pre id="hw-undo"></pre><button type="button" class="btn btn-quiet" data-copy="hw-undo">Copiar</button></li>
+          </ol>
+        </div>
+      </section>
+
       <section id="musica" class="block" aria-labelledby="h-musica">
         <h2 id="h-musica">Música en la barra de Gavriel</h2>
         <p class="lead">Un reproductor junto a «Tiempo real» que controla Spotify Web o YouTube Music abiertos en otra pestaña del navegador: reproducir y pausar, anterior y siguiente, volumen, silenciar y posición. Si hay dos abiertos, elige el que suena. La app de escritorio de Spotify no se puede controlar desde una extensión.</p>

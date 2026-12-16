@@ -8,6 +8,7 @@ import { asRecord } from '../shared/schema';
 import { ATTR } from '../shared/html-attrs';
 import { type VideoSrc } from '../shared/miguel-video';
 import { nalTypes } from '../shared/ts-demux';
+import { hardwareDecode, storeProbe, storedProbe } from '../shared/hw-probe';
 
 export interface Reply {
   ok: boolean;
@@ -33,19 +34,21 @@ let h264Broken = false;
  * Baseline de x264), el de software de WebCodecs, que sigue siendo nativo. La elección queda para toda la pestaña.
  */
 /**
- * Si el decodificador por hardware de esta PC no pudo con el video de Miguel, se recuerda 7 días: así cada apertura no
- * espera un cuadro clave entero (varios segundos) antes de pasar al de software.
+ * Decodificador: el de hardware si la prueba de este Chrome (shared/hw-probe.ts, una vez por versión) dice que anda; si no,
+ * el de software desde el principio, sin esperar a que falle un video real (eso costaba un cuadro clave entero).
  */
-const SOFTWARE_KEY = 'gv-h264-software';
-const SOFTWARE_MS = 7 * 86_400_000;
-const softwareRemembered = (): boolean => {
-  try {
-    return Date.now() - Number(localStorage.getItem(SOFTWARE_KEY)) < SOFTWARE_MS;
-  } catch {
-    return false;
-  }
+const ACCEL: Readonly<Record<string, HardwareAcceleration>> = { ok: 'prefer-hardware', fails: 'prefer-software' };
+// sin prueba todavía: que elija el navegador (si el primer cuadro llega antes que la prueba, no se arriesga a un error)
+let accel: HardwareAcceleration = ACCEL[storedProbe() ?? ''] ?? 'no-preference';
+let probing: Promise<void> | null = null;
+/** Se prueba al abrir la primera cámara, en paralelo con la conexión (el primer cuadro clave tarda mucho más). */
+const ensureProbe = (): void => {
+  probing ??= hardwareDecode()
+    .then((r) => {
+      accel = ACCEL[r] ?? 'no-preference';
+    })
+    .catch(() => undefined);
 };
-let accel: HardwareAcceleration = softwareRemembered() ? 'prefer-software' : 'no-preference';
 /** Cámaras abiertas por formato y vueltas a MJPEG, en <html data-gv-video="h264:4 mjpeg:0 vuelta:0"> (para revisar en vivo). */
 const videoStats = { h264: 0, mjpeg: 0, vuelta: 0 };
 /** Fotos de espera mostradas (diagnóstico en data-gv-video). */
@@ -70,6 +73,7 @@ const MAX_DECODE_QUEUE = 8;
  * `fps` solo limita el MJPEG: en H.264 llegan todos los cuadros (cada uno depende del anterior).
  */
 export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: ImageBitmap) => void, onError: (message: string, denied?: boolean) => void, onStill?: (takenAt: number | null) => void): () => void {
+  ensureProbe();
   let port: chrome.runtime.Port | null = null;
   let stopped = false;
   let busy = false; // hay un ImageBitmap armándose: si la PC va atrasada se saltea el cuadro en lugar de acumularlos
@@ -140,11 +144,7 @@ export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: ImageB
             if (!gotFrame && accel !== 'prefer-software') {
               // el de hardware no pudo con este video: se reintenta por software en el próximo cuadro clave
               accel = 'prefer-software';
-              try {
-                localStorage.setItem(SOFTWARE_KEY, String(Date.now()));
-              } catch {
-                /* sin almacenamiento: se vuelve a probar el de hardware la próxima vez */
-              }
+              storeProbe('fails'); // la prueba dio bien pero el video real no: queda software hasta la próxima versión de Chrome
               // diagnóstico: el motivo del navegador y qué traía el primer cuadro (tipos de NAL), sin datos de la cámara
               lastWhy = `hardware → software: ${(e.message || e.name).slice(0, 50)} nal:${firstNals}`;
               publishVideo();
