@@ -199,9 +199,8 @@ html[data-gv-keys] :focus-visible { outline: 2px solid var(--ring, #5297ff) !imp
 .gv-mg-state.is-warn { color: #e69f00; }
 .gv-mg-state.is-bad { color: var(--destructive, #ff8a8a); }
 .gv-mg-state.is-dim { color: var(--muted-foreground, #9aa5a0); }
-.gv-mg-btn, .gv-mg-chip { font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--border, #2a3330); background: var(--secondary, #1d2522); color: inherit; cursor: pointer; }
-.gv-mg-btn:hover, .gv-mg-chip:hover { border-color: var(--primary, #a9e6bd); }
-.gv-mg-chip[aria-pressed="true"] { background: var(--primary, #a9e6bd); color: var(--primary-foreground, #00170e); border-color: transparent; }
+.gv-mg-btn { font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--border, #2a3330); background: var(--secondary, #1d2522); color: inherit; cursor: pointer; }
+.gv-mg-btn:hover { border-color: var(--primary, #a9e6bd); }
 .gv-mg-areas { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
 .gv-mg-areas li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 8px; border-radius: 6px; background: var(--secondary, #1d2522); }
 .gv-mg-armed b { color: var(--primary, #a9e6bd); }
@@ -213,7 +212,6 @@ html[data-gv-keys] :focus-visible { outline: 2px solid var(--ring, #5297ff) !imp
 .gv-mg-eq { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: 13px; }
 .gv-mg-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted-foreground, #9aa5a0); margin-right: 8px; }
 .gv-mg-on-dot { background: var(--primary, #a9e6bd); }
-.gv-mg-cambar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 
 /* Gavriel Tools - atajos. Los indicadores viven dentro de cada componente
    (junto al botón de llamar, dentro de Colgar/Atender/Llamar) y no capturan clics. */

@@ -75,6 +75,12 @@ async function build(): Promise<void> {
       const { code } = transform({ filename: css, code: await readFile(`static/${css}`), minify: true, targets: { chrome: Number(CHROME_MIN_VERSION) << 16 } });
       await writeFile(`dist/${css}`, code);
     }
+    // HTML: sin comentarios y con los espacios juntados (un espacio entre etiquetas se ve igual; no hay <pre> ni <textarea> con texto)
+    for (const html of ['options/options.html', 'popup/popup.html']) {
+      const src = await readFile(`static/${html}`, 'utf8');
+      if (/<(pre|textarea)[^>]*>[^<]/.test(src)) throw new Error(`${html}: hay texto en un <pre> o <textarea>; no se puede juntar espacios`);
+      await writeFile(`dist/${html}`, src.replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ').trim());
+    }
   }
 
   // La versión del manifest sale de package.json: una sola fuente de verdad
