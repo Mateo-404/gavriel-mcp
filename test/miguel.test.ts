@@ -258,7 +258,7 @@ describe('video de Miguel en el fondo', () => {
   });
 
   test('tope de cámaras: la pared le saca el lugar al video de fondo (que vuelve al de Gavriel), nunca a otra pared', async () => {
-    const { serveVideo, YIELDED } = await import('../src/miguel-server');
+    const { serveVideo, YIELDED, MAX_STREAMS } = await import('../src/miguel-server');
     const stub = (globalThis as unknown as { __chromeStub: { data: Record<string, unknown> } }).__chromeStub;
     stub.data.miguelKey = `mgl_${'a'.repeat(30)}`;
     const realFetch = globalThis.fetch;
@@ -272,8 +272,8 @@ describe('video de Miguel en el fondo', () => {
     };
     const all: ReturnType<typeof port>[] = [];
     try {
-      // 12 cámaras de fondo (cuadros de Gavriel) ocupan todo
-      for (let ch = 1; ch <= 12; ch++) {
+      // cámaras de fondo (cuadros de Gavriel) ocupan todo
+      for (let ch = 1; ch <= MAX_STREAMS; ch++) {
         const bg = port();
         all.push(bg);
         serveVideo(bg.p);
@@ -284,20 +284,20 @@ describe('video de Miguel en el fondo', () => {
       serveVideo(late.p);
       late.send({ serial: 'BG02', channel: 1, fps: 4, codec: 'mjpeg' });
       expect(late.got[0]).toEqual({ error: 'Demasiadas cámaras abiertas a la vez.' }); // otro de fondo: no desplaza
-      // 12 de la pared: desplazan a los de fondo, que reciben el aviso para soltar
+      // las de la pared desplazan a las de fondo, que reciben el aviso para soltar
       const walls: ReturnType<typeof port>[] = [];
-      for (let ch = 1; ch <= 12; ch++) {
+      for (let ch = 1; ch <= MAX_STREAMS; ch++) {
         const w = port();
         walls.push(w);
         serveVideo(w.p);
         w.send({ serial: 'WALL', channel: ch, fps: 8, codec: 'mjpeg', wall: true });
       }
       expect(walls.every((w) => w.got.length === 0)).toBe(true);
-      expect(all.slice(0, 12).every((bg) => bg.got.some((m) => JSON.stringify(m) === JSON.stringify(YIELDED)))).toBe(true);
+      expect(all.slice(0, MAX_STREAMS).every((bg) => bg.got.some((m) => JSON.stringify(m) === JSON.stringify(YIELDED)))).toBe(true);
       const extra = port();
       walls.push(extra);
       serveVideo(extra.p);
-      extra.send({ serial: 'WALL', channel: 13, fps: 8, codec: 'mjpeg', wall: true });
+      extra.send({ serial: 'WALL', channel: MAX_STREAMS + 1, fps: 8, codec: 'mjpeg', wall: true });
       expect(extra.got[0]).toEqual({ error: 'Demasiadas cámaras abiertas a la vez.' }); // nunca a otra pared
       all.push(...walls);
     } finally {

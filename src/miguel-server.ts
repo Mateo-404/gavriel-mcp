@@ -29,7 +29,8 @@ export interface MiguelReply {
 
 const MIN_GAP_MS = 250;
 const SUSTAINED_GAP_MS = 1000;
-const MAX_STREAMS = 12;
+/** Tantas como cuadros puede tener la pared (MAX_CHANNELS): un grabador de 16 canales entra entero. */
+export const MAX_STREAMS = 16;
 const fromExtension = (sender: chrome.runtime.MessageSender): boolean => sender.id === chrome.runtime.id && (sender.url ?? '').startsWith(chrome.runtime.getURL(''));
 
 async function config(): Promise<{ base: string; key: string } | null> {
@@ -291,7 +292,8 @@ export function serveVideo(port: chrome.runtime.Port): void {
     if (joined) return;
     const m = asRecord(raw);
     const h264 = m?.codec === 'h264';
-    const path = m?.src !== undefined ? videoSrcPath(m.src, h264) : videoPath(String(m?.serial ?? ''), Number(m?.channel), h264);
+    const hd = m?.hd !== false;
+    const path = m?.src !== undefined ? videoSrcPath(m.src, h264, hd) : videoPath(String(m?.serial ?? ''), Number(m?.channel), h264, hd);
     const fps = Math.min(10, Math.max(0.5, Number(m?.fps) || 4));
     const wall = m?.wall === true;
     if (!path) return port.postMessage({ error: 'Cámara inválida.' });
