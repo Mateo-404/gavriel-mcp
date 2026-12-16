@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { ajaxCams, directCams, directRecorders, equipoCams, mergeCams, rtspCams, videoAccountMatch, videoSrcPath } from '../src/shared/miguel-video';
+import { ajaxCams, allowedCams, directCams, directRecorders, equipoCams, mergeCams, rtspCams, snapshotPath, videoAccess, videoAccountMatch, videoSrcPath } from '../src/shared/miguel-video';
 import { allowedRequest, type Equipo } from '../src/shared/miguel';
 
 describe('rutas de video por marca', () => {
@@ -65,5 +65,29 @@ describe('cámaras de la cuenta', () => {
     expect(mergeCams([a, a], [d])).toEqual([a]);
     expect(mergeCams([], [d])).toEqual([d]);
     expect(mergeCams([a], [], 0)).toEqual([]);
+  });
+});
+
+describe('permiso de video', () => {
+  const cams = [
+    { src: { kind: 'hpp' as const, serial: 'K266ABC', channel: 1 }, label: 'a' },
+    { src: { kind: 'rtsp' as const, id: 'r1' }, label: 'b' },
+    { src: { kind: 'hikdir' as const, id: 'n', channel: 2 }, label: 'c' },
+    { src: { kind: 'ajax' as const, espacio: 'e', edge: 'd', canal: 'c' }, label: 'd' },
+  ];
+  test('se lee de /api/me', () => {
+    expect(videoAccess({ perms: { video: true, video_solo_alerta: false } })).toBe('all');
+    expect(videoAccess({ perms: { video: true, video_solo_alerta: true } })).toBe('alert');
+    expect(videoAccess({ perms: { video: false, video_solo_alerta: true } })).toBe('none');
+    expect(videoAccess(null)).toBe('all');
+  });
+  test('«solo con alerta» deja solo las que Miguel ata a la cuenta por la serie', () => {
+    expect(allowedCams(cams, 'alert').map((c) => c.label)).toEqual(['a', 'c']);
+    expect(allowedCams(cams, 'none')).toEqual([]);
+    expect(allowedCams(cams, 'all')).toHaveLength(4);
+  });
+  test('foto de espera solo para Hik-Partner Pro', () => {
+    expect(snapshotPath(cams[0]!.src)).toBe('/api/hpp/snapshot/K266ABC/1');
+    expect(snapshotPath(cams[1]!.src)).toBeNull();
   });
 });

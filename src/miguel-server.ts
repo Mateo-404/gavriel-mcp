@@ -18,7 +18,7 @@ import { TsDemuxer } from './shared/ts-demux';
 import { MjpegParser } from './shared/mjpeg';
 import { asRecord } from './shared/schema';
 import { DEFAULT_MIGUEL_URL, MIGUEL_EVENTS_PATH, MIGUEL_EVENTS_PORT, MIGUEL_KEY, MIGUEL_MESSAGE, MIGUEL_URL, MIGUEL_VIDEO_PORT, allowedRequest, cacheMs, isMiguelKey, normalizeBase, videoPath } from './shared/miguel';
-import { videoSrcPath } from './shared/miguel-video';
+import { snapshotPath, videoSrcPath, type VideoSrc } from './shared/miguel-video';
 
 export interface MiguelReply {
   ok: boolean;
@@ -142,7 +142,7 @@ export async function miguelRequest(method: string, path: string, body?: unknown
  */
 interface Viewer { port: chrome.runtime.Port; fps: number; last: number }
 /** `gop`: en H.264, los mensajes desde el último cuadro clave (quien se suma arranca ahí, sin esperar el próximo). */
-interface Feed { viewers: Set<Viewer>; ac: AbortController; gop: object[] }
+interface Feed { viewers: Set<Viewer>; ac: AbortController; gop: object[]; started?: boolean }
 const MAX_GOP = 300;
 const feeds = new Map<string, Feed>();
 
@@ -164,9 +164,10 @@ function tell(feed: Feed, message: object): void {
 }
 
 async function runFeed(key: string, path: string, feed: Feed): Promise<void> {
-  const end = (error: string): void => {
+  /** `status`: el de Miguel (403 = sin permiso de video: quien mira no reintenta). */
+  const end = (error: string, status = 0): void => {
     if (feeds.get(key) === feed) feeds.delete(key);
-    if (!feed.ac.signal.aborted) tell(feed, { error });
+    if (!feed.ac.signal.aborted) tell(feed, { error, ...(status ? { status } : {}) });
     feed.ac.abort();
   };
   const cfg = await config();
@@ -175,7 +176,8 @@ async function runFeed(key: string, path: string, feed: Feed): Promise<void> {
     const r = await fetch(cfg.base + path, { headers: { Authorization: `Bearer ${cfg.key}` }, credentials: 'omit', cache: 'no-store', signal: feed.ac.signal });
     if (!r.ok || !r.body) {
       const data = await r.json().catch(() => null);
-      return end(ERRORS[r.status] ?? String(asRecord(data)?.error ?? `Sin video (${r.status}).`));
+      // con 403 va el motivo de Miguel (sin permiso, o «solo con alerta» y la cuenta no tiene una)
+      return end(String(asRecord(data)?.error ?? ERRORS[r.status] ?? `Sin video (${r.status}).`).slice(0, 200), r.status);
     }
     const reader = r.body.getReader();
     if (path.includes('fmt=ts')) {
@@ -186,6 +188,7 @@ async function runFeed(key: string, path: string, feed: Feed): Promise<void> {
         if (done) break;
         for (const au of demux.push(value)) {
           const message = { h264: bytesToBase64(au.data), key: au.key, pts: au.pts, codec: demux.codec };
+          feed.started = true;
           if (au.key) feed.gop = [message];
           else if (feed.gop.length && feed.gop.length < MAX_GOP) feed.gop.push(message);
           else if (feed.gop.length) feed.gop = [];
@@ -220,6 +223,31 @@ async function runFeed(key: string, path: string, feed: Feed): Promise<void> {
   }
 }
 
+/**
+ * Cuadro de espera: la última foto que Miguel tiene guardada de ese canal (la devuelve al instante; el H.264 de Hik-Partner
+ * Pro tarda hasta ~13 s en su primer cuadro clave). Una sola por conexión nueva, nunca en bucle, y solo si todavía no llegó video.
+ */
+async function sendSnapshot(feed: Feed, path: string): Promise<void> {
+  const cfg = await config();
+  if (!cfg) return;
+  try {
+    const r = await fetch(cfg.base + path, { headers: { Authorization: `Bearer ${cfg.key}` }, credentials: 'omit', signal: feed.ac.signal });
+    if (!r.ok || !(r.headers.get('content-type') ?? '').startsWith('image/')) return;
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    if (bytes.length < 100 || bytes.length > 2_000_000 || feed.started || feed.ac.signal.aborted) return;
+    const message = { frame: bytesToBase64(bytes) };
+    for (const v of feed.viewers) {
+      try {
+        v.port.postMessage(message);
+      } catch {
+        /* la pestaña se fue */
+      }
+    }
+  } catch {
+    /* sin foto: se espera el video */
+  }
+}
+
 export function serveVideo(port: chrome.runtime.Port): void {
   let joined: { key: string; v: Viewer } | null = null;
   port.onDisconnect.addListener(() => joined && dropViewer(joined.key, joined.v));
@@ -236,6 +264,9 @@ export function serveVideo(port: chrome.runtime.Port): void {
       feed = { viewers: new Set(), ac: new AbortController(), gop: [] };
       feeds.set(path, feed);
       void runFeed(path, path, feed);
+      const src: VideoSrc = m?.src !== undefined ? (m.src as VideoSrc) : { kind: 'hpp', serial: String(m?.serial ?? ''), channel: Number(m?.channel) };
+      const snap = h264 ? snapshotPath(src) : null;
+      if (snap) void sendSnapshot(feed, snap);
     }
     const v: Viewer = { port, fps, last: 0 };
     feed.viewers.add(v);

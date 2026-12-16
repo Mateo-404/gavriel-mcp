@@ -257,6 +257,7 @@ describe('video de Miguel en el fondo', () => {
     const urls: string[] = [];
     let push: ((b: Uint8Array) => void) | null = null;
     globalThis.fetch = (async (u: string) => {
+      if (u.includes('/snapshot/')) return new Response('no', { status: 404 }); // sin foto guardada: no cambia nada
       urls.push(u);
       return new Response(new ReadableStream<Uint8Array>({ start: (c) => void (push = (b) => c.enqueue(b)) }), { status: 200 });
     }) as unknown as typeof fetch;
@@ -287,6 +288,67 @@ describe('video de Miguel en el fondo', () => {
       expect(b.got[0]!.h264).toBe(a.got[1]!.h264);
       a.leave();
       b.leave();
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  const fakePort = () => {
+    const got: Record<string, unknown>[] = [];
+    let onMsg: (m: unknown) => void = () => {};
+    let onDisc: () => void = () => {};
+    const p = { postMessage: (m: Record<string, unknown>) => got.push(m), onMessage: { addListener: (fn: (m: unknown) => void) => void (onMsg = fn) }, onDisconnect: { addListener: (fn: () => void) => void (onDisc = fn) } };
+    return { p: p as unknown as chrome.runtime.Port, got, send: (m: unknown) => onMsg(m), leave: () => onDisc() };
+  };
+  const waitFor = async (ok: () => boolean) => { for (let i = 0; i < 200 && !ok(); i++) await Bun.sleep(5); };
+
+  test('foto de espera: la guardada del canal llega antes del primer cuadro de H.264, una sola vez', async () => {
+    const { serveVideo } = await import('../src/miguel-server');
+    (globalThis as unknown as { __chromeStub: { data: Record<string, unknown> } }).__chromeStub.data.miguelKey = `mgl_${'a'.repeat(30)}`;
+    const realFetch = globalThis.fetch;
+    const urls: string[] = [];
+    const jpeg = new Uint8Array(200).fill(7);
+    globalThis.fetch = (async (u: string) => {
+      urls.push(u);
+      if (u.includes('/snapshot/')) return new Response(jpeg, { status: 200, headers: { 'content-type': 'image/jpeg' } });
+      return new Response(new ReadableStream<Uint8Array>({ start: () => undefined }), { status: 200 });
+    }) as unknown as typeof fetch;
+    try {
+      const a = fakePort();
+      serveVideo(a.p);
+      a.send({ serial: 'K267', channel: 3, fps: 4, codec: 'h264' });
+      await waitFor(() => a.got.length > 0);
+      expect(urls.filter((u) => u.endsWith('/api/hpp/snapshot/K267/3'))).toHaveLength(1);
+      expect(typeof a.got[0]!.frame).toBe('string');
+      a.leave();
+      // MJPEG y las otras marcas no piden foto
+      const b = fakePort();
+      serveVideo(b.p);
+      b.send({ src: { kind: 'rtsp', id: 'cam1' }, fps: 4, codec: 'h264' });
+      await waitFor(() => urls.some((u) => u.includes('/api/rtsp/')));
+      expect(urls.find((u) => u.includes('/api/rtsp/'))).toEndWith('/api/rtsp/mjpeg/cam1?fmt=ts&hd=1');
+      expect(urls.filter((u) => u.includes('/snapshot/'))).toHaveLength(1);
+      b.leave();
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  test('403 de video: llega el motivo de Miguel con su código, para no reintentar', async () => {
+    const { serveVideo } = await import('../src/miguel-server');
+    (globalThis as unknown as { __chromeStub: { data: Record<string, unknown> } }).__chromeStub.data.miguelKey = `mgl_${'a'.repeat(30)}`;
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async () => Response.json({ error: 'Tu usuario no tiene permiso para ver video' }, { status: 403 })) as unknown as typeof fetch;
+    try {
+      const a = fakePort();
+      serveVideo(a.p);
+      a.send({ src: { kind: 'ajax', espacio: 'e', edge: 'd', canal: 'c' }, fps: 4 });
+      await waitFor(() => a.got.length > 0);
+      expect(a.got[0]).toEqual({ error: 'Tu usuario no tiene permiso para ver video', status: 403 });
+      const bad = fakePort();
+      serveVideo(bad.p);
+      bad.send({ src: { kind: 'rtsp', id: '../x' }, fps: 4 });
+      expect(bad.got[0]).toEqual({ error: 'Cámara inválida.' });
     } finally {
       globalThis.fetch = realFetch;
     }

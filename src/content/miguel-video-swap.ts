@@ -23,7 +23,7 @@
 import { ATTR } from '../shared/html-attrs';
 import { type Recorder, parseEquipos, recorderFor, recordersOf, videoAccountsOf } from '../shared/miguel';
 import { miguel, framePainter, streamFrames } from './miguel-client';
-import { type VideoCam, ajaxCams, directCams, directRecorders, equipoCams, mergeCams, rtspCams } from '../shared/miguel-video';
+import { type VideoCam, allowedCams, videoAccess, ajaxCams, directCams, directRecorders, equipoCams, mergeCams, rtspCams } from '../shared/miguel-video';
 import { type Wall, type WallCamera, openWall } from './miguel-wall';
 import { guard, watchDom } from './runtime';
 import { isPopoutButton, markPopout, takePopout } from '../shared/popout-wall';
@@ -31,6 +31,8 @@ import { isPopoutButton, markPopout, takePopout } from '../shared/popout-wall';
 const FPS = 8;
 const MAX_CHANNELS = 16; // tope de cuadros en la grilla (cada uno es un video decodificándose)
 const RETRY_MS = 30_000;
+/** Sin permiso de video (403): no se insiste hasta dentro de 10 min (con «solo con alerta» la cuenta puede tener una después). */
+const DENIED_MS = 10 * 60_000;
 const EXTRA = 'gv-mgv-extra';
 const IDLE = 'gv-mgv-idle';
 const IDLE_FPS = 4;
@@ -125,8 +127,8 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
           button.setAttribute(ATTR.miguelVideo, '');
         }
       },
-      () => {
-        failedUntil.set(`${serial}:${channel}`, Date.now() + RETRY_MS);
+      (_message, denied) => {
+        failedUntil.set(`${serial}:${channel}`, Date.now() + (denied ? DENIED_MS : RETRY_MS));
         release(button);
       },
     );
@@ -204,16 +206,20 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
       if (!r.ok) failed.push(`${path.split('/')[2] ?? '?'} ${r.status}`);
       return r.ok ? r.data : null;
     };
+    // Permiso de video del operador: sin permiso, nada; «solo con alerta», ni se piden las listas de marcas sin serie
+    const access = videoAccess(await get('/api/me'));
+    if (access === 'none') return [];
+    const serialOnly = access === 'alert';
     const [lists, ajax, rtsp, direct] = await Promise.all([
       Promise.all(videoAccountsOf(n).map(async (c) => parseEquipos(await get(`/api/dispositivos/cuenta/${c}`)))),
-      get('/api/ajax/video/camaras'),
-      get('/api/rtsp/camaras'),
+      serialOnly ? null : get('/api/ajax/video/camaras'),
+      serialOnly ? null : get('/api/rtsp/camaras'),
       get('/api/hikdirecto/equipos'),
     ]);
     const hpp: VideoCam[] = recs.flatMap((r) => Array.from({ length: r.channels }, (_, i) => ({ src: { kind: 'hpp' as const, serial: r.serial, channel: i + 1 }, label: recs.length > 1 ? `${r.name || r.serial} · Cámara ${i + 1}` : `Cámara ${i + 1}` })));
     const cloud = [...hpp, ...equipoCams(lists.flat()), ...ajaxCams(ajax, n), ...rtspCams(rtsp, n)];
     const local = cloud.length ? [] : (await Promise.all(directRecorders(direct, n).slice(0, 4).map(async (d) => directCams(await get(`/api/hikdirecto/${d.id}/info`), d)))).flat();
-    const all = mergeCams(cloud, local, MAX_CHANNELS);
+    const all = mergeCams(allowedCams(cloud, access), allowedCams(local, access), MAX_CHANNELS);
     // Diagnóstico (solo números y estados, nunca datos de la cuenta): cuántas cámaras dio cada marca y qué lista falló
     const by = new Map<string, number>();
     for (const c of [...cloud, ...local]) by.set(c.src.kind, (by.get(c.src.kind) ?? 0) + 1);
@@ -279,8 +285,8 @@ export function createMiguelVideoSwap({ accountNumber, configured }: Deps): Migu
           void video.play().catch(() => undefined);
         }
       },
-      () => {
-        failedUntil.set(`${serial}:${channel}`, Date.now() + RETRY_MS);
+      (_message, denied) => {
+        failedUntil.set(`${serial}:${channel}`, Date.now() + (denied ? DENIED_MS : RETRY_MS));
         release(tile); // vuelve el video de Gavriel
       },
     );

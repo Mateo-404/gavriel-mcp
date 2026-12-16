@@ -144,3 +144,26 @@ export function mergeCams(cloud: readonly VideoCam[], direct: readonly VideoCam[
     return k !== '' && !seen.has(k) && !!seen.add(k);
   }).slice(0, max);
 }
+
+/**
+ * Permiso de video del operador en Miguel (`/api/me` → `perms.video` y `perms.video_solo_alerta`, ver su video-permiso.js):
+ * - `none`: no ve video (cualquier ruta de video da 403).
+ * - `alert`: solo cuando la cuenta del equipo tiene una alerta; Miguel resuelve la cuenta por la serie, así que las rutas sin
+ *   serie (directas, Ajax, Dahua con registro activo) se rechazan SIEMPRE: ni se piden.
+ * - `all`: sin restricción. Si `/api/me` no dice nada (clave vieja, otra versión) se asume `all` y manda el 403 de cada ruta.
+ */
+export type VideoAccess = 'all' | 'alert' | 'none';
+export function videoAccess(me: unknown): VideoAccess {
+  const perms = rec(rec(me).perms);
+  if (perms.video === false) return 'none';
+  return perms.video_solo_alerta === true ? 'alert' : 'all';
+}
+
+/** ¿Miguel puede atar esta cámara a una cuenta por su serie? (las únicas que pasan con «solo con alerta») */
+export const hasSerial = (src: VideoSrc): boolean => src.kind === 'hpp' || src.kind === 'dolynk' || src.kind === 'hikdir';
+
+/** Las cámaras que este operador puede ver. */
+export const allowedCams = (cams: readonly VideoCam[], access: VideoAccess): VideoCam[] => (access === 'none' ? [] : access === 'alert' ? cams.filter((c) => hasSerial(c.src)) : [...cams]);
+
+/** Foto guardada de un canal de Hik-Partner Pro (Miguel la guarda 10 min y la devuelve al instante): cuadro de espera del H.264. */
+export const snapshotPath = (src: VideoSrc): string | null => (src.kind === 'hpp' && videoSrcPath(src) ? `/api/hpp/snapshot/${src.serial}/${src.channel}` : null);
