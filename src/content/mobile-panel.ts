@@ -22,6 +22,7 @@ export function pickTab(saved: string | null, count: number): number {
 
 /** Cuánto hay que arrastrar (fracción del ancho de la tarjeta) para que al soltar se abra la rueda de cierre. */
 export const SWIPE_FRACTION = 0.33;
+const SHORT: Record<string, string> = { NUEVO: 'Nuevas', 'EN INTERVENCIÓN': 'Intervención', 'EN OBSERVACIÓN': 'Observación' };
 
 /**
  * ¿Esta tecla vino de un teclado físico (USB o Bluetooth)? El navegador no avisa cuándo se conecta uno, así que se deduce de
@@ -36,7 +37,9 @@ export const isHardwareKey = (event: Pick<KeyboardEvent, 'key' | 'keyCode' | 'al
 };
 
 /** Arrastre horizontal → qué pasa al soltar. Solo hacia la izquierda cierra; lo demás vuelve a su lugar. */
-export const swipeOutcome = (dx: number, width: number): 'close' | 'none' => (width > 0 && dx <= -width * SWIPE_FRACTION ? 'close' : 'none');
+/** Izquierda = cerrar (rueda); derecha = poner en observación (como «deslizar para ack» de PagerDuty). */
+export const swipeOutcome = (dx: number, width: number): 'close' | 'observe' | 'none' =>
+  width <= 0 ? 'none' : dx <= -width * SWIPE_FRACTION ? 'close' : dx >= width * SWIPE_FRACTION ? 'observe' : 'none';
 
 /** Número de cuenta que muestra una tarjeta del panel (el gris junto al nombre), o null. */
 export function cardNumber(card: Element): string | null {
@@ -47,6 +50,7 @@ export function cardNumber(card: Element): string | null {
 export interface MobilePanelDeps {
   /** Tarjeta deslizada a la izquierda: abrir la rueda de cierre de esa cuenta. */
   onSwipeClose?: (card: HTMLElement) => void;
+  onSwipeObserve?: (card: HTMLElement) => void;
   /** «Cerrar» de la barra de selección (celular): abre la ventana de cierre de las cuentas seleccionadas. */
   onCloseSelection?: () => void;
 }
@@ -134,6 +138,27 @@ export function installMobilePanel(win: Window = window, deps: MobilePanelDeps =
     if (selCount) selCount.textContent = n === 1 ? '1 cuenta' : `${n} cuentas`;
   }
 
+  /** Tras cerrar con la rueda: una pastilla «Siguiente: cuenta» abajo (8 s) que abre la primera de Nuevas. Solo la ofrece. */
+  let nextPill: HTMLElement | null = null;
+  const offerNext = (cols: HTMLElement[]): void => {
+    let at = 0;
+    try { at = Number(storage?.getItem('gv-mnext') ?? 0); } catch { /* sin almacenamiento */ }
+    if (!at) return;
+    try { storage?.removeItem('gv-mnext'); } catch { /* idem */ }
+    if (Date.now() - at > 15_000 || nextPill) return;
+    const card = cols[0]?.querySelector<HTMLElement>(CARD);
+    const title = card?.querySelector('.monitoring-panel-card-title')?.textContent?.trim();
+    if (!card || !title) return;
+    const pill = doc.createElement('button');
+    pill.type = 'button';
+    pill.className = 'gv-mnext';
+    pill.textContent = `Siguiente: ${title}`;
+    pill.addEventListener('click', () => { pill.remove(); card.click(); });
+    doc.body.append(pill);
+    nextPill = pill;
+    win.setTimeout(() => { pill.remove(); nextPill = null; }, 8000);
+  };
+
   const mount = (): void => {
     const on = mq.matches;
     if (root.hasAttribute(ATTR.mobile) !== on) root.toggleAttribute(ATTR.mobile, on);
@@ -148,6 +173,7 @@ export function installMobilePanel(win: Window = window, deps: MobilePanelDeps =
       if (color) card.style.setProperty('--gv-ev', color);
     }
     syncBar();
+    offerNext(cols);
     if (!bar.querySelector(':scope > .gv-mtab-all')) {
       const all = doc.createElement('button');
       all.type = 'button';
@@ -167,6 +193,17 @@ export function installMobilePanel(win: Window = window, deps: MobilePanelDeps =
         col.querySelector<HTMLElement>(':scope > button')?.click();
       }
     });
+    // Rótulos cortos (entran las 4 secciones sin cortar) y contadores en 0 ocultos (Material 3: la insignia es para lo pendiente)
+    for (const tab of gavrielTabs(bar)) {
+      const label = [...tab.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent ?? '').join('').trim();
+      const short = SHORT[label.toUpperCase()] ?? '';
+      if (short && tab.getAttribute(ATTR.mobileShort) !== short) tab.setAttribute(ATTR.mobileShort, short);
+      const badge = tab.querySelector('span');
+      if (badge) {
+        const zero = (badge.textContent ?? '').trim() === '0';
+        if (badge.hasAttribute(ATTR.mobileZero) !== zero) badge.toggleAttribute(ATTR.mobileZero, zero);
+      }
+    }
     const allBtn = bar.querySelector(':scope > .gv-mtab-all');
     const tabs: [Element | null, boolean][] = [[allBtn, isAll], ...gavrielTabs(bar).map((b, i): [Element, boolean] => [b, i === active])];
     for (const [btn, on2] of tabs) {
@@ -183,6 +220,8 @@ export function installMobilePanel(win: Window = window, deps: MobilePanelDeps =
 
   /** Muestra una pestaña (ALL_TABS = «Todas») y la recuerda. */
   const setTab = (index: number): void => {
+    // La selección es de la sección que se ve: al cambiar, se suelta (no quedan cuentas marcadas fuera de la vista)
+    if (selected().length > 0) back();
     try {
       storage?.setItem(KEY, String(index));
     } catch {
@@ -209,7 +248,7 @@ export function installMobilePanel(win: Window = window, deps: MobilePanelDeps =
   //  - Deslizar una tarjeta a la derecha no hace nada (reservado).
   // Los bordes de la pantalla son el «atrás» de Android: un dedo que arranca ahí no cuenta. El desplazamiento vertical lo sigue
   // haciendo la página (touch-action: pan-y); si el dedo arranca más vertical que horizontal, no es un gesto.
-  let drag: { card: HTMLElement | null; x: number; y: number; dx: number; dy: number; locked: boolean; armed: boolean } | null = null;
+  let drag: { card: HTMLElement | null; x: number; y: number; dx: number; dy: number; locked: boolean; armed: 'close' | 'observe' | 'none' } | null = null;
   const reset = (card: HTMLElement): void => {
     card.style.transition = 'transform 0.18s ease-out';
     card.style.transform = '';
@@ -245,7 +284,7 @@ export function installMobilePanel(win: Window = window, deps: MobilePanelDeps =
     // La tira de pestañas se desliza sola cuando no entra: ahí el gesto de sección solo si no hay nada que desplazar
     const bar = tabsBar();
     if (!card && bar?.contains(t) && bar.scrollWidth > bar.clientWidth + 4) return;
-    drag = { card, x: p.clientX, y: p.clientY, dx: 0, dy: 0, locked: false, armed: false };
+    drag = { card, x: p.clientX, y: p.clientY, dx: 0, dy: 0, locked: false, armed: 'none' };
   }, { passive: true });
   doc.addEventListener('touchmove', (event) => {
     const p = event.touches[0];
@@ -262,14 +301,16 @@ export function installMobilePanel(win: Window = window, deps: MobilePanelDeps =
       drag.locked = true;
     }
     if (!drag.card) return;
-    const dx = Math.min(0, drag.dx); // la tarjeta solo se mueve hacia la izquierda
+    // A la derecha solo si hay a dónde (observación); a la izquierda, cerrar
+    const dx = deps.onSwipeObserve ? drag.dx : Math.min(0, drag.dx);
     drag.card.style.transform = `translateX(${dx}px)`;
-    const armed = swipeOutcome(dx, drag.card.offsetWidth) === 'close';
+    const armed = swipeOutcome(dx, drag.card.offsetWidth);
     if (armed !== drag.armed) {
       drag.armed = armed;
-      if (armed) win.navigator.vibrate?.(12); // marca táctil al pasar el umbral
+      if (armed !== 'none') win.navigator.vibrate?.(12); // marca táctil al pasar el umbral
     }
-    drag.card.parentElement?.setAttribute(ATTR.swipe, armed ? 'ready' : 'close');
+    const side = dx < 0 ? 'close' : 'observe';
+    drag.card.parentElement?.setAttribute(ATTR.swipe, armed === 'none' ? side : `${side}-ready`);
   }, { passive: true });
   const end = (event: TouchEvent): void => {
     win.clearTimeout(press);
@@ -288,8 +329,9 @@ export function installMobilePanel(win: Window = window, deps: MobilePanelDeps =
     win.setTimeout(() => doc.removeEventListener('click', swallow, { capture: true }), 400);
     const done = event.type === 'touchend';
     if (card) {
-      win.setTimeout(() => reset(card), armed ? 120 : 0);
-      if (armed && done) deps.onSwipeClose?.(card);
+      win.setTimeout(() => reset(card), armed !== 'none' ? 120 : 0);
+      if (armed === 'close' && done) deps.onSwipeClose?.(card);
+      if (armed === 'observe' && done) deps.onSwipeObserve?.(card);
       return;
     }
     if (!done || !isTabSwipe(dx, dy, win.innerWidth)) return;

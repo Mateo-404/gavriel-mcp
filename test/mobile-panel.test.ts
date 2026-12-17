@@ -27,8 +27,9 @@ describe('swipeOutcome', () => {
     expect(swipeOutcome(-120, 360)).toBe('close');
     expect(swipeOutcome(-100, 360)).toBe('none');
   });
-  test('hacia la derecha o sin ancho nunca cierra', () => {
-    expect(swipeOutcome(300, 360)).toBe('none');
+  test('hacia la derecha, pasado un tercio, pone en observación (nunca cierra)', () => {
+    expect(swipeOutcome(300, 360)).toBe('observe');
+    expect(swipeOutcome(100, 360)).toBe('none');
     expect(swipeOutcome(-500, 0)).toBe('none');
   });
 });

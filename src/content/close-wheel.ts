@@ -207,7 +207,9 @@ export function createCloseWheel(deps: CloseWheelDeps): CloseWheel {
       root = mine;
       returnFocus = doc.activeElement instanceof HTMLElement ? doc.activeElement : null;
       doc.body.append(mine);
-      mine.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }); // foco inicial en la primera opción
+      // Foco inicial en el diálogo (no en una porción: eso mostraría su texto como si se la hubiera apuntado)
+      mine.tabIndex = -1;
+      mine.focus({ preventScroll: true });
       // El nombre del último contacto: al instante si la página ya lo recibió; si no, se lee de la pantalla en segundo plano
       if (name === null && !target) {
         searching = deps

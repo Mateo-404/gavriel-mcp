@@ -1116,6 +1116,18 @@ html[data-gv-mobile] .monitoring-panel > .sticky > [data-gv-mon] {
 html[data-gv-mobile] .monitoring-panel > .sticky > [data-gv-mon]::after {
   content: ""; position: absolute; left: 30%; right: 30%; bottom: 3px; height: 3px; border-radius: 3px; background: var(--primary);
 }
+/* Rótulo corto (mobile-panel.ts): el texto de Gavriel se oculta y se muestra el corto; el ícono y el contador quedan */
+html[data-gv-mobile] .monitoring-panel > .sticky > [data-gv-mshort] { font-size: 0 !important; gap: 6px; }
+html[data-gv-mobile] .monitoring-panel > .sticky > [data-gv-mshort] > i { display: none; }
+html[data-gv-mobile] .monitoring-panel > .sticky > [data-gv-mshort]::before { content: attr(data-gv-mshort); font-size: 13.5px; }
+html[data-gv-mobile] .monitoring-panel > .sticky > [data-gv-mshort] > span { font-size: 11px !important; }
+html[data-gv-mobile] .monitoring-panel > .sticky [data-gv-mzero] { display: none !important; }
+.gv-mnext { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 905; max-width: calc(100vw - 32px); min-height: 48px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--primary); color: #0b2614; font: inherit; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 20px rgb(0 0 0 / 0.35); cursor: pointer; }
+/* Movimiento reducido (ajuste de accesibilidad de Android) y foco visible en todo lo propio del celular */
+@media (prefers-reduced-motion: reduce) {
+  html[data-gv-mobile] :is([class^="gv-m"], [class*=" gv-m"], .gv-wheel, .monitoring-panel-event-card) { transition: none !important; animation: none !important; }
+}
+html[data-gv-mobile] :is([class^="gv-m"], [class*=" gv-m"], .gv-wheel-other):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 /* Barra de selección de Gavriel (En intervención / En observación / Limpiar): sobra en el celular */
 html[data-gv-mobile] .monitoring-panel-selection-toolbar { display: none !important; }
 /* Tarjetas del panel con el fondo del color de su evento aunque «eventos sin fondo» esté prendido (--gv-ev lo pone mobile-panel.ts) */
@@ -1177,6 +1189,13 @@ html[data-gv-mobile] [data-gv-swipe]::before {
   font-weight: 700; font-size: 15px; color: var(--primary);
 }
 html[data-gv-mobile] [data-gv-swipe="ready"]::before { color: #0b2614; }
+/* Derecha = observación (violeta Okabe-Ito, el mismo del botón de la rueda); el rótulo a la izquierda */
+html[data-gv-mobile] [data-gv-swipe^="observe"] { background: color-mix(in srgb, #cc79a7 22%, var(--card)); }
+html[data-gv-mobile] [data-gv-swipe="observe-ready"] { background: #cc79a7; }
+html[data-gv-mobile] [data-gv-swipe^="observe"]::before { content: "Observación"; inset: 0 auto 0 18px; color: #f0b3d6; }
+html[data-gv-mobile] [data-gv-swipe="observe-ready"]::before { color: #2a0f1f; }
+html[data-gv-mobile] [data-gv-swipe="close-ready"] { background: var(--primary); }
+html[data-gv-mobile] [data-gv-swipe="close-ready"]::before { color: #0b2614; }
 /* Cuenta en el celular (mobile-account.ts): UNA barra abajo (reemplaza la de Gavriel) y un encabezado con dirección y contactos */
 .gv-mbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 902;
@@ -1247,7 +1266,8 @@ html[data-gv-mobile] body:has(.gv-mhead) .layout-content-wrapper { padding-top: 
 .gv-mhead-key { display: inline-flex; align-items: baseline; flex-wrap: wrap; column-gap: 5px; min-height: 32px; padding: 0 4px; border: 0; background: transparent; color: var(--foreground); font: inherit; cursor: pointer; -webkit-touch-callout: none; user-select: none; }
 .gv-mhead-key-label { font-size: 12px; color: var(--muted-foreground); }
 .gv-mhead-key-value { font-size: 14px; font-weight: 600; letter-spacing: 0.02em; margin-right: 6px; }
-.gv-mhead-meta { white-space: normal !important; flex-wrap: wrap; }
+.gv-mhead-meta { white-space: normal !important; flex-wrap: wrap; align-items: center !important; }
+.gv-mhead-key { align-items: center !important; }
 .gv-mhead-where { margin-top: 1px; font-size: 13px; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gv-mhead-key[hidden] { display: none; }
 /* Lo último de la lista no queda debajo del botón flotante de Gavriel (bitácora) ni de la barra de abajo */
@@ -1370,6 +1390,8 @@ html[data-gv-mobile][data-gv-mcontacts] .account-analysis-page { display: none !
 .gv-mpane-tag.is-key::before { content: "🔑"; margin-right: 4px; font-size: 11px; }
 .gv-mpane-tag.is-last { background: rgb(63 209 160 / 0.18); color: #3fd1a0; }
 .gv-mpane-desc { font-size: 13px; color: var(--muted-foreground); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.gv-mpane-phone { font-size: 14px; color: var(--foreground); opacity: 0.9; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.gv-mpane-round { margin-top: 10px; }
 .gv-mpane-row .gv-mpane-call { width: 52px; height: 52px; background: var(--primary); color: var(--primary-foreground, #0b2614); }
 .gv-mpane-call {
   flex: none; display: grid; place-items: center; width: 48px; height: 48px; border: 0; border-radius: 50%;
