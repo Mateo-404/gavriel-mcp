@@ -673,6 +673,7 @@ function main(): void {
     if (mobileMq.matches && !hardwareKeyboard) {
       if (!isHardwareKey(event, typing(event))) return;
       hardwareKeyboard = true;
+      document.documentElement.setAttribute(ATTR.hardKeys, ''); // vuelven los indicadores de teclas
       toast('Teclado conectado: atajos activados');
     }
     // Cualquier otra tecla junto con Alt (Alt+Tab, Alt+←…) no es "mantener Alt"

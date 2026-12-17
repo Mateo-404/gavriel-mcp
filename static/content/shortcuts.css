@@ -1116,6 +1116,12 @@ html[data-gv-mobile] .monitoring-panel > .sticky > [data-gv-mon] {
 html[data-gv-mobile] .monitoring-panel > .sticky > [data-gv-mon]::after {
   content: ""; position: absolute; left: 30%; right: 30%; bottom: 3px; height: 3px; border-radius: 3px; background: var(--primary);
 }
+/* Barra de selección de Gavriel (En intervención / En observación / Limpiar): sobra en el celular */
+html[data-gv-mobile] .monitoring-panel-selection-toolbar { display: none !important; }
+/* Sin teclado físico los indicadores de teclas sobran (con teclado conectado vuelven: data-gv-hardkeys) */
+html[data-gv-mobile]:not([data-gv-hardkeys]) .gv-kbd { display: none !important; }
+/* Tema claro de Gavriel: el verde solo no se lee sobre el fondo claro; texto oscurecido hacia el color de lectura */
+html[data-gv-mobile] .monitoring-panel > .sticky > [data-gv-mon] { color: color-mix(in srgb, var(--primary) 55%, var(--foreground)) !important; }
 html[data-gv-mobile][data-gv-mall] .monitoring-panel-column-card[data-gv-mon] > button {
   display: flex !important; pointer-events: none; min-height: 0 !important; height: auto !important; padding: 8px 2px 2px !important;
   background: transparent !important; border: 0 !important; font-size: 12px !important; color: var(--muted-foreground) !important;
