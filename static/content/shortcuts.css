@@ -1435,6 +1435,8 @@ html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed:has(button[aria-label="E
 /* «Otros contactos» abre el menú «Llamar a…» de ese botón: se muestra como hoja sobre la barra de abajo, a todo el ancho y con filas grandes */
 html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed:has([role="menu"]) { left: 10px !important; right: 10px !important; bottom: calc(76px + env(safe-area-inset-bottom)) !important; z-index: 10050 !important; align-items: stretch !important; }
 html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed:has([role="menu"]) > :not([role="menu"]):not(:has([role="menu"])) { display: none !important; }
+/* El menú de contactos de Gavriel solo se ve si se tocó «Otros contactos»: la ronda y «llamar» lo abren sin mostrarlo */
+html[data-gv-mobile]:not([data-gv-mpick]) body:has(.gv-mbar) .gv-scope.fixed:has([role="menu"]) { opacity: 0 !important; pointer-events: none !important; }
 html[data-gv-mobile] .gv-scope.fixed [role="menu"] { width: auto !important; max-width: none !important; max-height: 65vh !important; border-radius: 14px !important; }
 html[data-gv-mobile] .gv-scope.fixed [role="menu"] [role="menuitem"], html[data-gv-mobile] .gv-scope.fixed [role="menu"] button { min-height: 48px; font-size: 15px !important; }
 @media (prefers-reduced-motion: reduce) { .gv-mbar-btn:active { transform: none; } }
