@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { isSideSwipe, nextPage, orderedContacts } from '../src/content/mobile-account';
+import { isSideSwipe, mapsUrl, nextPage, orderedContacts, splitKey } from '../src/content/mobile-account';
 
 describe('lugares de la cuenta', () => {
   test('dedo a la izquierda = lugar de la derecha, y al revés; en los extremos se queda', () => {
@@ -39,5 +39,18 @@ describe('contactos para llamar', () => {
   test('sin cuenta o sin contactos, ninguno', () => {
     expect(orderedContacts(undefined)).toEqual([]);
     expect(orderedContacts(account([]))).toEqual([]);
+  });
+});
+
+describe('Datos: clave y mapa', () => {
+  test('separa la etiqueta del valor de lo que dibuja Gavriel', () => {
+    expect(splitKey('Clave: 12 34')).toEqual({ label: 'Clave', value: '12 34' });
+    expect(splitKey('Contraclave: -')).toEqual({ label: 'Contraclave', value: '-' });
+    expect(splitKey('Clave: a:b')).toEqual({ label: 'Clave', value: 'a:b' });
+  });
+  test('con coordenadas, el pin exacto; sin ellas, la dirección', () => {
+    expect(mapsUrl(-31.6333, -60.7, 'X')).toBe('https://www.google.com/maps/search/?api=1&query=-31.633300,-60.700000');
+    expect(mapsUrl(null, null, 'San Martín 1, Santa Fe')).toBe('https://www.google.com/maps/search/?api=1&query=San%20Mart%C3%ADn%201%2C%20Santa%20Fe');
+    expect(mapsUrl(null, -60, '')).toBeNull();
   });
 });
