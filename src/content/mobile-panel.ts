@@ -121,6 +121,11 @@ export function installMobilePanel(win: Window = window, deps: MobilePanelDeps =
       if (!btn) continue;
       if (btn.hasAttribute(ATTR.mobileOn) !== on2) btn.toggleAttribute(ATTR.mobileOn, on2);
       if (btn.getAttribute('aria-pressed') !== String(on2)) btn.setAttribute('aria-pressed', String(on2));
+      // Tira deslizable: la pestaña activa siempre a la vista (solo si quedó tapada, para no mover la tira a cada vuelta)
+      if (on2 && btn instanceof HTMLElement && bar.scrollWidth > bar.clientWidth) {
+        const left = btn.offsetLeft - bar.scrollLeft;
+        if (left < 0 || left + btn.offsetWidth > bar.clientWidth) btn.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+      }
     }
   };
 
