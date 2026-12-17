@@ -1254,6 +1254,8 @@ details.gv-msum-zones[open] > summary::after { transform: rotate(90deg); }
 .gv-msum-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
 .gv-msum-act { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent);
   border-radius: 999px; color: var(--foreground); font-size: 14px; font-weight: 700; text-decoration: none; }
+button.gv-msum-act { background: transparent; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.gv-msum-act svg { width: 18px; height: 18px; }
 .gv-msum-act:only-child { grid-column: 1 / -1; }
 .gv-msum-act.is-main { border-color: transparent; background: var(--primary); color: var(--primary-foreground, #0b2614); }
 /* Listas (equipos, zonas, servicios, bitácoras): título en negrita, detalle gris debajo, estado con color a la derecha */
@@ -1288,12 +1290,22 @@ html[data-gv-mobile][data-gv-mcontacts] .account-analysis-page { display: none !
 @keyframes gv-blink { 50% { opacity: 0.2; } }
 .gv-mpane-hang { background: #e5484d; color: #fff; }
 .gv-mpane-empty { margin: 8px 4px; color: var(--muted-foreground); font-size: 14px; }
-.gv-mpane-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: var(--card); }
-.gv-mpane-row { display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 6px 6px 6px 14px; }
-.gv-mpane-row + .gv-mpane-row { border-top: 1px solid var(--border); }
-.gv-mpane-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.gv-mpane-name { font-size: 15.5px; font-weight: 600; overflow-wrap: anywhere; }
-.gv-mpane-desc { font-size: 12.5px; color: var(--muted-foreground); overflow-wrap: anywhere; }
+/* Contactos como tarjetas de evento de Gavriel: franja azul a la izquierda (verde el último llamado), el número de orden grande
+   (es la ronda: 1, 2, 3…), el nombre en negrita blanca, el rol en etiquetas y el teléfono en gris; llamar, un botón redondo grande */
+.gv-mpane-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.gv-mpane-row { --tone: #56B4E9; display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 10px 10px 10px 0;
+  border-left: 4px solid var(--tone); border-radius: 10px; background: color-mix(in srgb, var(--tone) 11%, var(--card, #171717)); }
+.gv-mpane-row.is-last { --tone: #3fd1a0; }
+.gv-mpane-num { flex: none; width: 40px; text-align: center; color: var(--tone); font-size: 26px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.gv-mpane-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.gv-mpane-name { color: #fff; font-size: 16px; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
+.gv-mpane-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.gv-mpane-tag { padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--foreground) 10%, transparent); color: var(--foreground); font-size: 12px; font-weight: 600; line-height: 18px; }
+.gv-mpane-tag.is-key { background: rgb(245 195 106 / 0.16); color: #f5c36a; }
+.gv-mpane-tag.is-key::before { content: "🔑"; margin-right: 4px; font-size: 11px; }
+.gv-mpane-tag.is-last { background: rgb(63 209 160 / 0.18); color: #3fd1a0; }
+.gv-mpane-desc { font-size: 13px; color: var(--muted-foreground); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.gv-mpane-row .gv-mpane-call { width: 52px; height: 52px; background: var(--primary); color: var(--primary-foreground, #0b2614); }
 .gv-mpane-call {
   flex: none; display: grid; place-items: center; width: 48px; height: 48px; border: 0; border-radius: 50%;
   background: color-mix(in srgb, var(--primary) 20%, transparent); color: var(--primary); cursor: pointer;
@@ -1365,7 +1377,12 @@ html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed:has(button[aria-label="V
 html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed[title="Ver cámaras"],
 html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed[aria-label="Ver cámaras"] { bottom: calc(72px + env(safe-area-inset-bottom)) !important; right: 12px !important; }
 /* El «Llamar» flotante de Gavriel pasa a la barra y a los contactos del encabezado */
-html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed:has(button[aria-label="Elegir otro contacto"]) { display: none !important; }
+html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed:has(button[aria-label="Elegir otro contacto"]):not(:has([role="menu"])) { display: none !important; }
+/* «Otros contactos» abre el menú «Llamar a…» de ese botón: se muestra como hoja sobre la barra de abajo, a todo el ancho y con filas grandes */
+html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed:has([role="menu"]) { left: 10px !important; right: 10px !important; bottom: calc(76px + env(safe-area-inset-bottom)) !important; z-index: 10050 !important; align-items: stretch !important; }
+html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed:has([role="menu"]) > :not([role="menu"]):not(:has([role="menu"])) { display: none !important; }
+html[data-gv-mobile] .gv-scope.fixed [role="menu"] { width: auto !important; max-width: none !important; max-height: 65vh !important; border-radius: 14px !important; }
+html[data-gv-mobile] .gv-scope.fixed [role="menu"] [role="menuitem"], html[data-gv-mobile] .gv-scope.fixed [role="menu"] button { min-height: 48px; font-size: 15px !important; }
 @media (prefers-reduced-motion: reduce) { .gv-mbar-btn:active { transform: none; } }
 /* ===== Sistema del celular (pasada de diseño, 16/12/2026) =====
    Formas: tarjetas 14 px · botones de texto en píldora · botones de ícono en círculo. Un solo acento: --primary (acciones y

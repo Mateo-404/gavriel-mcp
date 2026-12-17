@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { isSideSwipe, mapsUrl, nextPage, orderedContacts, splitKey } from '../src/content/mobile-account';
+import { isSideSwipe, mapsUrl, nextPage, orderedContacts, splitContact, splitKey } from '../src/content/mobile-account';
 
 describe('lugares de la cuenta', () => {
   test('dedo a la izquierda = lugar de la derecha, y al revés; en los extremos se queda', () => {
@@ -52,5 +52,13 @@ describe('Datos: clave y mapa', () => {
     expect(mapsUrl(-31.6333, -60.7, 'X')).toBe('https://www.google.com/maps/search/?api=1&query=-31.633300,-60.700000');
     expect(mapsUrl(null, null, 'San Martín 1, Santa Fe')).toBe('https://www.google.com/maps/search/?api=1&query=San%20Mart%C3%ADn%201%2C%20Santa%20Fe');
     expect(mapsUrl(null, -60, '')).toBeNull();
+  });
+});
+
+describe('Contactos: rol en etiquetas', () => {
+  test('separa el nombre del rol entre paréntesis', () => {
+    expect(splitContact('FABIÁN TOMATIS (Dueño - Tiene llaves)')).toEqual({ name: 'FABIÁN TOMATIS', tags: ['Dueño', 'Tiene llaves'] });
+    expect(splitContact('1. VERIFICACIÓN')).toEqual({ name: '1. VERIFICACIÓN', tags: [] });
+    expect(splitContact('(sin nombre)')).toEqual({ name: '(sin nombre)', tags: [] });
   });
 });

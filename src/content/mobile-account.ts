@@ -134,6 +134,28 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     if (target) target.click();
     else deps.toast(missing);
   };
+  /** Marca un número con el softphone de Gavriel: su marcador, su campo «Número…» y su botón «Llamar». */
+  const dialWithSoftphone = async (raw: string): Promise<void> => {
+    const number = raw.replace(/[^\d+*#]/g, '');
+    if (!number) return deps.toast('La cuenta no tiene un teléfono válido');
+    const field = (): HTMLInputElement | null =>
+      [...doc.querySelectorAll<HTMLInputElement>('input[placeholder^="Número"]')].find((i) => i.offsetParent !== null) ?? null;
+    if (!field()) findButton(doc, 'Abrir softphone')?.click();
+    let input = field();
+    for (let i = 0; !input && i < 20; i++) {
+      await new Promise((r) => win.setTimeout(r, 100));
+      input = field();
+    }
+    if (!input) return deps.toast('No pude abrir el teléfono de Gavriel');
+    // React escucha el valor por su propio setter: se usa el del prototipo y se avisa con «input»
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, number);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((r) => win.setTimeout(r, 50));
+    const box = input.closest('.fixed') ?? doc;
+    const call = [...box.querySelectorAll<HTMLButtonElement>('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').trim() === 'Llamar');
+    if (!call || call.disabled) return deps.toast('Número listo en el teléfono de Gavriel: tocá Llamar');
+    call.click();
+  };
   const onAccount = (): boolean => mq.matches && win.location.pathname.startsWith(ACCOUNT_PATH);
   const openCameras = (): void => {
     if (!deps.cameras()) press('Ver cámaras', 'Esta cuenta no tiene cámaras');
@@ -199,13 +221,28 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
         el('p', 'gv-mpane-empty', id && deps.account(id) ? 'Esta cuenta no tiene contactos cargados. Probá con «Otros contactos» o el teléfono.' : 'Cargando contactos…'),
       );
     }
+    // Cada contacto, en el orden de llamada (el número sí es una secuencia: es la ronda), como tarjeta de evento de Gavriel.
+    // El nombre en negrita; el rol que Gavriel escribe entre paréntesis pasa a etiquetas («Tiene llaves» en ámbar, con llave);
+    // el último llamado queda marcado en verde para no perder el hilo con los nervios.
     const ul = el('ul', 'gv-mpane-list');
+    const last = id ? deps.lastCalled?.(id) ?? null : null;
     list.forEach((c, i) => {
-      const li = el('li', 'gv-mpane-row');
+      const { name, tags } = splitContact(c.name);
+      const isLast = !!last && last.trim().toLowerCase() === c.name.trim().toLowerCase();
+      const li = el('li', `gv-mpane-row${isLast ? ' is-last' : ''}`);
+      const num = el('span', 'gv-mpane-num', String(i + 1));
+      num.setAttribute('aria-hidden', 'true');
       const text = el('div', 'gv-mpane-text');
-      text.append(el('span', 'gv-mpane-name', `${i + 1}. ${c.name}`));
-      if (c.description) text.append(el('span', 'gv-mpane-desc', c.description));
-      li.append(text, button('gv-mpane-call', '', ICONS.call, () => deps.callContact(i + 1), `Llamar a ${c.name}`));
+      text.append(el('span', 'gv-mpane-name', name));
+      if (tags.length || isLast) {
+        const chips = el('span', 'gv-mpane-tags');
+        if (isLast) chips.append(el('span', 'gv-mpane-tag is-last', 'Último llamado'));
+        for (const t of tags) chips.append(el('span', `gv-mpane-tag${/llave/i.test(t) ? ' is-key' : ''}`, t));
+        text.append(chips);
+      }
+      const sub = [c.description, c.phone].filter(Boolean).join(' · ');
+      if (sub) text.append(el('span', 'gv-mpane-desc', sub));
+      li.append(num, text, button('gv-mpane-call', '', ICONS.call, () => deps.callContact(i + 1), `Llamar a ${name} (${i + 1})`));
       ul.append(li);
     });
     box.append(ul);
@@ -270,8 +307,9 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     if (s.note) datos.append(el('p', 'gv-msum-note', s.note));
     const acts = el('div', 'gv-msum-acts');
     if (s.phone) {
-      const tel = el('a', 'gv-msum-act is-main', 'Llamar a la cuenta');
-      tel.href = `tel:${s.phone.replace(/[^\d+]/g, '')}`;
+      // Con el teléfono de Gavriel (nunca un tel: del celular): abre su marcador, escribe el número y aprieta su «Llamar»
+      const phone = s.phone;
+      const tel = button('gv-msum-act is-main', 'Llamar a la cuenta', ICONS.call, () => void dialWithSoftphone(phone));
       acts.append(tel);
     }
     const where = [account?.address, account?.city].filter(Boolean).join(', ');
@@ -631,4 +669,12 @@ export function splitKey(text: string): { label: string; value: string } {
 export function mapsUrl(lat: number | null, lng: number | null, address: string): string | null {
   if (lat !== null && lng !== null) return `https://www.google.com/maps/search/?api=1&query=${lat.toFixed(6)},${lng.toFixed(6)}`;
   return address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}` : null;
+}
+
+/** «FABIÁN TOMATIS (Dueño - Tiene llaves)» → nombre y etiquetas del rol que Gavriel escribe entre paréntesis. */
+export function splitContact(full: string): { name: string; tags: string[] } {
+  const m = /^(.*?)\s*\(([^()]*)\)\s*$/.exec(full.trim());
+  if (!m || !m[1]) return { name: full.trim(), tags: [] };
+  const tags = m[2]!.split(/\s+-\s+|\s*[,/]\s*/).map((t) => t.trim()).filter(Boolean).slice(0, 4);
+  return { name: m[1], tags: tags.map((t) => t.charAt(0).toUpperCase() + t.slice(1)) };
 }
