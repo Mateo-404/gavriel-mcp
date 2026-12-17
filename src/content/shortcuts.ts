@@ -322,7 +322,11 @@ function main(): void {
       mascot.cheer();
       round.forget(false, id);
     },
-    navigate: spaNavigate,
+    // Después de cerrar, en el celular el panel ofrece «Siguiente» (la primera de Nuevas, como Bold Manitou; nunca la abre solo)
+    navigate: (url) => {
+      if (mobileMq.matches) sessionStorage.setItem('gv-mnext', String(Date.now()));
+      spaNavigate(url);
+    },
   });
   // Cartelito con el motivo de observación al pasar el mouse por una tarjeta de «En observación»: ver observation-tip.ts
   const observationTip = createObservationTip({ call: createActionCaller(), byNumber: indexFeature.byNumber });
@@ -1025,6 +1029,15 @@ function main(): void {
       },
       // Cuentas seleccionadas con el dedo: la misma ventana del cierre rápido (categoría y resolución a elección; nada se cierra sin ella)
       onCloseSelection: () => void closeSelected.open(),
+      // Deslizar a la derecha: la misma «Poner en observación» de la rueda (misma escritura, ya autorizada), para esa cuenta
+      onSwipeObserve: (card) => {
+        const number = cardNumber(card);
+        const account = number ? indexFeature.byNumber(number) : null;
+        if (!account) return toast('No encontré esa cuenta en el índice: abrila y usá «Poner en observación»');
+        void observeAccount(createActionCaller(), { id: account.id, number: number ?? '', name: account.name }).then((result) =>
+          toast(result === true ? `${account.name}: en observación` : result),
+        );
+      },
     });
     mobilePanel.mount();
     // Los gestos no se ven: la primera vez en el celular se explican una sola vez

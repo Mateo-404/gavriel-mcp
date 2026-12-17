@@ -108,7 +108,6 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
   const doc = win.document;
   const root = doc.documentElement;
   const mq = win.matchMedia(MOBILE_QUERY);
-  const landscape = win.matchMedia('(orientation: landscape)');
   let bar: HTMLElement | null = null;
   let head: HTMLElement | null = null;
   let pane: HTMLElement | null = null;
@@ -207,6 +206,8 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     box.setAttribute('aria-label', 'Contactos');
     const id = deps.accountId();
     const list = orderedContacts(id ? deps.account(id) : undefined);
+    let roundSlot = false;
+    let nextIdx = -1; // el siguiente de la ronda: el primero sin llamar; si no hay, el primero llamado una vez
     if (deps.isCalling()) {
       const live = el('div', 'gv-mpane-live');
       const who = id ? deps.lastCalled?.(id) : null;
@@ -224,13 +225,7 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
       live.append(ctrls);
       box.append(live);
     } else {
-      const round = button('gv-mpane-round', 'Ronda: llamar al siguiente', ICONS.round, () => {
-        deps.roundNext();
-        go('eventos');
-      });
-      // Sin contactos no hay ronda posible: el botón queda apagado en lugar de prometer algo que no hace
-      round.disabled = list.length === 0;
-      box.append(round);
+      roundSlot = true;
     }
     if (list.length === 0) {
       box.append(
@@ -264,8 +259,10 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
         if (!chips) { chips = el('span', 'gv-mpane-tags'); text.append(chips); }
         chips.append(el('span', `gv-mpane-tag is-round is-${st}`, roundTag));
       }
-      const sub = [c.description, c.phone].filter(Boolean).join(' · ');
-      if (sub) text.append(el('span', 'gv-mpane-desc', sub));
+      // Teléfono en su propio tono (más claro que la descripción: es lo que se dicta o se verifica)
+      if (c.description) text.append(el('span', 'gv-mpane-desc', c.description));
+      if (c.phone) text.append(el('span', 'gv-mpane-phone', c.phone));
+      if (st === 'none' && nextIdx < 0) nextIdx = i;
       const included = st !== 'off';
       const pick = el('button', 'gv-mpane-pick');
       pick.type = 'button';
@@ -283,6 +280,17 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
       ul.append(li);
     });
     box.append(ul);
+    // «Ronda» abajo de la lista (zona del pulgar) y diciendo a quién llama
+    if (roundSlot) {
+      if (nextIdx < 0) nextIdx = list.findIndex((_, i) => deps.round?.status(i + 1) === 'once');
+      const who = nextIdx >= 0 ? splitContact(list[nextIdx]!.name).name : '';
+      const round = button('gv-mpane-round', who ? `Ronda: llamar a ${nextIdx + 1} · ${who}` : 'Ronda: llamar al siguiente', ICONS.round, () => {
+        deps.roundNext();
+        go('eventos');
+      });
+      round.disabled = list.length === 0; // sin contactos no hay ronda posible
+      if (box.contains(ul)) ul.after(round);
+    }
     const tools = el('div', 'gv-mpane-tools');
     tools.append(
       button('gv-mpane-tool', 'Teléfono', ICONS.phone, () => press('Abrir softphone', 'Teléfono: no está en esta pantalla')),
@@ -458,8 +466,9 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     if (!callBtn) return;
     callBtn.classList.toggle('is-hangup', calling);
     callBtn.innerHTML = calling ? ICONS.hangup : ICONS.call;
-    callBtn.append(el('span', '', calling ? 'Cortar' : 'Llamar'));
-    callBtn.setAttribute('aria-label', calling ? 'Cortar' : 'Llamar: ver contactos y ronda');
+    // «Ronda», no «Llamar»: este botón empieza la ronda de contactos (el marcador y la cuenta tienen su propio botón)
+    callBtn.append(el('span', '', calling ? 'Cortar' : 'Ronda'));
+    callBtn.setAttribute('aria-label', calling ? 'Cortar' : 'Empezar la ronda de llamados');
   };
   const buildBar = (): HTMLElement => {
     const nav = el('nav', 'gv-mbar');
@@ -839,10 +848,7 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     };
     win.setTimeout(check, 250);
   }, true);
-  // Girar a lo ancho en la cuenta = ver las cámaras (en ese momento el ancho ya no es de celular: se mira la ruta)
-  landscape.addEventListener('change', () => {
-    if (landscape.matches && bar && win.location.pathname.startsWith(ACCOUNT_PATH) && win.innerHeight <= 640) openCameras();
-  });
+  // (Girar el teléfono ya no abre las cámaras: se disparaba solo con el teléfono acostado o en el bolsillo)
   /** Botón «atrás» del teléfono: cierra la búsqueda o vuelve a Eventos desde Contactos, Cuenta, Bitácoras o Tickets. */
   const back = (): boolean => {
     if (!mq.matches || !onAccount()) return false;
