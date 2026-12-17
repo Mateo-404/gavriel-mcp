@@ -91,8 +91,12 @@ export function createCloseWheel(deps: CloseWheelDeps): CloseWheel {
     return found.categories;
   };
 
+  let returnFocus: HTMLElement | null = null;
   const close = (): void => {
     root?.remove();
+    // El foco vuelve a donde estaba (lector de pantalla y teclado)
+    if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
+    returnFocus = null;
     root = null;
     hubName = null;
     slices.clear();
@@ -153,6 +157,7 @@ export function createCloseWheel(deps: CloseWheelDeps): CloseWheel {
   function build(id: string): HTMLElement {
     const wheel = el(doc, 'div', 'gv-wheel');
     wheel.setAttribute('role', 'dialog');
+    wheel.setAttribute('aria-modal', 'true'); // TalkBack no recorre lo de atrás
     wheel.setAttribute('aria-label', 'Cierre rápido con plantillas');
     wheel.addEventListener('click', (event) => {
       if (event.target === wheel && !busy) close();
@@ -200,7 +205,9 @@ export function createCloseWheel(deps: CloseWheelDeps): CloseWheel {
       name = target ? null : deps.knownName();
       const mine = build(id);
       root = mine;
+      returnFocus = doc.activeElement instanceof HTMLElement ? doc.activeElement : null;
       doc.body.append(mine);
+      mine.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }); // foco inicial en la primera opción
       // El nombre del último contacto: al instante si la página ya lo recibió; si no, se lee de la pantalla en segundo plano
       if (name === null && !target) {
         searching = deps
