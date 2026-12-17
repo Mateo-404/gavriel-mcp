@@ -104,7 +104,7 @@ const findButton = (doc: Document, label: string): HTMLButtonElement | undefined
     (b) => !b.disabled && (b.getAttribute('aria-label') === label || (b.textContent?.trim() ?? '').startsWith(label)),
   );
 
-export function installMobileAccount(deps: MobileAccountDeps, win: Window = window): { mount: () => void } {
+export function installMobileAccount(deps: MobileAccountDeps, win: Window = window): { mount: () => void; back: () => boolean } {
   const doc = win.document;
   const root = doc.documentElement;
   const mq = win.matchMedia(MOBILE_QUERY);
@@ -723,7 +723,18 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
   landscape.addEventListener('change', () => {
     if (landscape.matches && bar && win.location.pathname.startsWith(ACCOUNT_PATH) && win.innerHeight <= 640) openCameras();
   });
-  return { mount };
+  /** Botón «atrás» del teléfono: cierra la búsqueda o vuelve a Eventos desde Contactos, Cuenta, Bitácoras o Tickets. */
+  const back = (): boolean => {
+    if (!mq.matches || !onAccount()) return false;
+    if (root.hasAttribute(ATTR.mobileSearch)) {
+      root.removeAttribute(ATTR.mobileSearch);
+      return true;
+    }
+    if (currentPage() === 'eventos') return false;
+    go('eventos');
+    return true;
+  };
+  return { mount, back };
 }
 
 /** «Clave: 1234» → etiqueta y valor (el valor puede tener espacios o «:»). */
