@@ -1180,9 +1180,30 @@ html[data-gv-mobile] [data-gv-swipe="ready"]::before { color: #0b2614; }
 /* Cuenta en el celular (mobile-account.ts): UNA barra abajo (reemplaza la de Gavriel) y un encabezado con dirección y contactos */
 .gv-mbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 902;
-  display: grid; grid-template-columns: 1fr 1.4fr 1fr; align-items: center; gap: 4px; padding: 2px 8px calc(2px + env(safe-area-inset-bottom));
-  background: var(--card); border-top: 1px solid var(--border);
+  padding: 2px 8px calc(2px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--border);
 }
+.gv-mbar-idle { display: grid; grid-template-columns: 1fr 1.4fr 1fr; align-items: center; gap: 4px; }
+/* Ronda de llamados en curso: la barra muestra a quién se llama y los dos botones grandes (rojo detiene, verde sigue) */
+.gv-mbar-live { display: none; align-items: center; gap: 8px; padding: 6px 0; }
+.gv-mbar[data-live] .gv-mbar-idle { display: none; }
+.gv-mbar[data-live] .gv-mbar-live { display: flex; }
+.gv-mlive-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.gv-mlive-state { color: #3fd1a0; font-size: 12px; font-weight: 700; }
+.gv-mlive-name { color: #fff; font-size: 16px; font-weight: 800; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gv-mlive-sub { color: var(--muted-foreground); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gv-mlive-btn { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border: 0; border-radius: 50%; cursor: pointer; font-size: 0; }
+.gv-mlive-btn svg { width: 26px; height: 26px; }
+.gv-mlive-btn.is-stop { background: #e5484d; color: #fff; }
+.gv-mlive-btn.is-next { background: var(--primary); color: var(--primary-foreground, #0b2614); }
+.gv-mlive-btn:active { transform: scale(0.95); }
+/* Contacto tocable: entra o sale de la ronda */
+.gv-mpane-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; align-self: stretch; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.gv-mpane-pick:disabled { cursor: default; }
+.gv-mpane-row.is-off { opacity: 0.55; --tone: #8a8a8a; }
+.gv-mpane-row.is-off .gv-mpane-name { text-decoration: line-through; }
+.gv-mpane-tag.is-off { background: rgb(229 72 77 / 0.18); color: #ff8b8f; }
+.gv-mpane-tag.is-once, .gv-mpane-tag.is-twice { background: rgb(86 180 233 / 0.18); color: #8fcff2; }
+.gv-mpane-tag.is-calling { background: rgb(63 209 160 / 0.22); color: #3fd1a0; }
 .gv-mbar-btn.is-hangup { background: #e5484d !important; border-color: #e5484d !important; color: #fff !important; }
 /* Barra de Gavriel (Eventos/Bitácoras/Tickets/Cuenta) y su botón flotante del teléfono: pasan al indicador del encabezado y a Contactos */
 html[data-gv-mobile] body:has(.gv-mbar) nav.gv-scope.fixed:has(button[aria-label="Eventos"], button[aria-label="Cuenta"]),

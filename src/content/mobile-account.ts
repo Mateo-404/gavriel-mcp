@@ -25,6 +25,12 @@ export interface MobileAccountDeps {
   account: (id: string) => AccountData | undefined;
   callContact: (position: number) => void;
   roundNext: () => void;
+  /** Corta la llamada y detiene la ronda (cancela la cuenta regresiva: nadie más suena hasta tocar «Siguiente»). */
+  roundStop?: () => void;
+  /** ¿Hay una cuenta regresiva hacia el siguiente contacto? (la barra de la ronda se mantiene). */
+  countdown?: () => boolean;
+  /** Ronda de la cuenta: estado de cada contacto (1…N) y tilde para incluirlo o no. */
+  round?: { status: (position: number) => 'off' | 'none' | 'once' | 'twice' | 'calling' | null; toggle: (position: number) => void };
   isCalling: () => boolean;
   hangUp: () => void;
   cameras: () => boolean;
@@ -105,6 +111,8 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
   let headKey = '';
   let paneKey = '';
   let callBtn: HTMLButtonElement | null = null;
+  let liveInfo: HTMLElement | null = null;
+  let liveKey = '';
   /** Lugar propio a la vista (tapa la página de Gavriel), o null = una pestaña de Gavriel. */
   let own: 'contactos' | 'cuenta' | null = null;
   let path = '';
@@ -229,7 +237,8 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     list.forEach((c, i) => {
       const { name, tags } = splitContact(c.name);
       const isLast = !!last && last.trim().toLowerCase() === c.name.trim().toLowerCase();
-      const li = el('li', `gv-mpane-row${isLast ? ' is-last' : ''}`);
+      const st = deps.round?.status(i + 1) ?? null;
+      const li = el('li', `gv-mpane-row${isLast ? ' is-last' : ''}${st === 'off' ? ' is-off' : ''}`);
       const num = el('span', 'gv-mpane-num', String(i + 1));
       num.setAttribute('aria-hidden', 'true');
       const text = el('div', 'gv-mpane-text');
@@ -240,9 +249,29 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
         for (const t of tags) chips.append(el('span', `gv-mpane-tag${/llave/i.test(t) ? ' is-key' : ''}`, t));
         text.append(chips);
       }
+      // Estado en la ronda: fuera (no se llama) o cuántas veces ya se lo llamó
+      const roundTag = st === 'off' ? 'Fuera de la ronda' : st === 'once' ? 'Llamado 1 vez' : st === 'twice' ? 'Llamado 2 veces' : st === 'calling' ? 'Llamando…' : '';
+      if (roundTag) {
+        let chips = text.querySelector('.gv-mpane-tags');
+        if (!chips) { chips = el('span', 'gv-mpane-tags'); text.append(chips); }
+        chips.append(el('span', `gv-mpane-tag is-round is-${st}`, roundTag));
+      }
       const sub = [c.description, c.phone].filter(Boolean).join(' · ');
       if (sub) text.append(el('span', 'gv-mpane-desc', sub));
-      li.append(num, text, button('gv-mpane-call', '', ICONS.call, () => deps.callContact(i + 1), `Llamar a ${name} (${i + 1})`));
+      const included = st !== 'off';
+      const pick = el('button', 'gv-mpane-pick');
+      pick.type = 'button';
+      pick.setAttribute('role', 'switch');
+      pick.setAttribute('aria-checked', String(included));
+      pick.setAttribute('aria-label', `${name}: ${included ? 'incluido' : 'fuera'} de la ronda de llamados. Tocar para cambiar`);
+      pick.disabled = !deps.round || st === null;
+      pick.addEventListener('click', () => {
+        win.navigator.vibrate?.(8);
+        deps.round?.toggle(i + 1);
+        win.setTimeout(() => { paneKey = ''; mount(); }, 80);
+      });
+      pick.append(num, text);
+      li.append(pick, button('gv-mpane-call', '', ICONS.call, () => deps.callContact(i + 1), `Llamar a ${name} (${i + 1})`));
       ul.append(li);
     });
     box.append(ul);
@@ -414,9 +443,18 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
   const buildBar = (): HTMLElement => {
     const nav = el('nav', 'gv-mbar');
     nav.setAttribute('aria-label', 'Acciones de la cuenta');
-    callBtn = button('gv-mbar-btn is-call', '', '', () => (deps.isCalling() ? deps.hangUp() : go(own === 'contactos' ? 'eventos' : 'contactos')));
+    // Llamar arranca la ronda (o sigue con el siguiente): mientras suena, esta barra se reemplaza por la de la llamada (abajo)
+    callBtn = button('gv-mbar-btn is-call', '', '', () => deps.roundNext());
     paintCall(false);
-    nav.append(button('gv-mbar-btn', 'WhatsApp', ICONS.whatsapp, deps.whatsapp), buildClose(), callBtn);
+    const idle = el('div', 'gv-mbar-idle');
+    idle.append(button('gv-mbar-btn', 'WhatsApp', ICONS.whatsapp, deps.whatsapp), buildClose(), callBtn);
+    const live = el('div', 'gv-mbar-live');
+    liveInfo = el('div', 'gv-mlive-info');
+    liveInfo.setAttribute('aria-live', 'polite');
+    const stop = button('gv-mlive-btn is-stop', 'Detener', ICONS.hangup, () => (deps.roundStop ?? deps.hangUp)(), 'Cortar la llamada y detener la ronda');
+    const nextBtn = button('gv-mlive-btn is-next', 'Siguiente', ICONS.call, () => deps.roundNext(), 'Cortar y llamar al siguiente contacto de la ronda');
+    live.append(liveInfo, stop, nextBtn);
+    nav.append(idle, live);
     return nav;
   };
 
@@ -585,6 +623,23 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
       doc.body.append(bar);
     }
     const calling = deps.isCalling();
+    // Barra de la ronda: con una llamada en curso (o pasando al siguiente) muestra a quién se llama
+    const liveNow = calling || (deps.countdown?.() ?? false);
+    if (bar && bar.hasAttribute('data-live') !== liveNow) bar.toggleAttribute('data-live', liveNow);
+    if (liveNow && liveInfo) {
+      const aid = deps.accountId();
+      const who = aid ? deps.lastCalled?.(aid) ?? null : null;
+      const c = aid && who ? orderedContacts(deps.account(aid)).find((x) => x.name.trim().toLowerCase() === who.trim().toLowerCase()) : undefined;
+      const k = `${who}|${c?.phone}|${calling}`;
+      if (k !== liveKey) {
+        liveKey = k;
+        liveInfo.replaceChildren(
+          el('span', 'gv-mlive-state', calling ? 'En llamada' : 'Pasando al siguiente…'),
+          el('strong', 'gv-mlive-name', who ? splitContact(who).name : '…'),
+          ...[c?.description, c?.phone].filter(Boolean).map((t) => el('span', 'gv-mlive-sub', String(t))),
+        );
+      }
+    }
     if (callBtn && callBtn.classList.contains('is-hangup') !== calling) paintCall(calling);
     const page = doc.querySelector('.account-analysis-page');
     const id = deps.accountId();
@@ -605,7 +660,7 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     const sum = summary?.id === id ? summary.data : null;
     const pKey =
       own === 'contactos'
-        ? `c:${id}:${account?.contacts.length ?? -1}:${calling}:${deps.lastCalled?.(id) ?? ''}`
+        ? `c:${id}:${account?.contacts.length ?? -1}:${calling}:${deps.lastCalled?.(id) ?? ''}:${(account?.contacts ?? []).map((_, i) => deps.round?.status(i + 1)?.[0] ?? '-').join('')}`
         : `s:${id}:${sum ? 1 : 0}:${account?.address ?? ''}`;
     if (!open) {
       pane?.remove();
