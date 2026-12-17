@@ -34,6 +34,10 @@ export interface MobileAccountDeps {
   isCalling: () => boolean;
   hangUp: () => void;
   cameras: () => boolean;
+  /** ¿Esta cuenta tiene video? Sin cámaras no se dibuja el ícono. */
+  hasCameras?: () => boolean;
+  /** «Poner en observación» (en la rueda de cierre): la intervención pasa a observación sin cerrarse. */
+  observe?: () => void;
   whatsapp: () => void;
   close: () => void;
   toast: (message: string) => void;
@@ -238,7 +242,7 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
       const { name, tags } = splitContact(c.name);
       const isLast = !!last && last.trim().toLowerCase() === c.name.trim().toLowerCase();
       const st = deps.round?.status(i + 1) ?? null;
-      const li = el('li', `gv-mpane-row${isLast ? ' is-last' : ''}${st === 'off' ? ' is-off' : ''}`);
+      const li = el('li', `gv-mpane-row${isLast ? ' is-last' : ''}${st && st !== 'none' ? ` is-${st}` : ''}`);
       const num = el('span', 'gv-mpane-num', String(i + 1));
       num.setAttribute('aria-hidden', 'true');
       const text = el('div', 'gv-mpane-text');
@@ -429,6 +433,12 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
           openOtherClose();
         });
         ring.append(other);
+        if (deps.observe) {
+          const obs = el('button', 'gv-wheel-other gv-wheel-observe', 'Poner en observación');
+          obs.type = 'button';
+          obs.addEventListener('click', () => deps.observe!());
+          ring.append(obs);
+        }
       }
     });
     return b;
@@ -477,7 +487,7 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     info.append(name, line2);
     top.append(
       info,
-      button('gv-mhead-icon', '', ICONS.cameras, openCameras, 'Cámaras (o tirá hacia abajo el encabezado)'),
+      ...(deps.hasCameras?.() === false ? [] : [button('gv-mhead-icon', '', ICONS.cameras, openCameras, 'Cámaras (o tirá hacia abajo el encabezado)')]),
       button('gv-mhead-icon', '', ICONS.search, () => root.toggleAttribute(ATTR.mobileSearch), 'Buscar eventos'),
     );
     const tabs = el('div', 'gv-mtabs');
@@ -645,7 +655,7 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     const id = deps.accountId();
     if (!page || !id) return;
     const account = deps.account(id);
-    const key = `${id}:${account?.name ?? ''}:${account?.address ?? ''}`;
+    const key = `${id}:${account?.name ?? ''}:${account?.address ?? ''}:${deps.hasCameras?.() ?? ''}`;
     if (!(head?.isConnected && key === headKey && head.parentElement === page.parentElement)) {
       head?.remove();
       head = buildHead(account);

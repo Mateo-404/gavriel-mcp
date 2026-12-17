@@ -65,6 +65,8 @@ export interface MiguelVideoSwap {
   onKey: (event: KeyboardEvent) => boolean;
   /** Lo mismo que F, desde un botón (barra de la cuenta en el celular). false si no hay una cuenta en pantalla. */
   openCameras: () => boolean;
+  /** ¿La cuenta en pantalla tiene video? (cámaras de Miguel ya leídas, o el «Ver cámaras» de Gavriel). */
+  hasCameras: () => boolean;
   /** ¿Está abierta la pared? (sus teclas se atienden antes que cualquier otro atajo) */
   isOpen: () => boolean;
   /** Para los tests. */
@@ -246,6 +248,8 @@ export function createMiguelVideoSwap({ accountNumber, configured, events }: Dep
    * Vale 2 min (las cámaras de una cuenta casi no cambian); si falla o viene vacía no se guarda.
    */
   let cams: { n: string; at: number; p: Promise<VideoCam[]> } | null = null;
+  /** Cuentas cuya pared tiene cámaras (para mostrar el ícono de cámaras solo donde hay video). */
+  const camsOk = new Map<string, boolean>();
   const camsFor = (n: string): Promise<VideoCam[]> => {
     if (cams?.n === n && Date.now() - cams.at < CAMS_TTL_MS) return cams.p;
     const recsP = account === n && recorders !== undefined ? Promise.resolve(recorders) : fetchRecorders(n);
@@ -253,7 +257,10 @@ export function createMiguelVideoSwap({ accountNumber, configured, events }: Dep
     const p = fetchWallCams(n, recsP).catch(() => [] as VideoCam[]);
     const entry = { n, at: Date.now(), p };
     cams = entry;
-    void p.then((list) => !list.length && cams === entry && (cams = null));
+    void p.then((list) => {
+      if (list.length) camsOk.set(n, true);
+      else if (cams === entry) cams = null;
+    });
     return p;
   };
 
@@ -456,6 +463,12 @@ export function createMiguelVideoSwap({ accountNumber, configured, events }: Dep
       if (!n || wall) return false;
       void openFor(n);
       return true;
+    },
+    hasCameras() {
+      const n = accountNumber();
+      if (!n) return false;
+      if (camsOk.get(n)) return true;
+      return [...document.querySelectorAll<HTMLButtonElement>('button')].some((b) => b.textContent?.trim() === 'Ver cámaras');
     },
     scan,
   };

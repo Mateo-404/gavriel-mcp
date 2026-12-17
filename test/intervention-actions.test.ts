@@ -126,3 +126,14 @@ describe('lectura de las respuestas de Gavriel', () => {
     }
   });
 });
+
+describe('pasar a observación', () => {
+  const path = '/api/interventions/abc123';
+  test('acepta solo el estado con comentario opcional y corto', () => {
+    expect(validateAction({ method: 'PATCH', path, body: { currentStatus: 'observation' } })).toEqual({ method: 'PATCH', path, body: { currentStatus: 'observation' } });
+    expect(validateAction({ method: 'PATCH', path, body: { currentStatus: 'observation', observationComment: 'volver a llamar' } })).not.toBeNull();
+    expect(validateAction({ method: 'PATCH', path, body: { currentStatus: 'observation', observationComment: 'x'.repeat(301) } })).toBeNull();
+    expect(validateAction({ method: 'PATCH', path, body: { currentStatus: 'observation', categoryId: 'a' } })).toBeNull();
+    expect(validateAction({ method: 'PATCH', path, body: { currentStatus: 'in_progress' } })).toBeNull();
+  });
+});
