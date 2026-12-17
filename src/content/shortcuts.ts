@@ -84,7 +84,7 @@ import { USAGE_KEY, type Usage, mergeUsage } from '../shared/shortcut-usage';
 const ALT_SHIFT_HINT_UNTIL = Date.parse('2026-12-25T23:59:59-03:00');
 import { createApiRequester } from './account-index';
 import { installPanelHide } from './panel-hide';
-import { MOBILE_QUERY, cardNumber, installMobilePanel, isHardwareKey } from './mobile-panel';
+import { MOBILE_QUERY, cardNumber, installMobilePanel } from './mobile-panel';
 import { createAccountSummaryClient, installMobileAccount } from './mobile-account';
 import { guard, watchDom } from './runtime';
 import { fault } from '../shared/fault';
@@ -674,16 +674,10 @@ function main(): void {
   };
 
   // Qué comando es cada tecla lo decide la tabla pura de shared/key-map.ts; acá solo si aplica y qué se hace
-  // En el celular los atajos quedan apagados hasta que llegue una tecla de un teclado físico (USB o Bluetooth)
+  // En el celular los atajos de teclado están apagados del todo (se usan los gestos y los botones)
   const mobileMq = window.matchMedia(MOBILE_QUERY);
-  let hardwareKeyboard = false;
   const onKeyDown = guard('teclado', (event: KeyboardEvent): void => {
-    if (mobileMq.matches && !hardwareKeyboard) {
-      if (!isHardwareKey(event, typing(event))) return;
-      hardwareKeyboard = true;
-      document.documentElement.setAttribute(ATTR.hardKeys, ''); // vuelven los indicadores de teclas
-      toast('Teclado conectado: atajos activados');
-    }
+    if (mobileMq.matches) return; // en el celular no hay atajos de teclado: ni los de fábrica, ni los propios, ni la tecla líder
     // Cualquier otra tecla junto con Alt (Alt+Tab, Alt+←…) no es "mantener Alt"
     if (event.key !== 'Alt') cancelPeekTimer();
     if (miguelChat.onKey(event)) return; // Esc con la Mensajería abierta: la cierra y no vuelve al panel

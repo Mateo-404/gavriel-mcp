@@ -1435,6 +1435,17 @@ html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed:has(button[aria-label="E
 /* «Otros contactos» abre el menú «Llamar a…» de ese botón: se muestra como hoja sobre la barra de abajo, a todo el ancho y con filas grandes */
 html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed:has([role="menu"]) { left: 10px !important; right: 10px !important; bottom: calc(76px + env(safe-area-inset-bottom)) !important; z-index: 10050 !important; align-items: stretch !important; }
 html[data-gv-mobile] body:has(.gv-mbar) .gv-scope.fixed:has([role="menu"]) > :not([role="menu"]):not(:has([role="menu"])) { display: none !important; }
+/* El nombre de la cuenta en negrita (tarjetas del panel y encabezado de la cuenta); el número queda en gris y normal */
+html[data-gv-mobile] .monitoring-panel-card-title { font-weight: 700; color: #fff; }
+html[data-gv-mobile] .monitoring-panel-card-title .text-muted-foreground { font-weight: 400; color: var(--muted-foreground); }
+html[data-gv-mobile] .gv-mhead-name { font-weight: 800; }
+/* En la cuenta (panel de intervención) el nombre del evento va en peso normal: la negrita queda para el nombre de la cuenta */
+html[data-gv-mobile] .account-analysis-event-item .font-semibold:not(.event-status-badge) { font-weight: 400; }
+/* Barra de arriba: el título («Panel de Monitoreo») centrado en la pantalla, no pegado al menú */
+html[data-gv-mobile] .layout-topbar > .gv-scope { position: relative; }
+html[data-gv-mobile] .layout-topbar h1 { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: calc(100% - 136px); margin: 0; text-align: center; font-weight: 600; color: var(--foreground); }
+/* Lectura en el celular: texto base de 15 px (Gavriel usa 12,6), cifras alineadas y renglones algo más altos */
+html[data-gv-mobile] body { font-size: 15px; line-height: 1.45; font-variant-numeric: tabular-nums; -webkit-text-size-adjust: 100%; text-rendering: optimizeLegibility; }
 /* Listas desplegables de Gavriel (categoría del cierre, etc.): nunca más anchas que la pantalla, con las opciones en varios renglones */
 html[data-gv-mobile] [data-radix-popper-content-wrapper] { min-width: 0 !important; width: calc(100vw - 20px) !important; max-width: calc(100vw - 20px) !important; left: 0 !important; }
 html[data-gv-mobile] [data-radix-popper-content-wrapper] > [role="listbox"] { width: 100% !important; max-width: 100% !important; max-height: 55vh !important; }

@@ -638,6 +638,26 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     }
   };
 
+  /** «Cargar más eventos» nunca se toca a mano: apenas está cerca de la pantalla se aprieta solo (una vez cada 1,5 s, hasta que no aparezca). */
+  let lastMore = 0;
+  const autoLoadMore = (): void => {
+    if (!mq.matches || !onAccount() || doc.hidden || Date.now() - lastMore < 1500) return;
+    const more = [...doc.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent?.trim() === 'Cargar más eventos');
+    if (!more || more.disabled) return;
+    const r = more.getBoundingClientRect();
+    if (r.height === 0 || r.top > win.innerHeight + 700) return;
+    lastMore = Date.now();
+    more.click();
+  };
+  let scrollTimer = 0;
+  win.addEventListener('scroll', () => {
+    if (scrollTimer) return;
+    scrollTimer = win.setTimeout(() => {
+      scrollTimer = 0;
+      autoLoadMore();
+    }, 150);
+  }, { passive: true, capture: true }); // en captura: Gavriel desplaza un contenedor interno, no la ventana
+
   const mount = (): void => {
     if (win.location.pathname + win.location.search !== path) {
       path = win.location.pathname + win.location.search;
@@ -649,6 +669,7 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
       doc.body.append(bar);
     }
     paintCategories();
+    autoLoadMore();
     if (root.hasAttribute(ATTR.mobilePick) && Date.now() - pickAt > 1500 && !doc.querySelector('[role="menu"]')) root.removeAttribute(ATTR.mobilePick);
     const calling = deps.isCalling();
     // Barra de la ronda: con una llamada en curso (o pasando al siguiente) muestra a quién se llama
