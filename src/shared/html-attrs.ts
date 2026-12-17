@@ -55,6 +55,8 @@ export const ATTR = {
   mobileAll: 'data-gv-mall',
   /** Cuenta en el celular con un lugar propio a la vista (Contactos o Cuenta): la página de Gavriel se oculta detrás. */
   mobileContacts: 'data-gv-mcontacts',
+  /** Celular con un teclado físico detectado: se muestran los indicadores de teclas. */
+  hardKeys: 'data-gv-hardkeys',
   hideRail: 'data-gv-hide-rail',
   // ---- Diagnóstico (solo números y estados, nunca datos de clientes) ----
   autoRound: 'data-gv-autoround',

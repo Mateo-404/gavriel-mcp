@@ -434,17 +434,21 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
 
   // ---- Gestos ----
   let touch: { x: number; y: number; inHead: boolean } | null = null;
-  doc.addEventListener('pointerdown', (e) => {
-    if (!onAccount() || e.pointerType !== 'touch') return;
+  // Eventos táctiles, no de puntero: en un celular real el navegador cancela el puntero (pointercancel) apenas el dedo
+  // empieza a desplazar la página, y el gesto nunca terminaba. touchend llega siempre.
+  doc.addEventListener('touchstart', (e) => {
+    const p = e.touches[0];
+    if (!onAccount() || !p || e.touches.length > 1) return void (touch = null);
     const t = e.target instanceof Element ? e.target : null;
     // No en la barra, ni en rueda, WhatsApp, cámaras o campos (ahí el dedo hace otra cosa)
     if (!t || t.closest('.gv-mbar, .gv-wheel, .gv-wa, input, textarea, [contenteditable], [role="dialog"]')) return void (touch = null);
-    touch = { x: e.clientX, y: e.clientY, inHead: !!t.closest('.gv-mhead') };
-  });
-  doc.addEventListener('pointerup', (e) => {
-    if (!touch) return;
-    const dx = e.clientX - touch.x;
-    const dy = e.clientY - touch.y;
+    touch = { x: p.clientX, y: p.clientY, inHead: !!t.closest('.gv-mhead') };
+  }, { passive: true });
+  doc.addEventListener('touchend', (e) => {
+    const p = e.changedTouches[0];
+    if (!touch || !p) return;
+    const dx = p.clientX - touch.x;
+    const dy = p.clientY - touch.y;
     const start = touch;
     touch = null;
     if (start.inHead && dy > 70 && dy > 2 * Math.abs(dx)) return openCameras(); // tirar el encabezado hacia abajo
@@ -453,7 +457,7 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
       if (next !== currentPage()) go(next);
     }
   });
-  doc.addEventListener('pointercancel', () => (touch = null));
+  doc.addEventListener('touchcancel', () => (touch = null));
   doc.addEventListener('keydown', (e) => {
     if (own && onAccount() && e.key === 'Escape') {
       e.stopPropagation();
