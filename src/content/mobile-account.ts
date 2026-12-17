@@ -627,6 +627,17 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     }
   };
 
+  /** Cada categoría del cierre con su color (los de la rueda de plantillas): 22 verde, 21 azul, 90 naranja; avisos a 911 (01–11) rojo; 89 violeta. */
+  const CAT_COLOR = (code: number): string | null =>
+    code === 22 ? '#009e73' : code === 21 ? '#56b4e9' : code === 90 ? '#e69f00' : code === 89 ? '#cc79a7' : code >= 1 && code <= 11 ? '#d55e00' : null;
+  const paintCategories = (): void => {
+    for (const opt of doc.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]:not([style*="--gv-cat"])')) {
+      const m = /^\s*(\d{1,2})\b/.exec(opt.textContent ?? '');
+      const color = m ? CAT_COLOR(Number(m[1])) : null;
+      opt.style.setProperty('--gv-cat', color ?? 'transparent'); // también marca la opción como ya pintada
+    }
+  };
+
   const mount = (): void => {
     if (win.location.pathname + win.location.search !== path) {
       path = win.location.pathname + win.location.search;
@@ -637,6 +648,7 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
       bar = buildBar();
       doc.body.append(bar);
     }
+    paintCategories();
     if (root.hasAttribute(ATTR.mobilePick) && Date.now() - pickAt > 1500 && !doc.querySelector('[role="menu"]')) root.removeAttribute(ATTR.mobilePick);
     const calling = deps.isCalling();
     // Barra de la ronda: con una llamada en curso (o pasando al siguiente) muestra a quién se llama
