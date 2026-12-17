@@ -117,6 +117,7 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
   let callBtn: HTMLButtonElement | null = null;
   let liveInfo: HTMLElement | null = null;
   let liveKey = '';
+  let pickAt = 0;
   /** Lugar propio a la vista (tapa la página de Gavriel), o null = una pestaña de Gavriel. */
   let own: 'contactos' | 'cuenta' | null = null;
   let path = '';
@@ -282,7 +283,11 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     const tools = el('div', 'gv-mpane-tools');
     tools.append(
       button('gv-mpane-tool', 'Teléfono', ICONS.phone, () => press('Abrir softphone', 'Teléfono: no está en esta pantalla')),
-      button('gv-mpane-tool', 'Otros contactos', ICONS.list, () => press('Elegir otro contacto', 'No hay otros contactos')),
+      button('gv-mpane-tool', 'Otros contactos', ICONS.list, () => {
+        pickAt = Date.now();
+        root.setAttribute(ATTR.mobilePick, '');
+        press('Elegir otro contacto', 'No hay otros contactos');
+      }),
     );
     box.append(tools);
     return box;
@@ -632,6 +637,7 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
       bar = buildBar();
       doc.body.append(bar);
     }
+    if (root.hasAttribute(ATTR.mobilePick) && Date.now() - pickAt > 1500 && !doc.querySelector('[role="menu"]')) root.removeAttribute(ATTR.mobilePick);
     const calling = deps.isCalling();
     // Barra de la ronda: con una llamada en curso (o pasando al siguiente) muestra a quién se llama
     const liveNow = calling || (deps.countdown?.() ?? false);
