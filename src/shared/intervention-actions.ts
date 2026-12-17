@@ -19,7 +19,9 @@ export const MAX_RESOLUTION = 300;
 export type ActionRequest =
   | { method: 'GET'; path: string }
   | { method: 'POST'; path: string; body: { accountIds: string[]; targetStatus: 'in_progress' } }
-  | { method: 'PATCH'; path: string; body: { currentStatus: 'closed'; categoryId: string; resolution: string } };
+  | { method: 'PATCH'; path: string; body: { currentStatus: 'closed'; categoryId: string; resolution: string } }
+  /** Pasar la intervención a «En observación» (lo mismo que arrastrar la tarjeta a esa columna en el panel). */
+  | { method: 'PATCH'; path: string; body: { currentStatus: 'observation'; observationComment?: string } };
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const isId = (value: unknown): value is string => typeof value === 'string' && ID.test(value);
@@ -57,6 +59,12 @@ export function validateAction(raw: unknown): ActionRequest | null {
 
   if (method === 'PATCH') {
     const target = /^\/api\/interventions\/([^/?#]+)$/.exec(path);
+    if (target && isId(target[1]) && isRecord(raw.body) && raw.body.currentStatus === 'observation') {
+      if (onlyKeys(raw.body, ['currentStatus'])) return { method, path, body: { currentStatus: 'observation' } };
+      const comment = raw.body.observationComment;
+      if (!onlyKeys(raw.body, ['currentStatus', 'observationComment']) || typeof comment !== 'string' || comment.trim() === '' || comment.length > MAX_RESOLUTION) return null;
+      return { method, path, body: { currentStatus: 'observation', observationComment: comment } };
+    }
     if (!target || !isId(target[1]) || !isRecord(raw.body) || !onlyKeys(raw.body, ['currentStatus', 'categoryId', 'resolution'])) return null;
     const { currentStatus, categoryId, resolution } = raw.body;
     if (currentStatus !== 'closed' || !isId(categoryId)) return null;

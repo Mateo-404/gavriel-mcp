@@ -1200,9 +1200,14 @@ html[data-gv-mobile] [data-gv-swipe="ready"]::before { color: #0b2614; }
 .gv-mpane-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; align-self: stretch; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .gv-mpane-pick:disabled { cursor: default; }
 .gv-mpane-row.is-off { opacity: 0.55; --tone: #8a8a8a; }
+/* Como en la ronda de escritorio: verde llamando, amarillo llamado 1 vez, rojo 2 veces */
+.gv-mpane-row.is-calling { --tone: #22c55e; background: color-mix(in srgb, #22c55e 20%, var(--card, #171717)); }
+.gv-mpane-row.is-once { --tone: #eab308; background: color-mix(in srgb, #eab308 16%, var(--card, #171717)); }
+.gv-mpane-row.is-twice { --tone: #ef4444; background: color-mix(in srgb, #ef4444 18%, var(--card, #171717)); }
 .gv-mpane-row.is-off .gv-mpane-name { text-decoration: line-through; }
 .gv-mpane-tag.is-off { background: rgb(229 72 77 / 0.18); color: #ff8b8f; }
-.gv-mpane-tag.is-once, .gv-mpane-tag.is-twice { background: rgb(86 180 233 / 0.18); color: #8fcff2; }
+.gv-mpane-tag.is-once { background: rgb(234 179 8 / 0.2); color: #f5d04a; }
+.gv-mpane-tag.is-twice { background: rgb(239 68 68 / 0.2); color: #ff8b8f; }
 .gv-mpane-tag.is-calling { background: rgb(63 209 160 / 0.22); color: #3fd1a0; }
 .gv-mbar-btn.is-hangup { background: #e5484d !important; border-color: #e5484d !important; color: #fff !important; }
 /* Barra de Gavriel (Eventos/Bitácoras/Tickets/Cuenta) y su botón flotante del teléfono: pasan al indicador del encabezado y a Contactos */

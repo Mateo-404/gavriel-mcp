@@ -47,7 +47,7 @@ import { createDataStore } from './data-store';
 import { createMascot } from './mascot';
 import { createDialogConfirm, runAfterEnd, watchInterventionEnd } from './dialog-confirm';
 import { createIndexFeature } from './index-feature';
-import { createActionCaller, createCloseSelected } from './close-selected';
+import { createActionCaller, createCloseSelected, observeAccount } from './close-selected';
 import { createCloseWheel } from './close-wheel';
 import { spaNavigate } from './round-return';
 import { type PrimaryAction, planPrimary } from './ctrl-enter';
@@ -1064,6 +1064,23 @@ function main(): void {
       isCalling,
       hangUp: () => void hangUp(),
       cameras: () => miguelVideo.openCameras(),
+      hasCameras: () => miguelVideo.hasCameras(),
+      // «Poner en observación» (celular): la misma acción de arrastrar la tarjeta a esa columna; solo con una intervención en curso
+      observe: () => {
+        const id = currentAccountId();
+        if (!id) return;
+        void observeAccount(createActionCaller(), { id, number: '', name: dataStore.account(id)?.name ?? '' }).then((result) => {
+          if (result !== true) return toast(result);
+          closeWheel.close();
+          toast('Pasada a observación');
+          try {
+            sessionStorage.setItem('gv-mobile-tab', '2'); // En observación... el panel recuerda la sección
+          } catch {
+            /* sin almacenamiento */
+          }
+          spaNavigate('/monitoring-panel');
+        });
+      },
       whatsapp: () => whatsapp.open(),
       close: () => closeWheel.open(),
       toast,
