@@ -57,6 +57,8 @@ export const ATTR = {
   mobileContacts: 'data-gv-mcontacts',
   /** El menú «Llamar a…» de Gavriel se ve solo si el usuario tocó «Otros contactos» (la ronda lo abre sin mostrarlo). */
   mobilePick: 'data-gv-mpick',
+  /** Respuesta del botón «atrás» del teléfono: '1' si la extensión cerró algo (menú, hoja, selección…), '0' si no había nada. */
+  backUsed: 'data-gv-back',
   /** Celular con un teclado físico detectado: se muestran los indicadores de teclas. */
   hardKeys: 'data-gv-hardkeys',
   hideRail: 'data-gv-hide-rail',

@@ -1086,6 +1086,24 @@ function main(): void {
       toast,
     });
     mobileAccount.mount();
+    // Botón «atrás» del teléfono (la app lo manda como evento): primero se cierra lo que esté encima, de adentro hacia afuera;
+    // solo si no hay nada abierto responde '0' y la app vuelve a la pantalla anterior (o sale)
+    document.addEventListener('gv-back', () => {
+      const esc = (): KeyboardEvent => new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      const overlay = [...document.querySelectorAll<HTMLElement>('[role="dialog"], [role="menu"], [role="listbox"]')].find(
+        (el) => visible(el) && getComputedStyle(el.closest<HTMLElement>('.gv-scope.fixed') ?? el).opacity !== '0' && !el.closest('.gv-closesel, .gv-wheel'),
+      );
+      const wheel = document.querySelector<HTMLElement>('.gv-wheel');
+      const used =
+        (closeSelected.isOpen() && closeSelected.onKey(esc())) ||
+        (!!wheel && (wheel.click(), true)) ||
+        (miguelVideo.isOpen() && miguelVideo.onKey(esc())) ||
+        miguelChat.onKey(esc()) ||
+        (!!overlay && (overlay.dispatchEvent(esc()) || (document.activeElement ?? document.body).dispatchEvent(esc()), true)) ||
+        !!mobileAccount?.back() ||
+        !!mobilePanel?.back();
+      document.documentElement.setAttribute(ATTR.backUsed, used ? '1' : '0');
+    });
     document.addEventListener('focusin', (event) => {
       if (!isEditable(event.target)) schedule(); // enfocar un campo de texto no cambia ningún indicador
     });

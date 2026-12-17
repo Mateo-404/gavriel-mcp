@@ -57,7 +57,7 @@ export const HOLD_SLOP = 10;
 const SEL = '.monitoring-panel-event-card-selected';
 const CARD = '.monitoring-panel-event-card';
 
-export function installMobilePanel(win: Window = window, deps: MobilePanelDeps = {}): { mount: () => void } {
+export function installMobilePanel(win: Window = window, deps: MobilePanelDeps = {}): { mount: () => void; back: () => boolean } {
   const doc = win.document;
   const root = doc.documentElement;
   const mq = win.matchMedia(MOBILE_QUERY);
@@ -318,7 +318,14 @@ export function installMobilePanel(win: Window = window, deps: MobilePanelDeps =
   });
   doc.addEventListener('touchend', end);
   doc.addEventListener('touchcancel', end);
-  return { mount };
+  /** Botón «atrás» del teléfono: con cuentas seleccionadas, las suelta. */
+  const back = (): boolean => {
+    const picked = selected();
+    if (!mq.matches || picked.length === 0) return false;
+    picked.forEach(toggleCard);
+    return true;
+  };
+  return { mount, back };
 }
 
 /** El dedo arrancó en el borde de la pantalla (gesto «atrás» del sistema). */
