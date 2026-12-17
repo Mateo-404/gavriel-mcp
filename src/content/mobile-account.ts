@@ -440,13 +440,16 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
           doc.querySelector<HTMLElement>('.gv-wheel')?.click(); // cierra la rueda (clic en el fondo)
           openOtherClose();
         });
-        ring.append(other);
+        // Arriba de las plantillas (antes quedaban al final, pegadas a la barra del sistema, y parecían deshabilitadas)
+        const extra = el('div', 'gv-wheel-extra');
         if (deps.observe) {
           const obs = el('button', 'gv-wheel-other gv-wheel-observe', 'Poner en observación');
           obs.type = 'button';
           obs.addEventListener('click', () => deps.observe!());
-          ring.append(obs);
+          extra.append(obs);
         }
+        extra.append(other);
+        ring.prepend(extra);
       }
     });
     return b;
@@ -511,8 +514,32 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     // Abajo del nombre, una línea de estado: número · candado · dirección
     const where = [account?.address, account?.city].filter(Boolean).join(', ');
     const line2 = el('div', 'gv-mhead-addr');
-    line2.append(meta, el('span', 'gv-mhead-where', where || (account ? 'Sin dirección cargada' : 'Cargando…')));
-    info.append(name, line2);
+    const key = el('button', 'gv-mhead-key');
+    key.type = 'button';
+    key.hidden = true;
+    let keyHold = 0;
+    let keyHeld = false;
+    key.addEventListener('pointerdown', () => {
+      keyHeld = false;
+      keyHold = win.setTimeout(() => {
+        keyHeld = true;
+        const v = readKeys()[0]?.value;
+        if (v && !/^[•*●]+$/.test(v)) void navigator.clipboard?.writeText(v).then(() => deps.toast('Clave copiada'), () => {});
+        else deps.toast('Mostrá la clave para copiarla');
+      }, 500);
+    });
+    for (const t of ['pointerup', 'pointercancel', 'pointerleave']) key.addEventListener(t, () => win.clearTimeout(keyHold));
+    key.addEventListener('click', () => {
+      if (keyHeld) return;
+      readKeys()[0]?.eye?.click();
+      win.setTimeout(mount, 60);
+    });
+    key.addEventListener('contextmenu', (e) => e.preventDefault());
+    // Dos renglones tranquilos: número · candado · claves, y abajo la dirección entera (antes se apretaban en uno)
+    meta.append(key);
+    line2.append(meta);
+    const line3 = el('div', 'gv-mhead-where', where || (account ? 'Sin dirección cargada' : 'Cargando…'));
+    info.append(name, line2, line3);
     top.append(
       info,
       ...(deps.hasCameras?.() === false ? [] : [button('gv-mhead-icon', '', ICONS.cameras, openCameras, 'Cámaras (o tirá hacia abajo el encabezado)')]),
@@ -623,15 +650,37 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
    * (`.account-analysis-contacts-grid`, oculta en el celular), no se lee `account-secrets` ni ningún caché. El ojo aprieta el
    * ojo de Gavriel: mostrar u ocultar la clave sigue siendo cosa de Gavriel.
    */
-  const paintKeys = (box: HTMLElement): void => {
-    const slot = box.querySelector<HTMLElement>('.gv-mkeys');
-    if (!slot) return;
-    const items = [...doc.querySelectorAll('.account-analysis-contacts-grid > div')].slice(0, 2);
-    const data = items.map((it) => {
+  const readKeys = () =>
+    [...doc.querySelectorAll('.account-analysis-contacts-grid > div')].slice(0, 2).map((it) => {
       const parsed = splitKey(it.querySelector('span')?.textContent ?? '');
       const eye = it.querySelector<HTMLButtonElement>('button[aria-label]');
       return { ...parsed, eye, shown: eye ? /ocultar/i.test(eye.getAttribute('aria-label') ?? '') : null };
     });
+
+  /**
+   * La clave en el encabezado (un chip chico junto al número): es lo que más se mira en la llamada y estaba en la 3.ª pestaña.
+   * Tocar = el ojo de Gavriel (mostrar/ocultar); mantener apretado = copiar. Solo la Clave (la Contraclave queda en «Cuenta»).
+   */
+  const paintHeadKey = (): void => {
+    const chip = head?.querySelector<HTMLButtonElement>('.gv-mhead-key');
+    if (!chip) return;
+    const keys = readKeys().filter((x) => x.value && x.value !== '-');
+    const k = keys[0];
+    const has = !!k;
+    const sig = keys.map((x) => `${x.label}|${x.value}|${x.shown}`).join('/');
+    if (chip.dataset.sig === sig) return;
+    chip.dataset.sig = sig;
+    chip.hidden = !has;
+    if (!has) return;
+    // Clave y, si la cuenta la tiene, Contraclave: etiqueta tenue + valor (sin recuadro ni color: se lee sin gritar)
+    chip.replaceChildren(...keys.flatMap((x, i) => [el('span', 'gv-mhead-key-label', i === 0 ? 'Clave' : 'Contraclave'), el('strong', 'gv-mhead-key-value', x.value)]));
+    chip.setAttribute('aria-label', `${keys.map((x, i) => `${i === 0 ? 'Clave' : 'Contraclave'} ${x.value}`).join(', ')}. Tocá para ${k.shown ? 'ocultar' : 'mostrar'}; mantené apretado para copiar la clave`);
+  };
+
+  const paintKeys = (box: HTMLElement): void => {
+    const slot = box.querySelector<HTMLElement>('.gv-mkeys');
+    if (!slot) return;
+    const data = readKeys();
     const sig = JSON.stringify(data.map((d) => [d.label, d.value, d.shown]));
     if (slot.dataset.sig === sig) return;
     slot.dataset.sig = sig;
@@ -759,6 +808,7 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
       page.before(pane);
     }
     if (own === 'cuenta' && pane) paintKeys(pane);
+    paintHeadKey();
     // Color de cada evento (la franja izquierda que dibuja Gavriel) en --gv-ev, para teñir más el fondo desde el CSS
     if (own === null) {
       for (const ev of doc.querySelectorAll<HTMLElement>('.account-analysis-event-item:not([style*="--gv-ev"])')) {
