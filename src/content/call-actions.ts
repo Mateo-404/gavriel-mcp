@@ -12,6 +12,7 @@
 import type { PrimaryAction } from './ctrl-enter';
 import type { Contact } from './page';
 import { activateTab, sleep, waitFor } from './async';
+import { ATTR } from '../shared/html-attrs';
 
 export const LOCK_MS = 1500;
 /** Si Ctrl+Enter significaba «cortar» hace menos de esto, la primera pulsación no atiende una entrante (era para cortar). */
@@ -92,7 +93,9 @@ export function createCallActions(deps: CallActionsDeps): CallActions {
     if (deps.findContacts().length > 0) return refuse(`No hay contacto ${position} en esta cuenta`);
 
     const toggle = document.querySelector<HTMLButtonElement>(deps.menuToggleSelector);
-    if (!toggle || !deps.visible(toggle)) return refuse('Abrí una cuenta para llamar a sus contactos');
+    // En el celular el menú de contactos de Gavriel queda oculto bajo nuestra barra: igual se abre y se llama por él
+    const mobile = document.documentElement.hasAttribute(ATTR.mobile);
+    if (!toggle || (!mobile && !deps.visible(toggle))) return refuse('Abrí una cuenta para llamar a sus contactos');
 
     let started = false;
     callingFromMenu = true;
