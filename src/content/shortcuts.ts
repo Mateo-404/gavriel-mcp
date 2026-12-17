@@ -1006,7 +1006,7 @@ function main(): void {
     showCallCard: (value) => callCard.setEnabled(value),
     mediaPlayer: (value) => mediaBar.setEnabled(value),
     accountIndex: (value) => indexFeature.setEnabled(value),
-    mascot: (value) => mascot.setEnabled(value),
+    mascot: (value) => mascot.setEnabled(value && !mobileMq.matches), // en el celular no hay mascota
     closeSelected: (value) => closeSelected.setEnabled(value),
     closeWheel: (value) => closeWheel.setEnabled(value),
     observationTip: (value) => observationTip.setEnabled(value),
