@@ -1019,6 +1019,8 @@ function main(): void {
         if (!account) return toast('No encontré esa cuenta en el índice: abrila y usá «.»');
         closeWheel.open({ id: account.id, name: account.name });
       },
+      // Cuentas seleccionadas con el dedo: la misma ventana del cierre rápido (categoría y resolución a elección; nada se cierra sin ella)
+      onCloseSelection: () => void closeSelected.open(),
     });
     mobilePanel.mount();
     // Los gestos no se ven: la primera vez en el celular se explican una sola vez

@@ -56,3 +56,12 @@ describe('deslizar entre secciones del panel', () => {
     expect(isEdge(200, 390)).toBe(false);
   });
 });
+
+describe('seleccionar con el dedo', () => {
+  test('mantener apretado es más largo que un toque y el dedo casi no se mueve', async () => {
+    const { HOLD_MS, HOLD_SLOP } = await import('../src/content/mobile-panel');
+    expect(HOLD_MS).toBeGreaterThanOrEqual(350);
+    expect(HOLD_MS).toBeLessThanOrEqual(600);
+    expect(HOLD_SLOP).toBeLessThanOrEqual(12);
+  });
+});
