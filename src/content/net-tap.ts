@@ -410,6 +410,9 @@ export function installNetTap(): void {
   document.addEventListener(
     'pointerover',
     (event) => {
+      // Solo con mouse: en el celular un toque también dispara pointerover y precargaría listas que nadie mira
+      const kind = (event as PointerEvent).pointerType;
+      if (kind && kind !== 'mouse') return;
       const link = (event.target as Element | null)?.closest?.('nav a[href]');
       const href = link?.getAttribute('href') ?? null;
       if (href === warmHref) return;

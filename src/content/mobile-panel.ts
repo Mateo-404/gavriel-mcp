@@ -140,11 +140,8 @@ export function installMobilePanel(win: Window = window, deps: MobilePanelDeps =
     if (!on) return;
     const cols = columns();
     const bar = tabsBar();
-    if (cols.length === 0 || !bar) {
-      if (wake) void wake.release().catch(() => {});
-      return;
-    }
-    keepAwake();
+    keepAwake(); // en todo el celular (también dentro de la cuenta: leyendo la clave o en la ronda no se apaga la pantalla)
+    if (cols.length === 0 || !bar) return;
     // Color de cada tarjeta (la franja izquierda que dibuja Gavriel) en --gv-ev: el CSS tiñe el fondo aunque «eventos sin fondo» esté prendido
     for (const card of doc.querySelectorAll<HTMLElement>(`${CARD}:not([style*="--gv-ev"])`)) {
       const color = card.style.borderLeftColor;
