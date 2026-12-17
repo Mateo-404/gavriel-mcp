@@ -133,7 +133,14 @@ export function createCloseWheel(deps: CloseWheelDeps): CloseWheel {
       close();
       deps.onClosed(id!);
       deps.toast(`Cerrada · ${category.name.slice(0, 40)}`);
-      if (!panel) deps.navigate(PANEL_URL); // desde el panel ya estás en el panel
+      if (!panel) {
+        try {
+          if (matchMedia('(max-width: 640px)').matches) sessionStorage.setItem('gv-mobile-tab', '0'); // celular: a Nuevo, lo que sigue
+        } catch {
+          /* sin almacenamiento */
+        }
+        deps.navigate(PANEL_URL); // desde el panel ya estás en el panel
+      }
     } catch (error) {
       deps.toast(`No se pudo cerrar (${error instanceof Error ? error.message : 'error'})`);
     } finally {

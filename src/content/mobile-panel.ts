@@ -129,13 +129,8 @@ export function installMobilePanel(win: Window = window, deps: MobilePanelDeps =
     }
   };
 
-  doc.addEventListener('click', (event) => {
-    if (!mq.matches) return;
-    const bar = tabsBar();
-    const target = event.target instanceof Element ? event.target : null;
-    const btn = target && bar ? [...bar.children].find((child) => child.contains(target)) : undefined;
-    if (!bar || !btn) return;
-    const index = btn.classList.contains('gv-mtab-all') ? ALL_TABS : gavrielTabs(bar).indexOf(btn);
+  /** Muestra una pestaña (ALL_TABS = «Todas») y la recuerda. */
+  const setTab = (index: number): void => {
     try {
       storage?.setItem(KEY, String(index));
     } catch {
@@ -143,45 +138,68 @@ export function installMobilePanel(win: Window = window, deps: MobilePanelDeps =
     }
     mount();
     win.requestAnimationFrame(() => win.scrollTo({ top: 0 })); // Gavriel desplaza hasta la columna; con una sola, arriba de todo
+  };
+
+  doc.addEventListener('click', (event) => {
+    if (!mq.matches) return;
+    const bar = tabsBar();
+    const target = event.target instanceof Element ? event.target : null;
+    const btn = target && bar ? [...bar.children].find((child) => child.contains(target)) : undefined;
+    if (!bar || !btn) return;
+    setTab(btn.classList.contains('gv-mtab-all') ? ALL_TABS : gavrielTabs(bar).indexOf(btn));
   }, true);
   mq.addEventListener('change', mount);
 
-  // ---- Deslizar una tarjeta a la izquierda = cerrar (abre la rueda con las plantillas; nada se cierra sin elegir una) ----
-  // Solo con el dedo (pointerType touch): con el mouse sigue siendo un clic. El desplazamiento vertical lo sigue haciendo la página
-  // (touch-action: pan-y en el CSS); si el dedo arranca más vertical que horizontal, no es un deslizamiento.
-  let drag: { card: HTMLElement; id: number; x: number; y: number; dx: number; locked: boolean; armed: boolean } | null = null;
+  // ---- Gestos con el dedo (eventos táctiles: en un teléfono real el navegador cancela el puntero apenas el dedo se mueve) ----
+  //  - Deslizar una TARJETA a la izquierda = cerrar (abre la rueda con las plantillas; nada se cierra sin elegir una).
+  //  - Deslizar de lado fuera de una tarjeta (encabezado, contadores, títulos, espacio libre, la tira de abajo) = sección
+  //    siguiente (izquierda) o anterior (derecha), en el orden de la tira: Todas, Nuevo, En intervención, En observación.
+  //  - Deslizar una tarjeta a la derecha no hace nada (reservado).
+  // Los bordes de la pantalla son el «atrás» de Android: un dedo que arranca ahí no cuenta. El desplazamiento vertical lo sigue
+  // haciendo la página (touch-action: pan-y); si el dedo arranca más vertical que horizontal, no es un gesto.
+  let drag: { card: HTMLElement | null; x: number; y: number; dx: number; dy: number; locked: boolean; armed: boolean } | null = null;
   const reset = (card: HTMLElement): void => {
     card.style.transition = 'transform 0.18s ease-out';
     card.style.transform = '';
     card.parentElement?.removeAttribute(ATTR.swipe);
     win.setTimeout(() => (card.style.transition = ''), 200);
   };
-  doc.addEventListener('pointerdown', (event) => {
-    if (!mq.matches || event.pointerType !== 'touch' || !deps.onSwipeClose) return;
-    const card = event.target instanceof Element ? event.target.closest<HTMLElement>('.monitoring-panel-event-card') : null;
-    if (card) drag = { card, id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, locked: false, armed: false };
-  });
-  doc.addEventListener('pointermove', (event) => {
-    if (!drag || event.pointerId !== drag.id) return;
-    const dx = event.clientX - drag.x;
-    const dy = event.clientY - drag.y;
+  const onPanel = (): boolean => mq.matches && !!doc.querySelector('.monitoring-panel');
+  doc.addEventListener('touchstart', (event) => {
+    drag = null;
+    const p = event.touches[0];
+    if (!onPanel() || !p || event.touches.length > 1 || isEdge(p.clientX, win.innerWidth)) return;
+    const t = event.target instanceof Element ? event.target : null;
+    if (!t || t.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="menu"], .gv-wheel, .gv-wa')) return;
+    const card = deps.onSwipeClose ? t.closest<HTMLElement>('.monitoring-panel-event-card') : null;
+    // La tira de pestañas se desliza sola cuando no entra: ahí el gesto de sección solo si no hay nada que desplazar
+    const bar = tabsBar();
+    if (!card && bar?.contains(t) && bar.scrollWidth > bar.clientWidth + 4) return;
+    drag = { card, x: p.clientX, y: p.clientY, dx: 0, dy: 0, locked: false, armed: false };
+  }, { passive: true });
+  doc.addEventListener('touchmove', (event) => {
+    const p = event.touches[0];
+    if (!drag || !p) return;
+    drag.dx = p.clientX - drag.x;
+    drag.dy = p.clientY - drag.y;
     if (!drag.locked) {
-      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) return void (drag = null); // es scroll
-      if (Math.abs(dx) < 10) return;
+      if (Math.abs(drag.dy) > 10 && Math.abs(drag.dy) > Math.abs(drag.dx)) return void (drag = null); // es scroll
+      if (Math.abs(drag.dx) < 10) return;
       drag.locked = true;
     }
-    drag.dx = Math.min(0, dx); // solo hacia la izquierda
-    drag.card.style.transform = `translateX(${drag.dx}px)`;
-    const armed = swipeOutcome(drag.dx, drag.card.offsetWidth) === 'close';
+    if (!drag.card) return;
+    const dx = Math.min(0, drag.dx); // la tarjeta solo se mueve hacia la izquierda
+    drag.card.style.transform = `translateX(${dx}px)`;
+    const armed = swipeOutcome(dx, drag.card.offsetWidth) === 'close';
     if (armed !== drag.armed) {
       drag.armed = armed;
       if (armed) win.navigator.vibrate?.(12); // marca táctil al pasar el umbral
     }
     drag.card.parentElement?.setAttribute(ATTR.swipe, armed ? 'ready' : 'close');
   }, { passive: true });
-  const end = (event: PointerEvent): void => {
-    if (!drag || event.pointerId !== drag.id) return;
-    const { card, armed, locked } = drag;
+  const end = (event: TouchEvent): void => {
+    if (!drag) return;
+    const { card, armed, locked, dx, dy } = drag;
     drag = null;
     if (!locked) return;
     // El clic que el navegador pueda mandar al soltar no tiene que abrir la cuenta; si no llega enseguida, se deja de esperar
@@ -192,10 +210,38 @@ export function installMobilePanel(win: Window = window, deps: MobilePanelDeps =
     };
     doc.addEventListener('click', swallow, { capture: true, once: true });
     win.setTimeout(() => doc.removeEventListener('click', swallow, { capture: true }), 400);
-    win.setTimeout(() => reset(card), armed ? 120 : 0);
-    if (armed && event.type === 'pointerup') deps.onSwipeClose?.(card);
+    const done = event.type === 'touchend';
+    if (card) {
+      win.setTimeout(() => reset(card), armed ? 120 : 0);
+      if (armed && done) deps.onSwipeClose?.(card);
+      return;
+    }
+    if (!done || !isTabSwipe(dx, dy, win.innerWidth)) return;
+    const next = nextTab(pickTab(storage?.getItem(KEY) ?? null, columns().length), dx < 0 ? 1 : -1, columns().length);
+    if (next === null) return;
+    win.navigator.vibrate?.(8);
+    setTab(next);
   };
-  doc.addEventListener('pointerup', end);
-  doc.addEventListener('pointercancel', end);
+  doc.addEventListener('touchend', end);
+  doc.addEventListener('touchcancel', end);
   return { mount };
+}
+
+/** El dedo arrancó en el borde de la pantalla (gesto «atrás» del sistema). */
+export const isEdge = (x: number, width: number): boolean => x < 24 || x > width - 24;
+
+/** ¿Alcanza para cambiar de sección? Bien horizontal y al menos un 18 % del ancho (mínimo 56 px). */
+export const isTabSwipe = (dx: number, dy: number, width: number): boolean =>
+  Math.abs(dx) >= Math.max(56, width * 0.18) && Math.abs(dx) > 1.5 * Math.abs(dy);
+
+/**
+ * Sección vecina en el orden de la tira (Todas, después las columnas de Gavriel). `dir` 1 = siguiente, -1 = anterior.
+ * En las puntas no da la vuelta (null): así se nota que se llegó al final.
+ */
+export function nextTab(current: number, dir: 1 | -1, count: number): number | null {
+  if (count <= 0) return null;
+  const order = [ALL_TABS, ...Array.from({ length: count }, (_, i) => i)];
+  const at = order.indexOf(current);
+  const to = (at < 0 ? 0 : at) + dir;
+  return to < 0 || to >= order.length ? null : order[to]!;
 }

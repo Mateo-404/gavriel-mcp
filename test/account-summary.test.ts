@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { asSummary, shortDate, summarize } from '../src/shared/account-summary';
+import { asSummary, coord, shortDate, summarize } from '../src/shared/account-summary';
 
 const account = {
   phone: '437811',
@@ -48,5 +48,14 @@ describe('resumen de la cuenta (caché de la página)', () => {
     expect(s.devices).toEqual([{ name: 'A', serial: '', zone: '', active: false }]);
     expect(s.notes).toEqual([]);
     expect(asSummary('x')).toBeNull();
+  });
+});
+
+describe('coordenadas', () => {
+  test('pasa solo números válidos (0 = sin ubicación)', () => {
+    expect(summarize({ latitude: -31.6, longitude: -60.7 }, [], [])).toMatchObject({ lat: -31.6, lng: -60.7 });
+    expect(summarize({ latitude: 0, longitude: '1' }, [], [])).toMatchObject({ lat: null, lng: null });
+    expect(coord(95, 90)).toBeNull();
+    expect(asSummary({ lat: 'x', lng: Infinity })).toMatchObject({ lat: null, lng: null });
   });
 });

@@ -16,6 +16,7 @@ import type { AccountData } from '../shared/gavriel-data';
 import { createRpcClient } from '../shared/page-rpc';
 import { ATTR } from '../shared/html-attrs';
 import { MOBILE_QUERY } from './mobile-panel';
+import { spaNavigate } from './round-return';
 
 const ACCOUNT_PATH = '/monitoring-panel/account-analysis';
 
@@ -72,6 +73,8 @@ const SVG = (paths: string): string =>
   `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 // Íconos de lucide (los mismos que usa Gavriel)
 const ICONS = {
+  eye: SVG('<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/>'),
+  eyeOff: SVG('<path d="M10.73 5.08a10.74 10.74 0 0 1 11.2 6.57 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-1.44 2.49"/><path d="M14.08 14.16a3 3 0 0 1-4.24-4.24"/><path d="M17.48 17.5a10.75 10.75 0 0 1-15.42-5.15 1 1 0 0 1 0-.7 10.75 10.75 0 0 1 4.45-5.14"/><path d="m2 2 20 20"/>'),
   mic: SVG('<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>'),
   micOff: SVG('<path d="m2 2 20 20"/><path d="M9 9v3a3 3 0 0 0 5.1 2.1"/><path d="M15 9.3V5a3 3 0 0 0-5.9-.8"/><path d="M19 10v2a7 7 0 0 1-.9 3.4"/><path d="M5 10v2a7 7 0 0 0 11.7 5.2"/><path d="M12 19v3"/>'),
   call: SVG('<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>'),
@@ -251,12 +254,14 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     // Datos: lo que se usa en una alarma primero (teléfono, quién instala y la jurisdicción)
     const datos = section('datos', 'Datos');
     const dl = el('dl', 'gv-msum-facts');
-    const fact = (k: string, v: string): void => {
+    const fact = (k: string, v: string, strong = false): void => {
       if (!v) return;
-      dl.append(el('dt', '', k), el('dd', '', v));
+      dl.append(el('dt', '', k), el('dd', strong ? 'is-strong' : '', v));
     };
+    // Clave y Contraclave: copia de lo que Gavriel ya dibuja en su tarjeta (oculta en el celular); se llena en paintKeys
+    datos.append(el('div', 'gv-mkeys'));
     fact('Cuenta', [account?.name, account?.accountNumber].filter(Boolean).join(' · '));
-    fact('Dirección', [account?.address, account?.city].filter(Boolean).join(', '));
+    fact('Dirección', [account?.address, account?.city].filter(Boolean).join(', '), true);
     fact('Teléfono', s.phone);
     fact('Instaladora', s.installer);
     fact('Monitoreo', s.monitoring);
@@ -265,14 +270,15 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     if (s.note) datos.append(el('p', 'gv-msum-note', s.note));
     const acts = el('div', 'gv-msum-acts');
     if (s.phone) {
-      const tel = el('a', 'gv-msum-act', 'Llamar a la cuenta');
+      const tel = el('a', 'gv-msum-act is-main', 'Llamar a la cuenta');
       tel.href = `tel:${s.phone.replace(/[^\d+]/g, '')}`;
       acts.append(tel);
     }
     const where = [account?.address, account?.city].filter(Boolean).join(', ');
-    if (where) {
+    const href = mapsUrl(s.lat, s.lng, where);
+    if (href) {
       const map = el('a', 'gv-msum-act', 'Ver en el mapa');
-      map.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(where)}`;
+      map.href = href;
       map.target = '_blank';
       map.rel = 'noopener';
       acts.append(map);
@@ -492,6 +498,44 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     });
   };
 
+  /**
+   * Clave y Contraclave en Datos: se copia el TEXTO que Gavriel ya muestra en su tarjeta «Localización y contacto»
+   * (`.account-analysis-contacts-grid`, oculta en el celular), no se lee `account-secrets` ni ningún caché. El ojo aprieta el
+   * ojo de Gavriel: mostrar u ocultar la clave sigue siendo cosa de Gavriel.
+   */
+  const paintKeys = (box: HTMLElement): void => {
+    const slot = box.querySelector<HTMLElement>('.gv-mkeys');
+    if (!slot) return;
+    const items = [...doc.querySelectorAll('.account-analysis-contacts-grid > div')].slice(0, 2);
+    const data = items.map((it) => {
+      const parsed = splitKey(it.querySelector('span')?.textContent ?? '');
+      const eye = it.querySelector<HTMLButtonElement>('button[aria-label]');
+      return { ...parsed, eye, shown: eye ? /ocultar/i.test(eye.getAttribute('aria-label') ?? '') : null };
+    });
+    const sig = JSON.stringify(data.map((d) => [d.label, d.value, d.shown]));
+    if (slot.dataset.sig === sig) return;
+    slot.dataset.sig = sig;
+    slot.replaceChildren();
+    slot.hidden = data.length === 0;
+    for (const d of data) {
+      const tile = el('div', 'gv-mkey');
+      tile.append(el('span', 'gv-mkey-label', d.label), el('strong', `gv-mkey-value${d.value && d.value !== '-' ? '' : ' is-empty'}`, d.value || '-'));
+      if (d.eye) {
+        const b = el('button', 'gv-mkey-eye');
+        b.type = 'button';
+        b.setAttribute('aria-label', d.shown ? `Ocultar ${d.label.toLowerCase()}` : `Mostrar ${d.label.toLowerCase()}`);
+        b.innerHTML = d.shown ? ICONS.eyeOff : ICONS.eye;
+        const eye = d.eye;
+        b.addEventListener('click', () => {
+          eye.click();
+          win.setTimeout(mount, 60);
+        });
+        tile.append(b);
+      }
+      slot.append(tile);
+    }
+  };
+
   const mount = (): void => {
     if (win.location.pathname + win.location.search !== path) {
       path = win.location.pathname + win.location.search;
@@ -535,11 +579,56 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
       paneKey = pKey;
       page.before(pane);
     }
+    if (own === 'cuenta' && pane) paintKeys(pane);
+    // Color de cada evento (la franja izquierda que dibuja Gavriel) en --gv-ev, para teñir más el fondo desde el CSS
+    if (own === null) {
+      for (const ev of doc.querySelectorAll<HTMLElement>('.account-analysis-event-item:not([style*="--gv-ev"])')) {
+        const c = ev.style.borderLeftColor || ev.style.borderColor.split(' ').pop() || '';
+        if (c) ev.style.setProperty('--gv-ev', c);
+      }
+    }
   };
   mq.addEventListener('change', mount);
+  // «Cerrar intervención» de Gavriel (después de escribir la resolución): al cerrarse bien, al panel en la pestaña Nuevo, que
+  // es lo que sigue. Solo si la ventana desaparece (se cerró); si Gavriel marca un error, queda abierta y no se navega.
+  doc.addEventListener('click', (e) => {
+    if (!onAccount()) return;
+    const b = e.target instanceof Element ? e.target.closest('button') : null;
+    const dialog = b?.closest('[role="dialog"], [role="alertdialog"]');
+    if (!b || !dialog || !/^cerrar intervenci[oó]n$/i.test((b.textContent ?? '').trim())) return;
+    const from = win.location.pathname + win.location.search;
+    let tries = 0;
+    const check = (): void => {
+      if (++tries > 40) return; // 10 s sin cerrarse: algo falló, se deja como está
+      if (dialog.isConnected) return void win.setTimeout(check, 250);
+      try {
+        win.sessionStorage.setItem('gv-mobile-tab', '0'); // Nuevo (primera columna de Gavriel)
+      } catch {
+        /* sin almacenamiento: abre en la última elegida */
+      }
+      if (win.location.pathname + win.location.search === from) spaNavigate('/monitoring-panel');
+    };
+    win.setTimeout(check, 250);
+  }, true);
   // Girar a lo ancho en la cuenta = ver las cámaras (en ese momento el ancho ya no es de celular: se mira la ruta)
   landscape.addEventListener('change', () => {
     if (landscape.matches && bar && win.location.pathname.startsWith(ACCOUNT_PATH) && win.innerHeight <= 640) openCameras();
   });
   return { mount };
+}
+
+/** «Clave: 1234» → etiqueta y valor (el valor puede tener espacios o «:»). */
+export function splitKey(text: string): { label: string; value: string } {
+  const t = text.replace(/\s+/g, ' ').trim();
+  const at = t.indexOf(':');
+  return at < 0 ? { label: t || 'Clave', value: '' } : { label: t.slice(0, at).trim(), value: t.slice(at + 1).trim() };
+}
+
+/**
+ * Enlace de Google Maps: con las coordenadas de Gavriel, el pin exacto (la app de Maps en el celular lo abre ahí); sin
+ * coordenadas, la búsqueda por dirección. Null si no hay ninguna de las dos.
+ */
+export function mapsUrl(lat: number | null, lng: number | null, address: string): string | null {
+  if (lat !== null && lng !== null) return `https://www.google.com/maps/search/?api=1&query=${lat.toFixed(6)},${lng.toFixed(6)}`;
+  return address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}` : null;
 }
