@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { planRange } from '../src/shared/range-select';
 
 const keys = ['a', 'b', 'c', 'd', 'e', 'f'];

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { base64ToBuffer, bytesToBase64, isFontFile } from '../src/shared/font-bytes';
 
 test('base64 de ida y vuelta conserva los bytes (también archivos grandes)', () => {
