@@ -294,9 +294,11 @@ function main(): void {
       return id ? dataStore.events(id) : [];
     },
   }).setEnabled(true);
-  miguelVideo.setEnabled(true);
-  miguelAccount.setEnabled(true);
-  miguelChat.setEnabled(true);
+  // En el celular no hay Miguel (la app no tiene el fondo que habla con su API): ni video, ni pestaña, ni mensajería, ni pedidos
+  const phone = matchMedia(MOBILE_QUERY).matches;
+  miguelVideo.setEnabled(!phone);
+  miguelAccount.setEnabled(!phone);
+  miguelChat.setEnabled(!phone);
   const indexFeature = createIndexFeature({ sip, repaint: () => schedule() });
   // Cierre rápido de las cuentas seleccionadas en el panel (Ctrl+clic en las tarjetas y Ctrl+Enter): ver close-selected.ts
   const closeSelected = createCloseSelected({
@@ -998,12 +1000,12 @@ function main(): void {
   });
   bindSettings({
     showCallCard: (value) => callCard.setEnabled(value),
-    mediaPlayer: (value) => mediaBar.setEnabled(value),
+    mediaPlayer: (value) => mediaBar.setEnabled(value && !phone), // sin reproductor de música en el celular
     accountIndex: (value) => indexFeature.setEnabled(value),
     mascot: (value) => mascot.setEnabled(value && !mobileMq.matches), // en el celular no hay mascota
     closeSelected: (value) => closeSelected.setEnabled(value),
     closeWheel: (value) => closeWheel.setEnabled(value),
-    observationTip: (value) => observationTip.setEnabled(value),
+    observationTip: (value) => observationTip.setEnabled(value && !phone), // cartel al pasar el mouse: en el celular no hay mouse (ni sus pedidos)
     interventionNotes: (value) => interventionNotes.setEnabled(value),
     whatsappPicker: (value) => whatsapp.setEnabled(value),
   });

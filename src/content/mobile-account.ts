@@ -116,6 +116,8 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
   let paneKey = '';
   let callBtn: HTMLButtonElement | null = null;
   let liveInfo: HTMLElement | null = null;
+  let liveMute: (() => void) | null = null;
+  let callPosted = false;
   let liveKey = '';
   let pickAt = 0;
   /** Lugar propio a la vista (tapa la página de Gavriel), o null = una pestaña de Gavriel. */
@@ -123,6 +125,7 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
   let path = '';
   let summary: { id: string; data: AccountSummary | null; at: number } | null = null;
   let asking = false;
+  let tries = 0;
 
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] => {
     const node = doc.createElement(tag);
@@ -466,9 +469,29 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     const live = el('div', 'gv-mbar-live');
     liveInfo = el('div', 'gv-mlive-info');
     liveInfo.setAttribute('aria-live', 'polite');
-    const stop = button('gv-mlive-btn is-stop', 'Detener', ICONS.hangup, () => (deps.roundStop ?? deps.hangUp)(), 'Cortar la llamada y detener la ronda');
-    const nextBtn = button('gv-mlive-btn is-next', 'Siguiente', ICONS.call, () => deps.roundNext(), 'Cortar y llamar al siguiente contacto de la ronda');
-    live.append(liveInfo, stop, nextBtn);
+    // Con los nervios se toca dos veces: un toque cada 900 ms (dos «Siguiente» seguidos saltaban un contacto)
+    let lastLive = 0;
+    const once = (fn: () => void) => () => {
+      if (Date.now() - lastLive < 900) return;
+      lastLive = Date.now();
+      fn();
+    };
+    const paintMute = (b: HTMLElement): void => {
+      const on = deps.mute?.isMuted() ?? false;
+      if (b.getAttribute('aria-pressed') === String(on)) return; // sin cambios: no tocar el DOM en cada pasada
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', String(on));
+      b.setAttribute('aria-label', on ? 'Activar micrófono' : 'Silenciar');
+      b.innerHTML = on ? ICONS.micOff : ICONS.mic;
+    };
+    const muteBtn = button('gv-mlive-btn is-mute', 'Silenciar', ICONS.mic, () => {
+      void deps.mute?.toggle().then(() => paintMute(muteBtn));
+    }, 'Silenciar');
+    if (!deps.mute) muteBtn.hidden = true;
+    liveMute = () => paintMute(muteBtn);
+    const stop = button('gv-mlive-btn is-stop', 'Detener', ICONS.hangup, once(() => (deps.roundStop ?? deps.hangUp)()), 'Cortar la llamada y detener la ronda');
+    const nextBtn = button('gv-mlive-btn is-next', 'Siguiente', ICONS.call, once(() => deps.roundNext()), 'Cortar y llamar al siguiente contacto de la ronda');
+    live.append(liveInfo, muteBtn, stop, nextBtn);
     nav.append(idle, live);
     return nav;
   };
@@ -563,6 +586,10 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
   }, true);
 
   const teardown = (): void => {
+    if (callPosted) {
+      callPosted = false; // fuera de la cuenta no se sigue la llamada: se suelta el sensor de proximidad
+      (win as unknown as { ReactNativeWebView?: { postMessage: (m: string) => void } }).ReactNativeWebView?.postMessage(JSON.stringify({ type: 'call', on: false }));
+    }
     bar?.remove();
     head?.remove();
     pane?.remove();
@@ -578,13 +605,15 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     if (asking || !deps.summary) return;
     if (summary?.id === id && summary.data && Date.now() - summary.at < 30_000) return;
     asking = true;
-    void deps.summary(id).then((data) => {
+    void deps.summary(id).catch(() => null).then((data) => {
       asking = false;
+      tries = data ? 0 : summary?.id === id ? tries + 1 : 1;
       if (deps.accountId() !== id) return;
       const changed = JSON.stringify(data) !== JSON.stringify(summary?.id === id ? summary.data : undefined);
       summary = { id, data: data ?? (summary?.id === id ? summary.data : null), at: data ? Date.now() : 0 };
       if (changed) paneKey = '';
-      if (!data && own === 'cuenta') win.setTimeout(() => own === 'cuenta' && askSummary(id), 1000);
+      // Reintento con espera creciente y tope: si Gavriel no lo trae en ~1 min, no se insiste más (se vuelve a pedir al reabrir la cuenta)
+      if (!data && own === 'cuenta' && tries < 8) win.setTimeout(() => own === 'cuenta' && askSummary(id), Math.min(8000, 1000 * tries));
       mount();
     });
   };
@@ -642,8 +671,9 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
   let lastMore = 0;
   const autoLoadMore = (): void => {
     if (!mq.matches || !onAccount() || doc.hidden || Date.now() - lastMore < 1500) return;
-    const more = [...doc.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent?.trim() === 'Cargar más eventos');
-    if (!more || more.disabled) return;
+    const more = [...doc.querySelectorAll<HTMLButtonElement>('.account-analysis-page button, main button')].find((x) => x.textContent?.trim() === 'Cargar más eventos');
+    // Tope: más allá de 200 eventos el historial crece sin fin en memoria; desde ahí el botón queda para tocarlo a mano
+    if (!more || more.disabled || doc.querySelectorAll('.account-analysis-event-item').length >= 200) return;
     const r = more.getBoundingClientRect();
     if (r.height === 0 || r.top > win.innerHeight + 700) return;
     lastMore = Date.now();
@@ -672,10 +702,17 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     autoLoadMore();
     if (root.hasAttribute(ATTR.mobilePick) && Date.now() - pickAt > 1500 && !doc.querySelector('[role="menu"]')) root.removeAttribute(ATTR.mobilePick);
     const calling = deps.isCalling();
+    // App del celular: avisa cuando empieza/termina una llamada (sensor de proximidad: pantalla apagada contra la oreja)
+    if (calling !== callPosted) {
+      callPosted = calling;
+      const host = (win as unknown as { ReactNativeWebView?: { postMessage: (m: string) => void } }).ReactNativeWebView;
+      host?.postMessage(JSON.stringify({ type: 'call', on: calling }));
+    }
     // Barra de la ronda: con una llamada en curso (o pasando al siguiente) muestra a quién se llama
     const liveNow = calling || (deps.countdown?.() ?? false);
     if (bar && bar.hasAttribute('data-live') !== liveNow) bar.toggleAttribute('data-live', liveNow);
     if (liveNow && liveInfo) {
+      liveMute?.(); // el silencio puede cambiar por otro lado (Alt+M, la ronda): el botón lo refleja
       const aid = deps.accountId();
       const who = aid ? deps.lastCalled?.(aid) ?? null : null;
       const c = aid && who ? orderedContacts(deps.account(aid)).find((x) => x.name.trim().toLowerCase() === who.trim().toLowerCase()) : undefined;

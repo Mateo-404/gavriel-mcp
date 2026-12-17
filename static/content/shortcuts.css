@@ -1195,6 +1195,8 @@ html[data-gv-mobile] [data-gv-swipe="ready"]::before { color: #0b2614; }
 .gv-mlive-btn svg { width: 26px; height: 26px; }
 .gv-mlive-btn.is-stop { background: #e5484d; color: #fff; }
 .gv-mlive-btn.is-next { background: var(--primary); color: var(--primary-foreground, #0b2614); }
+.gv-mlive-btn.is-mute { width: 48px; height: 48px; background: color-mix(in oklab, var(--foreground) 12%, transparent); color: var(--foreground); }
+.gv-mlive-btn.is-mute.is-on { background: #f5c542; color: #1a1400; }
 .gv-mlive-btn:active { transform: scale(0.95); }
 /* Contacto tocable: entra o sale de la ronda */
 .gv-mpane-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; align-self: stretch; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
