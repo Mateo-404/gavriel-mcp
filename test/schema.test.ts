@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { validateDialRequest } from '../src/shared/round-dial';
 import { finite, int, match, object, oneOf, optional, str } from '../src/shared/schema';
 

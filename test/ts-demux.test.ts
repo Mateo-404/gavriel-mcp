@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { TsDemuxer, avcCodec, dropUnusedNals, nalTypes, paramSets } from '../src/shared/ts-demux';
 
 import { VIDEO_PID, bareIdr, flushTail, idr, packets, pes, pframe, stream } from './ts-fixture';

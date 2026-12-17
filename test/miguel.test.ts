@@ -1,5 +1,5 @@
 import { describe, expect, test, jest } from 'bun:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { MjpegParser } from '../src/shared/mjpeg';
 import {
   allowedRequest,
