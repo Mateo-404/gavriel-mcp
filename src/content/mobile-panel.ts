@@ -47,7 +47,15 @@ export function cardNumber(card: Element): string | null {
 export interface MobilePanelDeps {
   /** Tarjeta deslizada a la izquierda: abrir la rueda de cierre de esa cuenta. */
   onSwipeClose?: (card: HTMLElement) => void;
+  /** «Cerrar» de la barra de selección (celular): abre la ventana de cierre de las cuentas seleccionadas. */
+  onCloseSelection?: () => void;
 }
+
+/** Cuánto hay que mantener apretada una tarjeta para empezar a seleccionar, y cuánto puede moverse el dedo mientras tanto. */
+export const HOLD_MS = 450;
+export const HOLD_SLOP = 10;
+const SEL = '.monitoring-panel-event-card-selected';
+const CARD = '.monitoring-panel-event-card';
 
 export function installMobilePanel(win: Window = window, deps: MobilePanelDeps = {}): { mount: () => void } {
   const doc = win.document;
@@ -85,6 +93,47 @@ export function installMobilePanel(win: Window = window, deps: MobilePanelDeps =
     if (mq.matches && doc.querySelector('.monitoring-panel')) keepAwake();
   });
 
+  // ---- Selección de varias cuentas (celular): mantener apretada una tarjeta la selecciona; después, un toque suma o saca ----
+  const selected = (): HTMLElement[] => [...doc.querySelectorAll<HTMLElement>(SEL)];
+  const toggleCard = (card: Element): void => {
+    card.querySelector<HTMLElement>('button[role="checkbox"]')?.click(); // la casilla de Gavriel: ella lleva la cuenta de lo seleccionado
+    win.setTimeout(syncBar, 60);
+  };
+  let selBar: HTMLElement | null = null;
+  let selCount: HTMLElement | null = null;
+  function syncBar(): void {
+    const n = mq.matches && doc.querySelector('.monitoring-panel') ? selected().length : 0;
+    if (n === 0) {
+      selBar?.remove();
+      selBar = null;
+      return;
+    }
+    if (!selBar?.isConnected) {
+      const bar = doc.createElement('div');
+      bar.className = 'gv-msel';
+      bar.setAttribute('role', 'toolbar');
+      bar.setAttribute('aria-label', 'Cuentas seleccionadas');
+      const x = doc.createElement('button');
+      x.type = 'button';
+      x.className = 'gv-msel-x';
+      x.setAttribute('aria-label', 'Cancelar la selección');
+      x.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+      x.addEventListener('click', () => selected().forEach(toggleCard));
+      selCount = doc.createElement('span');
+      selCount.className = 'gv-msel-count';
+      selCount.setAttribute('aria-live', 'polite');
+      const go = doc.createElement('button');
+      go.type = 'button';
+      go.className = 'gv-msel-go';
+      go.textContent = 'Cerrar';
+      go.addEventListener('click', () => deps.onCloseSelection?.());
+      bar.append(x, selCount, go);
+      doc.body.append(bar);
+      selBar = bar;
+    }
+    if (selCount) selCount.textContent = n === 1 ? '1 cuenta' : `${n} cuentas`;
+  }
+
   const mount = (): void => {
     const on = mq.matches;
     if (root.hasAttribute(ATTR.mobile) !== on) root.toggleAttribute(ATTR.mobile, on);
@@ -96,6 +145,12 @@ export function installMobilePanel(win: Window = window, deps: MobilePanelDeps =
       return;
     }
     keepAwake();
+    // Color de cada tarjeta (la franja izquierda que dibuja Gavriel) en --gv-ev: el CSS tiñe el fondo aunque «eventos sin fondo» esté prendido
+    for (const card of doc.querySelectorAll<HTMLElement>(`${CARD}:not([style*="--gv-ev"])`)) {
+      const color = card.style.borderLeftColor;
+      if (color) card.style.setProperty('--gv-ev', color);
+    }
+    syncBar();
     if (!bar.querySelector(':scope > .gv-mtab-all')) {
       const all = doc.createElement('button');
       all.type = 'button';
@@ -164,6 +219,17 @@ export function installMobilePanel(win: Window = window, deps: MobilePanelDeps =
     card.parentElement?.removeAttribute(ATTR.swipe);
     win.setTimeout(() => (card.style.transition = ''), 200);
   };
+  let press: number | undefined;
+  let pressAt: { x: number; y: number } | null = null;
+  let holdSwallow = false; // el clic que llega al soltar después de mantener apretado no tiene que abrir la cuenta
+  const hold = (card: HTMLElement): void => {
+    pressAt = null;
+    drag = null;
+    win.navigator.vibrate?.(18);
+    toggleCard(card);
+    holdSwallow = true;
+    win.setTimeout(() => (holdSwallow = false), 800);
+  };
   const onPanel = (): boolean => mq.matches && !!doc.querySelector('.monitoring-panel');
   doc.addEventListener('touchstart', (event) => {
     drag = null;
@@ -171,7 +237,14 @@ export function installMobilePanel(win: Window = window, deps: MobilePanelDeps =
     if (!onPanel() || !p || event.touches.length > 1 || isEdge(p.clientX, win.innerWidth)) return;
     const t = event.target instanceof Element ? event.target : null;
     if (!t || t.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="menu"], .gv-wheel, .gv-wa')) return;
-    const card = deps.onSwipeClose ? t.closest<HTMLElement>('.monitoring-panel-event-card') : null;
+    const holdCard = deps.onCloseSelection ? t.closest<HTMLElement>(CARD) : null;
+    win.clearTimeout(press);
+    pressAt = null;
+    if (holdCard && !t.closest('button[role="checkbox"]')) {
+      pressAt = { x: p.clientX, y: p.clientY };
+      press = win.setTimeout(() => hold(holdCard), HOLD_MS);
+    }
+    const card = deps.onSwipeClose ? t.closest<HTMLElement>(CARD) : null;
     // La tira de pestañas se desliza sola cuando no entra: ahí el gesto de sección solo si no hay nada que desplazar
     const bar = tabsBar();
     if (!card && bar?.contains(t) && bar.scrollWidth > bar.clientWidth + 4) return;
@@ -179,6 +252,10 @@ export function installMobilePanel(win: Window = window, deps: MobilePanelDeps =
   }, { passive: true });
   doc.addEventListener('touchmove', (event) => {
     const p = event.touches[0];
+    if (p && pressAt && Math.hypot(p.clientX - pressAt.x, p.clientY - pressAt.y) > HOLD_SLOP) {
+      win.clearTimeout(press);
+      pressAt = null;
+    }
     if (!drag || !p) return;
     drag.dx = p.clientX - drag.x;
     drag.dy = p.clientY - drag.y;
@@ -198,6 +275,8 @@ export function installMobilePanel(win: Window = window, deps: MobilePanelDeps =
     drag.card.parentElement?.setAttribute(ATTR.swipe, armed ? 'ready' : 'close');
   }, { passive: true });
   const end = (event: TouchEvent): void => {
+    win.clearTimeout(press);
+    pressAt = null;
     if (!drag) return;
     const { card, armed, locked, dx, dy } = drag;
     drag = null;
@@ -222,6 +301,21 @@ export function installMobilePanel(win: Window = window, deps: MobilePanelDeps =
     win.navigator.vibrate?.(8);
     setTab(next);
   };
+  // Ya hay cuentas seleccionadas: un toque en una tarjeta la suma o la saca (no abre la cuenta)
+  doc.addEventListener('click', (event) => {
+    if (!mq.matches) return;
+    const t = event.target instanceof Element ? event.target : null;
+    if (holdSwallow || (t && selected().length > 0 && t.closest(CARD) && !t.closest('button[role="checkbox"]'))) {
+      event.preventDefault();
+      event.stopPropagation();
+      const card = t?.closest(CARD);
+      if (!holdSwallow && card) toggleCard(card);
+      return;
+    }
+  }, true);
+  doc.addEventListener('contextmenu', (event) => {
+    if (mq.matches && event.target instanceof Element && event.target.closest(CARD)) event.preventDefault();
+  });
   doc.addEventListener('touchend', end);
   doc.addEventListener('touchcancel', end);
   return { mount };

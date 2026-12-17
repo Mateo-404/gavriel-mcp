@@ -1118,6 +1118,34 @@ html[data-gv-mobile] .monitoring-panel > .sticky > [data-gv-mon]::after {
 }
 /* Barra de selección de Gavriel (En intervención / En observación / Limpiar): sobra en el celular */
 html[data-gv-mobile] .monitoring-panel-selection-toolbar { display: none !important; }
+/* Tarjetas del panel con el fondo del color de su evento aunque «eventos sin fondo» esté prendido (--gv-ev lo pone mobile-panel.ts) */
+html[data-gv-mobile] .monitoring-panel-event-card[style*="--gv-ev"] {
+  background-color: color-mix(in srgb, var(--gv-ev) 22%, var(--card)) !important;
+  border-color: color-mix(in srgb, var(--gv-ev) 38%, transparent) !important;
+  border-left-color: var(--gv-ev) !important;
+}
+/* Mantener apretado selecciona: sin menú de texto ni selección del sistema sobre las tarjetas */
+html[data-gv-mobile] .monitoring-panel-event-card { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html[data-gv-mobile] .monitoring-panel-event-card-selected { outline: 3px solid var(--primary); outline-offset: -3px; }
+/* Barra de selección: cuántas cuentas y «Cerrar», sobre la tira de pestañas, al alcance del pulgar */
+.gv-msel { position: fixed; left: 10px; right: 10px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 1000; display: flex; align-items: center; gap: 10px;
+  padding: 8px 8px 8px 8px; border-radius: 999px; background: var(--card, #1b1b1b); box-shadow: 0 0 0 1px var(--border), 0 6px 20px rgb(0 0 0 / 0.45); animation: gv-pane-in 0.14s ease-out; }
+.gv-msel-x { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--foreground) 10%, transparent); color: var(--foreground); cursor: pointer; }
+.gv-msel-count { flex: 1; min-width: 0; color: var(--foreground); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.gv-msel-go { flex: none; min-height: 44px; padding: 0 26px; border: 0; border-radius: 999px; background: var(--primary); color: var(--primary-foreground, #0b2614); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+.gv-msel-x:active, .gv-msel-go:active { transform: scale(0.97); }
+/* Ventana de cierre de varias cuentas: hoja que sube desde abajo, controles grandes (en 16 px el teclado no agranda la página) */
+html[data-gv-mobile] .gv-closesel { align-items: flex-end; padding: 0; }
+html[data-gv-mobile] .gv-closesel-card { width: 100%; max-height: 94vh; border-radius: 16px 16px 0 0; }
+html[data-gv-mobile] .gv-closesel-list { max-height: 28vh; }
+html[data-gv-mobile] .gv-closesel-trigger, html[data-gv-mobile] .gv-closesel-resolution { min-height: 48px; font-size: 16px; }
+html[data-gv-mobile] .gv-closesel-opt { padding: 12px 10px; }
+html[data-gv-mobile] .gv-closesel-menu { position: static; margin: 8px 0 0; max-height: 34vh; }
+html[data-gv-mobile] .gv-closesel-card { overflow-y: auto; -webkit-user-select: none; user-select: none; }
+html[data-gv-mobile] .gv-closesel-resolution { -webkit-user-select: text; user-select: text; }
+html[data-gv-mobile] .gv-closesel-buttons { width: 100%; }
+html[data-gv-mobile] .gv-closesel-footer { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+html[data-gv-mobile] .gv-closesel-footer button { flex: 1; min-height: 50px; border-radius: 999px; font-size: 15px; font-weight: 700; }
 html[data-gv-mobile] div[role="status"]:has(> button[aria-label="Cerrar alerta sonora"]) { display: none !important; } /* «Alerta sonora» de Gavriel: nunca en el celular (el sonido sigue) */
 /* Sin teclado físico los indicadores de teclas sobran (con teclado conectado vuelven: data-gv-hardkeys) */
 html[data-gv-mobile]:not([data-gv-hardkeys]) .gv-kbd { display: none !important; }
