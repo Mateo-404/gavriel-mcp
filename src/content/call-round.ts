@@ -14,6 +14,7 @@ import {
   type RoundNumber,
   type RoundProgress,
   type RoundState,
+  type RowStatus,
   type SavedRounds,
   createRoundStore,
   manualRound,
@@ -61,8 +62,20 @@ const ROUND_ATTR = HTML_ATTR.round;
 /** Cuánto se espera a que el softphone confirme la llamada antes de dejar de pintarla «llamando». */
 const CALLING_GRACE_MS = 6000;
 
+/** Contacto tal como lo da la cuenta (sin tarjeta en la pantalla): para la ronda del celular. */
+export interface RoundEntry {
+  name: string;
+  callable: boolean;
+}
+
 export interface CallRound {
   setEnabled: (on: boolean) => void;
+  /** A quién toca llamar según estos contactos (los de la cuenta abierta), sin necesitar la lista de la pantalla. */
+  peekList: (contacts: readonly RoundEntry[]) => { position: number; round: RoundNumber } | { message: string };
+  /** Estado de cada contacto en la ronda de la cuenta abierta (el que se pinta: fuera, sin llamar, 1 o 2 veces o llamando). */
+  statusList: (contacts: readonly RoundEntry[]) => (RowStatus | 'calling')[];
+  /** Entra o sale de la ronda el contacto `index` (0…N-1) de la cuenta abierta. */
+  toggleAt: (contacts: readonly RoundEntry[], index: number) => void;
   /** Dibuja tildes, colores y barra. `heading` es el título «Contactos de emergencia». */
   paint: (contacts: RoundContact[], heading: HTMLElement | null) => void;
   /** A quién toca llamar ahora (posición 1…N) o por qué no hay nadie. No cambia nada. */
@@ -160,15 +173,23 @@ export function createCallRound({ isCalling, accountId, repaint, auto, accountNa
   let anchor: { id: string; index: number } | null = null;
   let shiftClick = false;
 
-  const stateFor = (contacts: readonly RoundContact[]): { id: string; state: RoundState } | null => {
+  const stateForList = (list: readonly RoundEntry[]): { id: string; state: RoundState } | null => {
     const id = accountId();
     if (!id) return null;
-    const synced = syncRows(
-      store.get(id),
-      contacts.map((c) => ({ name: c.name, callable: !c.button.disabled })),
-    );
+    const synced = syncRows(store.get(id), list);
     store.set(id, synced);
     return { id, state: synced };
+  };
+  const stateFor = (contacts: readonly RoundContact[]): { id: string; state: RoundState } | null =>
+    stateForList(contacts.map((c) => ({ name: c.name, callable: !c.button.disabled })));
+  const pickFrom = (current: { id: string; state: RoundState } | null): { position: number; round: RoundNumber } | { message: string } => {
+    if (!current) return { message: 'Abrí una cuenta para usar la ronda' };
+    if (current.state.rows.length === 0) return { message: 'Esta cuenta no tiene contactos para la ronda' };
+    const next = pickNext(current.state);
+    if (!next) {
+      return { message: progress(current.state).total === 0 ? 'No hay contactos tildados en la ronda' : 'Ronda terminada · «Reiniciar ronda» para empezar de nuevo' };
+    }
+    return { position: next.index + 1, round: next.round };
   };
 
   const update = (id: string, fn: (s: RoundState) => RoundState): void => {
@@ -254,6 +275,22 @@ export function createCallRound({ isCalling, accountId, repaint, auto, accountNa
         calling = null;
         clearAll();
       }
+    },
+
+    peekList(list) {
+      return pickFrom(stateForList(list));
+    },
+
+    statusList(list) {
+      const current = stateForList(list);
+      if (!current) return list.map(() => 'none' as const);
+      const callingHere = calling && calling.accountId === current.id ? calling : null;
+      return current.state.rows.map((row, index) => (callingHere?.index === index && callingHere.name === row.name ? 'calling' : rowStatus(row)));
+    },
+
+    toggleAt(list, index) {
+      const current = stateForList(list);
+      if (current) update(current.id, (s) => toggleRow(s, index));
     },
 
     paint(contacts, heading) {

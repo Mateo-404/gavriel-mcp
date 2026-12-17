@@ -587,6 +587,10 @@ function main(): void {
    * verdad arrancó (si Gavriel no dejó llamar, el contacto sigue pendiente).
    */
   // La lógica (atada a la cuenta, con cuenta regresiva y Esc) está en round-next.ts, probada sin pantalla; acá solo se conecta
+  const accountEntries = (): { name: string; callable: boolean }[] => {
+    const id = currentAccountId();
+    return (id ? [...(dataStore.account(id)?.contacts ?? [])].sort((a, b) => a.order - b.order) : []).map((c) => ({ name: c.name, callable: c.phone.trim().length > 0 }));
+  };
   const roundNav = createRoundNext({
     currentAccountId,
     modalOpen,
@@ -596,7 +600,11 @@ function main(): void {
     waitFor,
     sleep,
     toast,
-    peek: () => round.peek(findContacts().map((c) => ({ name: c.name, button: c.button, card: c.card }))),
+    // En el celular Gavriel no dibuja la lista de contactos: la ronda se arma con los de la cuenta (y llama por el menú «Otros contactos»)
+    peek: () => {
+      const listed = findContacts();
+      return listed.length > 0 ? round.peek(listed.map((c) => ({ name: c.name, button: c.button, card: c.card }))) : round.peekList(accountEntries());
+    },
     commit: (position, number) => round.commit(position, number),
     callContact: async (position) => {
       roundCalling = true;
@@ -1042,6 +1050,17 @@ function main(): void {
       callContact: (position) => void callContact(position),
       // Lo mismo que Alt+Enter: arranca la ronda o sigue con el siguiente
       roundNext: () => (roundOn() ? void roundNext() : toast('La ronda de llamados está apagada en Ajustes')),
+      // Rojo de la barra de la ronda: corta y deja la ronda donde estaba (nadie más suena hasta «Siguiente»)
+      roundStop: () => {
+        roundNav.cancelCountdown();
+        if (isCalling()) void hangUp();
+      },
+      countdown: () => roundNav.countdownActive(),
+      // Tilde de cada contacto: el mismo de la ronda de escritorio (la casilla de su tarjeta)
+      round: {
+        status: (position) => (roundOn() ? round.statusList(accountEntries())[position - 1] ?? null : null),
+        toggle: (position) => round.toggleAt(accountEntries(), position - 1),
+      },
       isCalling,
       hangUp: () => void hangUp(),
       cameras: () => miguelVideo.openCameras(),
