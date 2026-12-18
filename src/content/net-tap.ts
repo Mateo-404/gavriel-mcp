@@ -15,7 +15,7 @@ import { fault } from '../shared/fault';
 import { ATTR } from '../shared/html-attrs';
 import { TAP_EVENT, TAP_REPLAY_EVENT } from '../shared/constants';
 import { ResponseCache, isApiPath, isMutation, listTtl, sanitizeHeaders, warmPaths } from '../shared/dedupe';
-import { type LiveEntry, LiveVersions, canReuse, liveAccountOf, parseFrame } from '../shared/live-cache';
+import { type LiveEntry, LiveVersions, accountDetailOf, canReuse, canReuseAccount, liveAccountOf, parseFrame } from '../shared/live-cache';
 import { fixEmptySort } from '../shared/request-fixes';
 import { parsePending } from '../shared/event-alerts';
 import { classifyUrl, parseAccount, parseCalls } from '../shared/gavriel-data';
@@ -56,11 +56,14 @@ export function installNetTap(): void {
   let generation = 0;
   const live = new LiveVersions(); // pantalla de la cuenta: caché por evento (ver shared/live-cache.ts)
   const liveCache = new Map<string, LiveEntry>();
+  /** Fichas de cuenta (hasta ~1 MB cada una): pocas. */
+  const accountCache = new Map<string, LiveEntry>();
   const dropAll = (): void => {
     generation++;
     responses.clear();
     for (const c of lists.values()) c.clear();
     liveCache.clear();
+    accountCache.clear();
     bursts.clear();
     live.bump(null);
   };
@@ -87,7 +90,7 @@ export function installNetTap(): void {
           const frame = parseFrame(event.data);
           if (frame) live.bump(frame.accountId); // sin cuenta clara: global (todo se vuelve a pedir)
         });
-        this.addEventListener('close', () => live.bump(null));
+        this.addEventListener('close', () => live.drop());
       }
     } catch (error) {
       fault('net-socket', error); // sin caché por evento
@@ -227,6 +230,35 @@ export function installNetTap(): void {
           fault('net-tap', error);
         }
       });
+    }
+    // Ficha de la cuenta (980 KB sin comprimir): volver a abrirla la reutiliza mientras no llegue nada de esa cuenta (ver live-cache.ts)
+    const detail = url && method.toUpperCase() === 'GET' && dedupeOn() ? accountDetailOf(url) : null;
+    if (url && detail) {
+      const key = new URL(url, location.href).href;
+      const now = Date.now();
+      const stamp = live.stampAccount(detail);
+      const entry = accountCache.get(key);
+      if (canReuseAccount(entry, stamp, live.isAlive(now), now) && serve(this, url, entry!)) return;
+      const gen = generation;
+      this.addEventListener('load', () => {
+        try {
+          if (gen !== generation || this.status < 200 || this.status >= 300) return;
+          if (this.responseType !== '' && this.responseType !== 'text' && this.responseType !== 'json') return;
+          accountCache.delete(key);
+          accountCache.set(key, {
+            stamp,
+            at: Date.now(),
+            status: this.status,
+            statusText: this.statusText,
+            text: this.responseType === 'json' ? JSON.stringify(this.response) : this.responseText,
+            headers: sanitizeHeaders(this.getAllResponseHeaders()),
+          });
+          if (accountCache.size > 6) accountCache.delete(accountCache.keys().next().value as string);
+        } catch (error) {
+          fault('net-cache', error);
+        }
+      });
+      // y sigue: el segundo pedido idéntico en 10 s (más abajo) vale aunque el socket no esté
     }
     // Pantalla de la cuenta: eventos e intervención abierta se reutilizan mientras no llegue un aviso que pueda tocar esta cuenta
     const liveAccount = url && method.toUpperCase() === 'GET' && dedupeOn() ? liveAccountOf(url) : null;
