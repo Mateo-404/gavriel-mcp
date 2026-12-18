@@ -68,7 +68,9 @@ export function createMiguelLock({ accountNumber, configured, events }: Deps): M
   let painted = '';
   const paint = (): void => {
     // En el celular el título de la cuenta es el del encabezado propio (mobile-account.ts): el candado va al lado del nombre
-    const title = document.querySelector<HTMLElement>('.gv-mhead-meta > .gv-mhead-num') ?? document.querySelector<HTMLElement>(TITLE);
+    // En el celular va primero en el renglón de la clave (el número quedó a la derecha del nombre)
+    const meta = document.querySelector<HTMLElement>('.gv-mhead-meta');
+    const title = meta ?? document.querySelector<HTMLElement>(TITLE);
     if (!title || !shownFor) return void node?.remove();
     // Miguel manda; si no tiene el dato, el último evento de armado o desarmado; si tampoco, sin dato
     const byEvent = state && state !== 'unknown' ? null : lastArmEvent(events());
@@ -86,7 +88,8 @@ export function createMiguelLock({ accountNumber, configured, events }: Deps): M
       node.title = `${LOCK_TEXT[shown]} (${source})`;
       node.replaceChildren(lockIcon(shown));
     }
-    if (node.previousElementSibling !== title) title.after(node);
+    if (meta) { if (meta.firstElementChild !== node) meta.prepend(node); }
+    else if (node.previousElementSibling !== title) title.after(node);
   };
 
   const load = async (n: string): Promise<void> => {

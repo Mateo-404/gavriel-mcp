@@ -1072,8 +1072,9 @@ function main(): void {
       },
       isCalling,
       hangUp: () => void hangUp(),
-      cameras: () => miguelVideo.openCameras(),
-      hasCameras: () => miguelVideo.hasCameras(),
+      cameras: () => !mobileMq.matches && miguelVideo.openCameras(),
+      // En el celular Miguel está apagado: el ícono depende de que Gavriel tenga «Ver cámaras»
+      hasCameras: () => (mobileMq.matches ? undefined : miguelVideo.hasCameras()),
       // «Poner en observación» (celular): la misma acción de arrastrar la tarjeta a esa columna; solo con una intervención en curso
       observe: () => {
         const id = currentAccountId();
