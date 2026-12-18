@@ -55,7 +55,13 @@ interface Wanted {
 }
 
 function main(): void {
-  const root = document.documentElement;
+  // <html> se lee en vivo: en el WebView de Android este script corre antes de que exista (documentElement null) y el
+  // softphone se caía al escribir en la consola («error al cargar perfiles»)
+  const html = (): HTMLElement | null => document.documentElement;
+  const root = {
+    hasAttribute: (name: string): boolean => html()?.hasAttribute(name) ?? false,
+    getAttribute: (name: string): string | null => html()?.getAttribute(name) ?? null,
+  };
 
   // Lectura pasiva de las respuestas que la página ya recibe (llamadas y cuenta): ver net-tap.ts
   installNetTap();
@@ -263,14 +269,24 @@ function main(): void {
   };
 
   // Cambios desde el popup (interruptor general, lista de sonidos o volúmenes)
-  new MutationObserver(() => {
+  const watch = (): void => {
+    const el = html();
+    if (!el) {
+      addEventListener('DOMContentLoaded', watch, { once: true });
+      return;
+    }
     readMuted();
     readVolumes();
-    recheckAll();
-  }).observe(root, {
-    attributes: true,
-    attributeFilter: [MUTE_ATTR, MUTED_SOUNDS_ATTR, SOUND_VOLUMES_ATTR],
-  });
+    new MutationObserver(() => {
+      readMuted();
+      readVolumes();
+      recheckAll();
+    }).observe(el, {
+      attributes: true,
+      attributeFilter: [MUTE_ATTR, MUTED_SOUNDS_ATTR, SOUND_VOLUMES_ATTR],
+    });
+  };
+  watch();
 }
 
 if (!window.__gavrielMute) {
