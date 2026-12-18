@@ -44,7 +44,7 @@ export function verifyBudget(dist = 'dist', gz: (data: Uint8Array) => number = (
   }
   if (existsSync(dist)) {
     const total = walk(dist)
-      .filter((f) => f.endsWith('.js'))
+      .filter((f) => f.endsWith('.js') && !f.endsWith('miguel-mobile.js')) // solo lo carga la app del celular, nunca Chrome
       .reduce((sum, f) => sum + gz(readFileSync(f)), 0);
     if (total > TOTAL_JS_BUDGET) problems.push(`el JS total pesa ${kb(total)} en gzip y el tope es ${kb(TOTAL_JS_BUDGET)}`);
   }
