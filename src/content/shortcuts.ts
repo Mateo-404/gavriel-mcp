@@ -1091,10 +1091,10 @@ function main(): void {
       // Celular: el ícono siempre (sin clave de Miguel es el camino para cargarla)
       hasCameras: () => (mobileMq.matches ? undefined : miguelVideo.hasCameras()),
       // «Poner en observación» (celular): la misma acción de arrastrar la tarjeta a esa columna; solo con una intervención en curso
-      observe: () => {
+      observe: (comment) => {
         const id = currentAccountId();
         if (!id) return;
-        void observeAccount(createActionCaller(), { id, number: '', name: dataStore.account(id)?.name ?? '' }).then((result) => {
+        void observeAccount(createActionCaller(), { id, number: '', name: dataStore.account(id)?.name ?? '' }, comment).then((result) => {
           if (result !== true) return toast(result);
           closeWheel.close();
           toast('Pasada a observación');

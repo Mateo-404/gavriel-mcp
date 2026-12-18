@@ -37,7 +37,7 @@ export interface MobileAccountDeps {
   /** ¿Esta cuenta tiene video? Sin cámaras no se dibuja el ícono. */
   hasCameras?: () => boolean | undefined;
   /** «Poner en observación» (en la rueda de cierre): la intervención pasa a observación sin cerrarse. */
-  observe?: () => void;
+  observe?: (comment: string) => void;
   whatsapp: () => void;
   close: () => void;
   toast: (message: string) => void;
@@ -422,6 +422,42 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
 
   // ---- Barra de abajo: WhatsApp · CERRAR · Llamar ----
   const openOtherClose = (): void => press('Cerrar intervención', 'No hay una intervención abierta');
+  /** Motivo de la observación (Gavriel lo pide: «Comentario *»). Ventana propia, fuera de la rueda. */
+  const askObservation = (): void => {
+    doc.querySelector('.gv-mobs')?.remove();
+    const back = el('div', 'gv-mobs');
+    const card = el('div', 'gv-mobs-card');
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    card.setAttribute('aria-label', 'Poner en observación');
+    const text = doc.createElement('textarea');
+    text.className = 'gv-mobs-text';
+    text.rows = 4;
+    text.maxLength = 2000;
+    text.placeholder = 'Motivo de la observación…';
+    const ok = el('button', 'gv-mobs-ok', 'Confirmar');
+    ok.type = 'button';
+    ok.disabled = true;
+    const cancel = el('button', 'gv-mobs-cancel', 'Cancelar');
+    cancel.type = 'button';
+    const done = (): void => back.remove();
+    text.addEventListener('input', () => (ok.disabled = text.value.trim() === ''));
+    ok.addEventListener('click', () => {
+      const comment = text.value.trim();
+      if (!comment) return;
+      done();
+      deps.observe?.(comment);
+    });
+    cancel.addEventListener('click', done);
+    back.addEventListener('click', (e) => e.target === back && done());
+    const row = el('div', 'gv-mobs-row');
+    row.append(cancel, ok);
+    card.append(el('h2', 'gv-mobs-title', 'Poner en observación'), el('p', 'gv-mobs-hint', 'La intervención queda abierta, en observación. El motivo se guarda en la actividad.'), text, row);
+    back.append(card);
+    doc.body.append(back);
+    text.focus();
+  };
+
   const buildClose = (): HTMLButtonElement => {
     const b = button('gv-mbar-btn is-close', 'Cerrar', ICONS.close, () => {}, 'Cerrar intervención: tocar = plantillas, mantener = escribir la resolución');
     let timer = 0;
@@ -453,7 +489,10 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
         if (deps.observe) {
           const obs = el('button', 'gv-wheel-other gv-wheel-observe', 'Poner en observación');
           obs.type = 'button';
-          obs.addEventListener('click', () => deps.observe!());
+          obs.addEventListener('click', () => {
+            doc.querySelector<HTMLElement>('.gv-wheel')?.click(); // cierra la rueda: sus teclas cierran la cuenta al instante
+            askObservation();
+          });
           extra.append(obs);
         }
         extra.append(other);
