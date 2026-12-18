@@ -20,6 +20,7 @@
  * durante 1,5 s, y no llama mientras hay un menú o diálogo modal abierto ni si ya hay una llamada en curso.
  */
 import { asRecord } from '../shared/schema';
+import { installMiguelKeyMenu } from './miguel-key-menu';
 import { ATTR } from '../shared/html-attrs';
 import { type KeyCommand, classifyKey, keyOf } from '../shared/key-map';
 import { CUSTOM_KEYS_KEY, type CustomKeys, bindingOfMouse, customActionFor, needsOutsideField, resolveKey, sanitizeCustomKeys, ACTIONS } from '../shared/custom-keys';
@@ -301,6 +302,7 @@ function main(): void {
   // En el celular, de Miguel solo las cámaras (por el intermediario de la app); ni pestaña ni mensajería
   const phone = matchMedia(MOBILE_QUERY).matches;
   miguelVideo.setEnabled(true);
+  if (phone) installMiguelKeyMenu();
   miguelAccount.setEnabled(!phone);
   miguelChat.setEnabled(!phone);
   const indexFeature = createIndexFeature({ sip, repaint: () => schedule() });
