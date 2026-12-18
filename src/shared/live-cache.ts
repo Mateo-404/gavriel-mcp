@@ -56,7 +56,30 @@ export function liveAccountOf(url: string): string | null {
   }
 }
 
+/**
+ * Ficha de la cuenta (`GET /api/accounts/<id>`): medido el 18/12/2026 en el celular, 980 KB SIN comprimir (el 96 % es
+ * `interventions`, el historial completo: 828 en una cuenta) y 4 s por red; la pantalla entera espera a que llegue.
+ * Volver a abrir la misma cuenta la reutiliza hasta 3 min si no llegó ningún aviso del socket DE ESA CUENTA, el socket
+ * sigue vivo y no hubo escrituras (net-tap.ts las borra todas). Los avisos sin cuenta no la invalidan: hablan de eventos,
+ * no de la ficha.
+ */
+export const ACCOUNT_MAX_AGE_MS = 180_000;
+
+/** Id de la ficha de una cuenta (`/api/accounts/<id>`, sin consulta), o null. */
+export function accountDetailOf(url: string): string | null {
+  try {
+    const u = new URL(url, 'https://app.gavriel.com.ar');
+    if (u.origin !== 'https://app.gavriel.com.ar' || u.search) return null;
+    const m = /^\/api\/accounts\/((?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{1,64})$/.exec(u.pathname);
+    return m ? m[1]! : null;
+  } catch {
+    return null;
+  }
+}
+
 export class LiveVersions {
+  /** Cortes del socket: mientras estuvo caído pudo perderse cualquier aviso. */
+  private drops = 0;
   private global = 0;
   private per = new Map<string, number>();
   private lastFrameAt = -Infinity;
@@ -72,6 +95,17 @@ export class LiveVersions {
     return now - this.lastFrameAt < SOCKET_ALIVE_MS;
   }
 
+  /** El socket se cerró: nada guardado sirve. */
+  drop(): void {
+    this.drops++;
+    this.bump(null);
+  }
+
+  /** Huella de la ficha de una cuenta: cambia con avisos de esa cuenta o un corte del socket (no con avisos sin cuenta). */
+  stampAccount(accountId: string): string {
+    return `${this.drops}:${this.per.get(accountId) ?? 0}`;
+  }
+
   bump(accountId: string | null): void {
     this.total++;
     if (!accountId) {
@@ -79,7 +113,7 @@ export class LiveVersions {
       return;
     }
     this.per.set(accountId, (this.per.get(accountId) ?? 0) + 1);
-    if (this.per.size > 5000) this.per.clear(), this.global++; // tope: si se vacía, todo vuelve a pedirse
+    if (this.per.size > 5000) this.per.clear(), this.global++, this.drops++; // tope: si se vacía, todo vuelve a pedirse
   }
 
   /** Huella de todo el socket: cambia con CUALQUIER aviso (de cualquier cuenta o sin cuenta). */
@@ -104,4 +138,8 @@ export interface LiveEntry {
 
 export function canReuse(entry: LiveEntry | undefined, currentStamp: string, socketAlive: boolean, now: number): boolean {
   return !!entry && socketAlive && entry.stamp === currentStamp && now - entry.at < LIVE_MAX_AGE_MS;
+}
+
+export function canReuseAccount(entry: LiveEntry | undefined, currentStamp: string, socketAlive: boolean, now: number): boolean {
+  return !!entry && socketAlive && entry.stamp === currentStamp && now - entry.at < ACCOUNT_MAX_AGE_MS;
 }
