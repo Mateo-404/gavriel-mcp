@@ -35,7 +35,7 @@ export interface MobileAccountDeps {
   hangUp: () => void;
   cameras: () => boolean;
   /** ¿Esta cuenta tiene video? Sin cámaras no se dibuja el ícono. */
-  hasCameras?: () => boolean;
+  hasCameras?: () => boolean | undefined;
   /** «Poner en observación» (en la rueda de cierre): la intervención pasa a observación sin cerrarse. */
   observe?: () => void;
   whatsapp: () => void;
@@ -516,10 +516,10 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     top.append(button('gv-mhead-icon', '', ICONS.back, () => press('Volver a panel', 'Volver: no está en esta pantalla'), 'Volver al panel'));
     const info = el('div', 'gv-mhead-info');
     const name = el('h2', 'gv-mhead-name');
-    name.append(el('span', '', account?.name ?? ''));
+    // El número va al final del renglón del nombre, a la derecha; si no entra, baja al renglón de la clave (también a la derecha)
+    name.append(el('span', 'gv-mhead-title', account?.name ?? ''), el('span', 'gv-mhead-num', account?.accountNumber ?? ''));
     // Número y candado van juntos (nunca el candado solo en un renglón): el candado entra en este grupo (miguel-lock.ts)
     const meta = el('span', 'gv-mhead-meta');
-    meta.append(el('span', 'gv-mhead-num', account?.accountNumber ?? ''));
     // Abajo del nombre, una línea de estado: número · candado · dirección
     const where = [account?.address, account?.city].filter(Boolean).join(', ');
     const line2 = el('div', 'gv-mhead-addr');
@@ -571,6 +571,12 @@ export function installMobileAccount(deps: MobileAccountDeps, win: Window = wind
     back.addEventListener('click', () => go('cuenta'));
     sub.append(back, el('span', 'gv-msub-title'));
     box.append(top, tabs, sub);
+    // Si el número no entra en el renglón del nombre, baja al de la clave (a la derecha), no a un renglón propio
+    win.requestAnimationFrame(() => {
+      const num = name.querySelector<HTMLElement>('.gv-mhead-num');
+      const title = name.firstElementChild as HTMLElement | null;
+      if (num && title && num.offsetTop > title.offsetTop + 4) line2.append(num);
+    });
     return box;
   };
   const paintTabs = (): void => {
