@@ -145,12 +145,12 @@ export const isClosable = (s: { kind: AccountKind }): boolean => s.kind !== 'err
  * Pasa la intervención abierta de la cuenta a «En observación» (sin cerrarla). Solo si ya está «En intervención»: lee su
  * intervención, comprueba que sea la misma y hace un único PATCH. Devuelve true o el motivo para el aviso.
  */
-export async function observeAccount(call: ActionCall, account: SelectedAccount): Promise<true | string> {
+export async function observeAccount(call: ActionCall, account: SelectedAccount, comment?: string): Promise<true | string> {
   const [status] = await inspectAccounts(call, [account]);
   if (!status || status.kind === 'error') return status?.detail ?? 'No se pudo revisar la cuenta';
   if (status.kind === 'observacion') return 'La cuenta ya está en observación';
   if (status.kind !== 'activa' || !status.openId) return 'Tomá la cuenta primero: solo se pasa a observación una intervención en curso';
-  const reply = await call({ method: 'PATCH', path: closePath(status.openId), body: { currentStatus: 'observation' } });
+  const reply = await call({ method: 'PATCH', path: closePath(status.openId), body: comment?.trim() ? { currentStatus: 'observation', observationComment: comment.trim() } : { currentStatus: 'observation' } });
   return ok(reply) ? true : `No se pudo pasar a observación (${errorText(reply)})`;
 }
 
