@@ -19,6 +19,7 @@
  * Seguridad: ignora teclas repetidas, AltGr (Ctrl+Alt en Windows), combinaciones con Shift/Meta, bloquea llamadas dobles
  * durante 1,5 s, y no llama mientras hay un menú o diálogo modal abierto ni si ya hay una llamada en curso.
  */
+import { asRecord } from '../shared/schema';
 import { ATTR } from '../shared/html-attrs';
 import { type KeyCommand, classifyKey, keyOf } from '../shared/key-map';
 import { CUSTOM_KEYS_KEY, type CustomKeys, bindingOfMouse, customActionFor, needsOutsideField, resolveKey, sanitizeCustomKeys, ACTIONS } from '../shared/custom-keys';
@@ -254,6 +255,9 @@ function main(): void {
   // Miguel (issues #40–#42): sin clave cargada en Ajustes › Miguel no aparece nada
   // Tras recargar la extensión, chrome.storage tira de forma sincrónica («Extension context invalidated»).
   const miguelConfigured = async (): Promise<boolean> => {
+    // App del celular: lo dice la app (hay clave en su intermediario nativo); la clave nunca está en la página
+    const proxy = asRecord((globalThis as { __gvMiguel?: unknown }).__gvMiguel);
+    if (proxy) return proxy.ready === true;
     try {
       return isMiguelKey((await chrome.storage.local.get(MIGUEL_KEY))[MIGUEL_KEY]);
     } catch {
@@ -294,9 +298,9 @@ function main(): void {
       return id ? dataStore.events(id) : [];
     },
   }).setEnabled(true);
-  // En el celular no hay Miguel (la app no tiene el fondo que habla con su API): ni video, ni pestaña, ni mensajería, ni pedidos
+  // En el celular, de Miguel solo las cámaras (por el intermediario de la app); ni pestaña ni mensajería
   const phone = matchMedia(MOBILE_QUERY).matches;
-  miguelVideo.setEnabled(!phone);
+  miguelVideo.setEnabled(true);
   miguelAccount.setEnabled(!phone);
   miguelChat.setEnabled(!phone);
   const indexFeature = createIndexFeature({ sip, repaint: () => schedule() });
@@ -1072,8 +1076,17 @@ function main(): void {
       },
       isCalling,
       hangUp: () => void hangUp(),
-      cameras: () => !mobileMq.matches && miguelVideo.openCameras(),
-      // En el celular Miguel está apagado: el ícono depende de que Gavriel tenga «Ver cámaras»
+      cameras: () => {
+        // Celular sin clave de Miguel: la app pide la clave en su ventana nativa (la página nunca la ve)
+        const proxy = asRecord((globalThis as { __gvMiguel?: unknown }).__gvMiguel);
+        const host = (globalThis as { ReactNativeWebView?: { postMessage: (m: string) => void } }).ReactNativeWebView;
+        if (proxy && proxy.ready !== true && host) {
+          host.postMessage(JSON.stringify({ type: 'miguel-setup' }));
+          return true;
+        }
+        return miguelVideo.openCameras();
+      },
+      // Celular: el ícono siempre (sin clave de Miguel es el camino para cargarla)
       hasCameras: () => (mobileMq.matches ? undefined : miguelVideo.hasCameras()),
       // «Poner en observación» (celular): la misma acción de arrastrar la tarjeta a esa columna; solo con una intervención en curso
       observe: () => {

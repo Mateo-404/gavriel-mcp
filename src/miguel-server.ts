@@ -33,7 +33,16 @@ const SUSTAINED_GAP_MS = 1000;
 export const MAX_STREAMS = 16;
 const fromExtension = (sender: chrome.runtime.MessageSender): boolean => sender.id === chrome.runtime.id && (sender.url ?? '').startsWith(chrome.runtime.getURL(''));
 
+/** App del celular (miguel-mobile.ts): el intermediario nativo en 127.0.0.1 pone la clave; acá solo va el secreto de la ejecución. */
+let mobile: { bases: readonly string[]; secret: string } | null = null;
+let nextBase = 0;
+export function useMobileProxy(proxy: { bases: readonly string[]; secret: string }): void {
+  mobile = proxy;
+}
+
 async function config(): Promise<{ base: string; key: string } | null> {
+  // Varios puertos: el navegador abre como mucho 6 conexiones por puerto y la pared puede pedir 16 cámaras a la vez
+  if (mobile) return { base: mobile.bases[nextBase++ % mobile.bases.length] ?? '', key: mobile.secret };
   const got = await chrome.storage.local.get([MIGUEL_KEY, MIGUEL_URL]);
   const key = got[MIGUEL_KEY];
   const base = normalizeBase(got[MIGUEL_URL] ?? DEFAULT_MIGUEL_URL);
