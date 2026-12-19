@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { LIVE_MAX_AGE_MS, LiveVersions, SOCKET_ALIVE_MS, canReuse, liveAccountOf, parseFrame } from '../src/shared/live-cache';
+import { ACCOUNT_MAX_AGE_MS, LIVE_MAX_AGE_MS, LiveVersions, SOCKET_ALIVE_MS, STORM_MAX_AGE_MS, STORM_NOTICES, STORM_WINDOW_MS, accountDetailOf, canReuse, canReuseAccount, liveAccountOf, parseFrame } from '../src/shared/live-cache';
 
 describe('avisos del socket', () => {
   test('lee el nombre y la cuenta de los formatos reales', () => {
@@ -53,5 +53,69 @@ describe('reutilizar solo si nada pudo cambiar', () => {
     expect(canReuse(entry(v.stamp('A1'), 1000), v.stamp('A1'), v.isAlive(1000 + SOCKET_ALIVE_MS), 1000 + SOCKET_ALIVE_MS)).toBe(false);
     expect(canReuse(entry(v.stamp('A1'), 0), v.stamp('A1'), true, LIVE_MAX_AGE_MS)).toBe(false);
     expect(canReuse(undefined, v.stamp('A1'), true, 1)).toBe(false);
+  });
+});
+
+describe('ficha de la cuenta', () => {
+  test('solo /api/accounts/<id con dígitos>, sin consulta ni subrutas', () => {
+    expect(accountDetailOf('/api/accounts/cl08cs7prs6mduexna7')).toBe('cl08cs7prs6mduexna7');
+    expect(accountDetailOf('https://app.gavriel.com.ar/api/accounts/abc123')).toBe('abc123');
+    expect(accountDetailOf('/api/accounts/map-markers')).toBeNull();
+    expect(accountDetailOf('/api/accounts/technical-companies')).toBeNull();
+    expect(accountDetailOf('/api/accounts/abc123?x=1')).toBeNull();
+    expect(accountDetailOf('/api/accounts/abc123/contact')).toBeNull();
+    expect(accountDetailOf('/api/accounts?limit=100')).toBeNull();
+    expect(accountDetailOf('https://otro.com/api/accounts/abc123')).toBeNull();
+  });
+
+  test('avisos sin cuenta o de otra cuenta no la invalidan; uno de esa cuenta, un corte o el tiempo sí', () => {
+    const v = new LiveVersions();
+    v.alive(0);
+    const entry = { stamp: v.stampAccount('a1'), at: 0, status: 200, statusText: 'OK', text: '{}', headers: '' };
+    v.bump(null);
+    v.bump('b2');
+    expect(canReuseAccount(entry, v.stampAccount('a1'), true, 1000)).toBe(true);
+    expect(canReuseAccount(entry, v.stampAccount('a1'), false, 1000)).toBe(false); // socket caído
+    expect(canReuseAccount(entry, v.stampAccount('a1'), true, ACCOUNT_MAX_AGE_MS)).toBe(false);
+    v.bump('a1');
+    expect(canReuseAccount(entry, v.stampAccount('a1'), true, 1000)).toBe(false);
+    const again = { ...entry, stamp: v.stampAccount('a1') };
+    v.drop();
+    expect(canReuseAccount(again, v.stampAccount('a1'), true, 1000)).toBe(false);
+  });
+});
+
+describe("tormenta de eventos de una cuenta", () => {
+  const entry = (stamp: string, at = 0) => ({ stamp, at, status: 200, statusText: "OK", text: "[]", headers: "" });
+
+  test('tormenta de una cuenta: la copia de menos de 4 s se reutiliza aunque lleguen avisos propios', () => {
+    const v = new LiveVersions();
+    v.alive(0);
+    const s = v.stamp('A1');
+    for (let i = 0; i < STORM_NOTICES; i++) v.bump('A1', 100 * i);
+    const now = 1000;
+    expect(v.isStorm('A1', now)).toBe(true);
+    expect(canReuse(entry(s, 0), v.stamp('A1'), true, now, false)).toBe(false); // sin tormenta, un aviso propio invalida
+    expect(canReuse(entry(s, 0), v.stamp('A1'), true, now, true)).toBe(true);
+    expect(canReuse(entry(s, 0), v.stamp('A1'), true, STORM_MAX_AGE_MS, true)).toBe(false); // a los 4 s se pide de verdad
+    expect(v.isStorm('B2', now)).toBe(false); // otra cuenta: no
+  });
+
+  test('en tormenta, un aviso SIN cuenta o una reconexión siguen invalidando al instante', () => {
+    const v = new LiveVersions();
+    v.alive(0);
+    const s = v.stamp('A1');
+    for (let i = 0; i < STORM_NOTICES; i++) v.bump('A1', 100 * i);
+    v.bump(null, 600);
+    expect(canReuse(entry(s, 0), v.stamp('A1'), true, 700, true)).toBe(false);
+  });
+
+  test('la tormenta se apaga sola cuando pasa la ventana', () => {
+    const v = new LiveVersions();
+    for (let i = 0; i < STORM_NOTICES; i++) v.bump('A1', 100 * i);
+    expect(v.isStorm('A1', 1000)).toBe(true);
+    expect(v.isStorm('A1', 100 * STORM_NOTICES + STORM_WINDOW_MS)).toBe(false);
+    v.bump('A1', 20_000); // un aviso suelto después de la calma no la reactiva
+    expect(v.isStorm('A1', 20_000)).toBe(false);
   });
 });

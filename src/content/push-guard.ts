@@ -21,7 +21,7 @@ export interface PushEnv {
 }
 
 export function installPushGuard(
-  root: Element,
+  root: Pick<Element, 'hasAttribute'>,
   env: PushEnv = {
     proto: typeof PushManager === 'undefined' ? undefined : (PushManager.prototype as unknown as PushEnv['proto']),
     workers: typeof navigator === 'undefined' ? undefined : navigator.serviceWorker,

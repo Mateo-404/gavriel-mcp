@@ -15,6 +15,17 @@ import { asRecord } from './schema';
 export const LIVE_MAX_AGE_MS = 60_000;
 export const SOCKET_ALIVE_MS = 35_000;
 
+/**
+ * Tormenta de eventos (19/12/2026, cuenta «gran tortola»): un sensor que repite E130/R130 cada 1 a 2 s manda un aviso del socket
+ * por evento y, como cada aviso invalida la copia de ESA cuenta, Gavriel vuelve a pedir y a dibujar todos los eventos (y la
+ * intervención abierta) sin parar: la pantalla nunca termina de cargar. Con `STORM_NOTICES` avisos de la cuenta en
+ * `STORM_WINDOW_MS` se tolera una copia de hasta `STORM_MAX_AGE_MS` (la lista se refresca a lo sumo cada 4 s). Los avisos sin
+ * cuenta, los cortes del socket y las escrituras siguen invalidando al instante.
+ */
+export const STORM_NOTICES = 5;
+export const STORM_WINDOW_MS = 10_000;
+export const STORM_MAX_AGE_MS = 4_000;
+
 /** Aviso de socket.io v4 (`42["nombre",{…}]`, con espacio de nombres o número de respuesta opcionales). */
 export function parseFrame(data: unknown): { name: string; accountId: string | null } | null {
   if (typeof data !== 'string' || !data.startsWith('42') || data.length > 200_000) return null;
@@ -56,9 +67,34 @@ export function liveAccountOf(url: string): string | null {
   }
 }
 
+/**
+ * Ficha de la cuenta (`GET /api/accounts/<id>`): medido el 18/12/2026 en el celular, 980 KB SIN comprimir (el 96 % es
+ * `interventions`, el historial completo: 828 en una cuenta) y 4 s por red; la pantalla entera espera a que llegue.
+ * Volver a abrir la misma cuenta la reutiliza hasta 3 min si no llegó ningún aviso del socket DE ESA CUENTA, el socket
+ * sigue vivo y no hubo escrituras (net-tap.ts las borra todas). Los avisos sin cuenta no la invalidan: hablan de eventos,
+ * no de la ficha.
+ */
+export const ACCOUNT_MAX_AGE_MS = 180_000;
+
+/** Id de la ficha de una cuenta (`/api/accounts/<id>`, sin consulta), o null. */
+export function accountDetailOf(url: string): string | null {
+  try {
+    const u = new URL(url, 'https://app.gavriel.com.ar');
+    if (u.origin !== 'https://app.gavriel.com.ar' || u.search) return null;
+    const m = /^\/api\/accounts\/((?=[A-Za-z_-]*\d)[A-Za-z0-9_-]{1,64})$/.exec(u.pathname);
+    return m ? m[1]! : null;
+  } catch {
+    return null;
+  }
+}
+
 export class LiveVersions {
+  /** Cortes del socket: mientras estuvo caído pudo perderse cualquier aviso. */
+  private drops = 0;
   private global = 0;
   private per = new Map<string, number>();
+  /** Instantes de los últimos avisos de cada cuenta (solo los de la ventana de tormenta). */
+  private recent = new Map<string, number[]>();
   private lastFrameAt = -Infinity;
   /** Avisos recibidos en total (cualquier cuenta): la huella de stampAll(), en O(1). */
   private total = 0;
@@ -72,14 +108,38 @@ export class LiveVersions {
     return now - this.lastFrameAt < SOCKET_ALIVE_MS;
   }
 
-  bump(accountId: string | null): void {
+  /** El socket se cerró: nada guardado sirve. */
+  drop(): void {
+    this.drops++;
+    this.bump(null);
+  }
+
+  /** Huella de la ficha de una cuenta: cambia con avisos de esa cuenta o un corte del socket (no con avisos sin cuenta). */
+  stampAccount(accountId: string): string {
+    return `${this.drops}:${this.per.get(accountId) ?? 0}`;
+  }
+
+  bump(accountId: string | null, now = 0): void {
     this.total++;
     if (!accountId) {
       this.global++;
       return;
     }
     this.per.set(accountId, (this.per.get(accountId) ?? 0) + 1);
-    if (this.per.size > 5000) this.per.clear(), this.global++; // tope: si se vacía, todo vuelve a pedirse
+    const times = this.recent.get(accountId) ?? [];
+    times.push(now);
+    while (times.length && now - times[0]! > STORM_WINDOW_MS) times.shift();
+    this.recent.set(accountId, times);
+    if (this.per.size > 5000) this.per.clear(), this.recent.clear(), this.global++, this.drops++; // tope: si se vacía, todo vuelve a pedirse
+  }
+
+  /** ¿Esta cuenta está en tormenta (muchos avisos propios en pocos segundos)? */
+  isStorm(accountId: string, now: number): boolean {
+    const times = this.recent.get(accountId);
+    if (!times) return false;
+    let n = 0;
+    for (const t of times) if (now - t <= STORM_WINDOW_MS) n++;
+    return n >= STORM_NOTICES;
   }
 
   /** Huella de todo el socket: cambia con CUALQUIER aviso (de cualquier cuenta o sin cuenta). */
@@ -102,6 +162,14 @@ export interface LiveEntry {
   headers: string;
 }
 
-export function canReuse(entry: LiveEntry | undefined, currentStamp: string, socketAlive: boolean, now: number): boolean {
-  return !!entry && socketAlive && entry.stamp === currentStamp && now - entry.at < LIVE_MAX_AGE_MS;
+export function canReuse(entry: LiveEntry | undefined, currentStamp: string, socketAlive: boolean, now: number, storm = false): boolean {
+  if (!entry || !socketAlive) return false;
+  if (entry.stamp === currentStamp) return now - entry.at < LIVE_MAX_AGE_MS;
+  // Tormenta: se aceptan avisos propios nuevos (mismo global = ni reconexión ni avisos sin cuenta) con la copia de pocos segundos
+  const globalOf = (stamp: string): string => stamp.slice(0, stamp.indexOf(':'));
+  return storm && globalOf(entry.stamp) === globalOf(currentStamp) && now - entry.at < STORM_MAX_AGE_MS;
+}
+
+export function canReuseAccount(entry: LiveEntry | undefined, currentStamp: string, socketAlive: boolean, now: number): boolean {
+  return !!entry && socketAlive && entry.stamp === currentStamp && now - entry.at < ACCOUNT_MAX_AGE_MS;
 }
