@@ -1,6 +1,6 @@
 {
   "name": "gavriel-tools",
-  "version": "0.124.0",
+  "version": "0.125.0",
   "private": true,
   "description": "Extensión de navegador con herramientas extra para Gavriel (silenciar sonidos del panel, atajos de teclado).",
   "type": "module",
@@ -24,16 +24,16 @@
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "^21.0.4",
-    "@types/bun": "^1.4.5",
+    "@types/bun": "1.5.0",
     "@types/chrome": "^0.3.10",
     "axios": "1.22.0",
-    "bun": "^1.4.5",
-    "fast-check": "^4.11.0",
+    "bun": "1.5.0",
+    "fast-check": "^5.0.1",
     "lightningcss": "^1.33.0",
     "oxlint": "^1.98.0",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "terser": "^5.51.4",
-    "typescript": "^7.0.2"
+    "typescript": "7.1.2"
   }
 }

@@ -571,6 +571,24 @@ html[data-gv-lite] .monitoring-panel .animate-pulse {
   animation: none !important;
 }
 
+/* «Cargar más eventos» automático (auto-more.ts): sin botón, un indicador que gira mientras haya más */
+[data-gv-auto-more] > button { display: none !important; }
+[data-gv-auto-more]::after {
+  content: "";
+  display: block;
+  width: 22px;
+  height: 22px;
+  margin: 10px auto;
+  border-radius: 50%;
+  border: 3px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-top-color: currentColor;
+  animation: gv-more-spin 0.8s linear infinite;
+}
+@keyframes gv-more-spin { to { transform: rotate(360deg); } }
+/* Es un indicador de carga: sigue girando aunque las animaciones estén apagadas */
+html[data-gv-noanim] [data-gv-auto-more][data-gv-auto-more]::after { animation-duration: 0.8s !important; animation-iteration-count: infinite !important; }
+@media (prefers-reduced-motion: reduce) { [data-gv-auto-more]::after { animation-duration: 2s; } }
+
 /* Apagar todas las animaciones y transiciones CSS de Gavriel (Ajustes). Los indicadores de carga se conservan. */
 html[data-gv-noanim] :not(.gv-mascot, .gv-mascot *),
 html[data-gv-noanim] :not(.gv-mascot, .gv-mascot *)::before,
@@ -1096,6 +1114,7 @@ html[data-gv-keys]::highlight(gv-key-value) { color: #fff; }
 /* Tipografía Atkinson Hyperlegible Next (o Inter o IBM Plex Sans, a elección; la hoja @font-face se inyecta solo con el ajuste prendido; ver fonts.ts) y blanco suave:
    #e6e6e6 en vez de #f7f7f7 baja el contraste de 15:1 a ≈13:1 sin perder legibilidad ni dejar de pasar AAA */
 
+
 /* ===== Estilo «Comodidad» (Opciones › Panel de monitoreo): para muchas horas seguidas =====
    Se apaga con el interruptor: el atributo data-gv-comfort deja de estar y todo vuelve a como era. */
 html.dark[data-gv-comfort] {
@@ -1122,4 +1141,5 @@ html[data-gv-comfort][data-gv-comfort-size="xl"] .monitoring-panel-event-card,
 html[data-gv-comfort][data-gv-comfort-size="xl"] .account-analysis-event-item { zoom: 1.14; }
 html[data-gv-comfort][data-gv-comfort-size="m"] .monitoring-panel-event-card,
 html[data-gv-comfort][data-gv-comfort-size="m"] .account-analysis-event-item { zoom: 1; }
+
 

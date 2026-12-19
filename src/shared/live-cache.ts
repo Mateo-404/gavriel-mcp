@@ -20,7 +20,8 @@ export const SOCKET_ALIVE_MS = 35_000;
  * por evento y, como cada aviso invalida la copia de ESA cuenta, Gavriel vuelve a pedir y a dibujar todos los eventos (y la
  * intervención abierta) sin parar: la pantalla nunca termina de cargar. Con `STORM_NOTICES` avisos de la cuenta en
  * `STORM_WINDOW_MS` se tolera una copia de hasta `STORM_MAX_AGE_MS` (la lista se refresca a lo sumo cada 4 s). Los avisos sin
- * cuenta, los cortes del socket y las escrituras siguen invalidando al instante.
+ * cuenta (`pending-events-update` llega con CADA evento y no dice de qué cuenta es) tampoco la invalidan durante la tormenta; los
+ * cortes del socket y las escrituras siguen invalidando al instante (vacían toda la caché).
  */
 export const STORM_NOTICES = 5;
 export const STORM_WINDOW_MS = 10_000;
@@ -149,7 +150,7 @@ export class LiveVersions {
 
   /** Huella del estado de una cuenta: cambia si llegó algo de esa cuenta o algo sin cuenta. */
   stamp(accountId: string): string {
-    return `${this.global}:${this.per.get(accountId) ?? 0}`;
+    return `${this.drops}:${this.global}:${this.per.get(accountId) ?? 0}`;
   }
 }
 
@@ -165,9 +166,10 @@ export interface LiveEntry {
 export function canReuse(entry: LiveEntry | undefined, currentStamp: string, socketAlive: boolean, now: number, storm = false): boolean {
   if (!entry || !socketAlive) return false;
   if (entry.stamp === currentStamp) return now - entry.at < LIVE_MAX_AGE_MS;
-  // Tormenta: se aceptan avisos propios nuevos (mismo global = ni reconexión ni avisos sin cuenta) con la copia de pocos segundos
-  const globalOf = (stamp: string): string => stamp.slice(0, stamp.indexOf(':'));
-  return storm && globalOf(entry.stamp) === globalOf(currentStamp) && now - entry.at < STORM_MAX_AGE_MS;
+  // Tormenta: se aceptan avisos nuevos (de la cuenta o sin cuenta) con una copia de pocos segundos, salvo que el socket se haya
+  // cortado desde que se pidió (primer tramo de la huella)
+  const dropsOf = (stamp: string): string => stamp.slice(0, stamp.indexOf(':'));
+  return storm && dropsOf(entry.stamp) === dropsOf(currentStamp) && now - entry.at < STORM_MAX_AGE_MS;
 }
 
 export function canReuseAccount(entry: LiveEntry | undefined, currentStamp: string, socketAlive: boolean, now: number): boolean {

@@ -15,6 +15,7 @@ import { fault } from '../shared/fault';
 import { ATTR } from '../shared/html-attrs';
 import { TAP_EVENT, TAP_REPLAY_EVENT } from '../shared/constants';
 import { ResponseCache, isApiPath, isMutation, listTtl, sanitizeHeaders, warmPaths } from '../shared/dedupe';
+import { DEFAULT_EVENTS_TEMPLATE, PREFETCH_GAP_MS, PrefetchPlan, eventsTemplateOf, prefetchPaths, rankPending } from '../shared/account-prefetch';
 import { type LiveEntry, LiveVersions, accountDetailOf, canReuse, canReuseAccount, liveAccountOf, parseFrame } from '../shared/live-cache';
 import { fixEmptySort } from '../shared/request-fixes';
 import { parsePending } from '../shared/event-alerts';
@@ -30,6 +31,8 @@ declare global {
     __gvAuth?: string | undefined;
     __gvAborted?: boolean;
     __gvNoWait?: boolean;
+    /** Precarga de la extensión (no enseña el molde de la URL de eventos). */
+    __gvWarm?: boolean;
   }
 }
 
@@ -54,6 +57,7 @@ export function installNetTap(): void {
   };
   // Cada escritura sube la generación: una respuesta que salió antes de la escritura no se guarda (traería datos viejos)
   let generation = 0;
+  let eventsTemplate = DEFAULT_EVENTS_TEMPLATE;
   const live = new LiveVersions(); // pantalla de la cuenta: caché por evento (ver shared/live-cache.ts)
   const liveCache = new Map<string, LiveEntry>();
   /** Fichas de cuenta (hasta ~1 MB cada una): pocas. */
@@ -128,6 +132,7 @@ export function installNetTap(): void {
         const pending = parsePending(body);
         alarmGate.observe(pending, Date.now());
         emit('pending', JSON.stringify({ kind, pending }));
+        queueAccounts(rankPending(body)); // precarga de las cuentas más urgentes (ver shared/account-prefetch.ts)
       } else if (kind === 'account') {
         const account = parseAccount(body);
         if (account) emit(`account:${account.id}`, JSON.stringify({ kind, account }));
@@ -263,6 +268,7 @@ export function installNetTap(): void {
     // Pantalla de la cuenta: eventos e intervención abierta se reutilizan mientras no llegue un aviso que pueda tocar esta cuenta
     const liveAccount = url && method.toUpperCase() === 'GET' && dedupeOn() ? liveAccountOf(url) : null;
     if (url && liveAccount) {
+      if (!this.__gvWarm) eventsTemplate = eventsTemplateOf(url) ?? eventsTemplate; // la precarga pide lo mismo que la página
       const key = new URL(url, location.href).href;
       const now = Date.now();
       const stamp = live.stamp(liveAccount);
@@ -426,16 +432,59 @@ export function installNetTap(): void {
           noteWarm(xhr.status);
           finish();
         });
-        setTimeout(() => {
-          if (xhr.readyState !== 4) xhr.abort(); // red de seguridad: una precarga colgada se corta
-          finish();
-        }, 15_000);
+        // Nunca se cancela (ver warmOne): a los 15 s solo se deja de esperar
+        setTimeout(finish, 15_000);
       });
       xhr.send(); // el send parchado ya guarda la respuesta; `prefetching` se anota después para que no se espere a sí mismo
       prefetching.set(key, done);
     } catch (error) {
       fault('net-warm', error); // sin precarga
     }
+  };
+  // Precarga de las cuentas más urgentes del panel: de a un pedido por vez, separados, con la misma sesión y por el send parchado
+  // (que guarda las respuestas en las cachés de la ficha y de la pantalla de la cuenta). Autorizada por el usuario el 19/12/2026.
+  const plan = new PrefetchPlan();
+  const warmQueue: string[] = [];
+  let warmRunning = false;
+  const warmOne = (path: string): Promise<void> =>
+    new Promise<void>((resolve) => {
+      if (!lastAuth || !dedupeOn() || warm.off || document.hidden) return resolve();
+      try {
+        const xhr = new XMLHttpRequest();
+        xhr.__gvWarm = true;
+        xhr.open('GET', path);
+        xhr.setRequestHeader('Authorization', lastAuth);
+        xhr.setRequestHeader('Accept', 'application/json, text/plain, */*');
+        // Nunca se cancela: cancelar un pedido deja trabado al service worker de Gavriel con esa URL y la página espera para
+        // siempre el mismo pedido (visto en vivo el 19/12/2026). A los 60 s solo se deja de esperar y sigue la cola.
+        const timer = setTimeout(resolve, 60_000);
+        xhr.addEventListener('loadend', () => {
+          clearTimeout(timer);
+          if (xhr.status) noteWarm(xhr.status);
+          resolve();
+        });
+        xhr.send();
+      } catch (error) {
+        fault('net-warm', error);
+        resolve();
+      }
+    });
+  const runWarm = async (): Promise<void> => {
+    if (warmRunning) return;
+    warmRunning = true;
+    try {
+      for (let path = warmQueue.shift(); path; path = warmQueue.shift()) {
+        await warmOne(path);
+        await new Promise((r) => setTimeout(r, PREFETCH_GAP_MS));
+      }
+    } finally {
+      warmRunning = false;
+    }
+  };
+  const queueAccounts = (ranked: string[]): void => {
+    if (!lastAuth || !dedupeOn() || warm.off) return;
+    for (const id of plan.due(ranked, Date.now())) for (const p of prefetchPaths(id, eventsTemplate)) if (!warmQueue.includes(p)) warmQueue.push(p);
+    void runWarm();
   };
   let warmTimer: ReturnType<typeof setTimeout> | undefined;
   let warmHref: string | null = null;
