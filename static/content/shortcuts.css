@@ -585,6 +585,11 @@ html[data-gv-lite] .monitoring-panel .animate-pulse {
   animation: gv-more-spin 0.8s linear infinite;
 }
 @keyframes gv-more-spin { to { transform: rotate(360deg); } }
+/* Encabezado de columna del panel (NUEVO / EN INTERVENCIÓN / EN OBSERVACIÓN): en el celular pliega la columna, en la PC no hace
+   nada pero mostraba la manito. Desde md (3 columnas) queda como un título común. */
+@media (min-width: 768px) {
+  .monitoring-panel-column-card > button:first-child { cursor: default; pointer-events: none; }
+}
 /* Es un indicador de carga: sigue girando aunque las animaciones estén apagadas */
 html[data-gv-noanim] [data-gv-auto-more][data-gv-auto-more]::after { animation-duration: 0.8s !important; animation-iteration-count: infinite !important; }
 @media (prefers-reduced-motion: reduce) { [data-gv-auto-more]::after { animation-duration: 2s; } }
