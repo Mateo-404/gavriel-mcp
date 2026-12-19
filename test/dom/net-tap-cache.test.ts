@@ -166,10 +166,10 @@ describe('pantalla de la cuenta: caché por evento', () => {
   });
 
   test('un aviso que llega mientras el pedido viaja hace que la respuesta no se reutilice', async () => {
-    const url = '/api/events?page=2&limit=25&accountId=A1';
+    const url = '/api/events?page=2&limit=25&accountId=A7';
     ws.push('3');
     const p = pageGet(url);
-    ws.push('42["new-event",{"event":{"accountId":"A1"}}]');
+    ws.push('42["new-event",{"event":{"accountId":"A7"}}]');
     await p;
     await pageGet(url);
     expect(hits(url)).toBe(2);

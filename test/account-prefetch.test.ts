@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { DEFAULT_EVENTS_TEMPLATE, PREFETCH_EVERY_MS, PrefetchPlan, eventsTemplateOf, prefetchPaths, rankPending } from '../src/shared/account-prefetch';
+import { DEFAULT_EVENTS_TEMPLATE, PREFETCH_EVERY_MS, PrefetchPlan, eventsTemplateOf, nextEventsPage, prefetchPaths, rankPending } from '../src/shared/account-prefetch';
 
 const item = (id: string, at: string, status: string | null = null) => ({
   account: { id, name: 'X' },
@@ -34,5 +34,13 @@ describe('precarga de las cuentas más urgentes', () => {
     expect(plan.due(['ca1', 'cb2'], 0)).toEqual(['ca1', 'cb2']);
     expect(plan.due(['ca1', 'cc3'], 1000)).toEqual(['cc3']);
     expect(plan.due(['ca1'], PREFETCH_EVERY_MS)).toEqual(['ca1']);
+  });
+
+  test('página siguiente solo cuando ya se está cargando más, con tope', () => {
+    expect(nextEventsPage('/api/events?page=2&limit=50&accountId=cabc1')).toBe('/api/events?page=3&limit=50&accountId=cabc1');
+    expect(nextEventsPage('/api/events?limit=50&page=12&accountId=cabc1&x=1')).toBe('/api/events?limit=50&page=13&accountId=cabc1&x=1');
+    expect(nextEventsPage('/api/events?page=1&accountId=cabc1')).toBeNull();
+    expect(nextEventsPage('/api/events?page=40&accountId=cabc1')).toBeNull();
+    expect(nextEventsPage('/api/events?page=3')).toBeNull();
   });
 });

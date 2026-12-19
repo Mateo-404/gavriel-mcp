@@ -15,7 +15,7 @@ import { fault } from '../shared/fault';
 import { ATTR } from '../shared/html-attrs';
 import { TAP_EVENT, TAP_REPLAY_EVENT } from '../shared/constants';
 import { ResponseCache, isApiPath, isMutation, listTtl, sanitizeHeaders, warmPaths } from '../shared/dedupe';
-import { DEFAULT_EVENTS_TEMPLATE, PREFETCH_GAP_MS, PrefetchPlan, eventsTemplateOf, prefetchPaths, rankPending } from '../shared/account-prefetch';
+import { DEFAULT_EVENTS_TEMPLATE, PREFETCH_GAP_MS, PrefetchPlan, eventsTemplateOf, nextEventsPage, prefetchPaths, rankPending } from '../shared/account-prefetch';
 import { type LiveEntry, LiveVersions, accountDetailOf, canReuse, canReuseAccount, liveAccountOf, parseFrame } from '../shared/live-cache';
 import { fixEmptySort } from '../shared/request-fixes';
 import { parsePending } from '../shared/event-alerts';
@@ -33,6 +33,8 @@ declare global {
     __gvNoWait?: boolean;
     /** Precarga de la extensión (no enseña el molde de la URL de eventos). */
     __gvWarm?: boolean;
+    /** Ya lleva `Cache-Control: no-cache` (no se agrega dos veces si el pedido vuelve a pasar por send). */
+    __gvBypass?: boolean;
   }
 }
 
@@ -58,6 +60,8 @@ export function installNetTap(): void {
   // Cada escritura sube la generación: una respuesta que salió antes de la escritura no se guarda (traería datos viejos)
   let generation = 0;
   let eventsTemplate = DEFAULT_EVENTS_TEMPLATE;
+  /** Solo números y nombres de avisos (nunca datos): para medir en vivo la caché de la cuenta. */
+  const liveStats = { acc: 0, glob: 0, reuse: 0, storm: 0, names: new Map<string, number>() };
   const live = new LiveVersions(); // pantalla de la cuenta: caché por evento (ver shared/live-cache.ts)
   const liveCache = new Map<string, LiveEntry>();
   /** Fichas de cuenta (hasta ~1 MB cada una): pocas. */
@@ -78,6 +82,8 @@ export function installNetTap(): void {
   setInterval(() => {
     if (sockets === 0) return;
     document.documentElement.toggleAttribute(ATTR.socketDown, !live.isAlive(Date.now()));
+    const names = [...liveStats.names].map(([n, c]) => `${n}=${c}`).join(',');
+    document.documentElement.setAttribute(ATTR.liveStats, `cuenta:${liveStats.acc} global:${liveStats.glob} reuso:${liveStats.reuse} tormenta:${liveStats.storm} ${names}`);
   }, 5000);
 
   // Se escuchan (solo lectura) los avisos del socket que la propia página ya tiene abierto: no se abre otro ni se envía nada.
@@ -92,7 +98,12 @@ export function installNetTap(): void {
         this.addEventListener('message', (event: MessageEvent) => {
           live.alive(Date.now());
           const frame = parseFrame(event.data);
-          if (frame) live.bump(frame.accountId, Date.now()); // sin cuenta clara: global (todo se vuelve a pedir)
+          if (frame) {
+            live.bump(frame.accountId, Date.now()); // sin cuenta clara: global (todo se vuelve a pedir)
+            if (frame.accountId) liveStats.acc++;
+            else liveStats.glob++;
+            if (/^[a-z-]{1,40}$/.test(frame.name) && (liveStats.names.has(frame.name) || liveStats.names.size < 12)) liveStats.names.set(frame.name, (liveStats.names.get(frame.name) ?? 0) + 1);
+          }
         });
         this.addEventListener('close', () => live.drop());
       }
@@ -178,6 +189,7 @@ export function installNetTap(): void {
     this.__gvAuth = undefined;
     // Un XHR reutilizado no hereda nada del pedido anterior (ni la marca de «no esperar» ni una respuesta servida de memoria)
     this.__gvNoWait = false;
+    this.__gvBypass = false;
     for (const prop of SERVED_PROPS) if (Object.prototype.hasOwnProperty.call(this, prop)) delete (this as unknown as Record<string, unknown>)[prop];
     return (open as (...a: unknown[]) => void).call(this, method, fixed, ...rest);
   } as typeof XMLHttpRequest.prototype.open;
@@ -223,6 +235,17 @@ export function installNetTap(): void {
       this.addEventListener('loadend', () => dropAll(), { once: true }); // y otra vez al terminar (ver el fetch de arriba)
     }
     this.__gvAborted = false;
+    // Los GET de la API nunca esperan en la caché HTTP de Chrome: si un pedido idéntico queda en vuelo (lento o colgado), Chrome
+    // encola los siguientes detrás de él y la lista de eventos quedaba «cargando» para siempre (visto en vivo el 19/12/2026 en una
+    // cuenta con tormenta de eventos). `Cache-Control: no-cache` en el pedido hace que Chrome lo mande directo (como cache: reload).
+    if (url && method.toUpperCase() === 'GET' && isApiPath(url) && !this.__gvBypass) {
+      this.__gvBypass = true;
+      try {
+        setHeader.call(this, 'Cache-Control', 'no-cache');
+      } catch {
+        /* ya enviado: sigue como estaba */
+      }
+    }
     if (url && !this.__gvNoWait && method.toUpperCase() === 'GET' && isApiPath(url)) stats.get++, publish();
     // Leer la respuesta (también la servida de memoria, que dispara los mismos eventos): antes de cualquier atajo de la caché
     if (url && (classifyUrl(url) || accountEventsOf(url))) {
@@ -273,7 +296,25 @@ export function installNetTap(): void {
       const now = Date.now();
       const stamp = live.stamp(liveAccount);
       const entry = liveCache.get(key);
-      if (canReuse(entry, stamp, live.isAlive(now), now, live.isStorm(liveAccount, now)) && serve(this, url, entry!)) return;
+      if (!this.__gvWarm) live.request(liveAccount, now);
+      const storm = live.isStorm(liveAccount, now);
+      if (storm) liveStats.storm++;
+      if (canReuse(entry, stamp, live.isAlive(now), now, storm) && serve(this, url, entry!)) return void liveStats.reuse++;
+      // En tormenta Gavriel vuelve a pedir la lista cada 1–2 s y cada vez CANCELA el pedido anterior (p. ej. «Cargar más»): ese
+      // pedido se termina por la vía de la precarga (que nunca se cancela) y queda guardado para el próximo intento de la página.
+      // El operador está cargando más eventos: la página siguiente se pide antes de que llegue al final
+      const next = this.__gvWarm ? null : nextEventsPage(url);
+      if (next) this.addEventListener('loadend', () => {
+        if (!warmQueue.includes(next)) warmQueue.push(next);
+        void runWarm();
+      }, { once: true });
+      if (!this.__gvWarm && storm) {
+        const again = url;
+        this.addEventListener('abort', () => {
+          if (!warmQueue.includes(again)) warmQueue.unshift(again);
+          void runWarm();
+        }, { once: true });
+      }
       const gen = generation;
       this.addEventListener('load', () => {
         try {
