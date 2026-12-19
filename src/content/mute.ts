@@ -28,6 +28,7 @@ import { getAuthHeader, installNetTap } from './net-tap';
 import { installMicTracker } from './mic';
 import { installPushGuard } from './push-guard';
 import { installRtcFix } from './rtc-fix';
+import { installFastIce } from './fast-ice';
 import { installVoiceMeter } from './voice-meter';
 import { installSipBridge } from './sip-bridge';
 import { soundNameFromUrl } from '../shared/sounds';
@@ -71,6 +72,8 @@ function main(): void {
   installPushGuard(root);
   // Audio de las llamadas entrantes con la central: limpia la oferta SDP (ver rtc-fix.ts)
   installRtcFix();
+  // Llamadas más rápidas: no esperar el segundo fijo de ICE cuando ya está lo necesario (ajuste, ver fast-ice.ts)
+  installFastIce();
   // Mide el audio de la llamada de la ronda para el avance automático (solo etiquetas y tiempos; ver voice-meter.ts)
   installVoiceMeter();
   // Lecturas propias para el índice de cuentas, con la sesión de la página (ver gavriel-api.ts)

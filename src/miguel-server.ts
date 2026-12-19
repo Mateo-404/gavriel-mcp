@@ -155,6 +155,12 @@ export const RESPONSE_TIMEOUT_MS = 20_000;
 /** Conexión abierta pero muda (Hik-Partner Pro tarda hasta ~13 s en el primer cuadro clave): colgada. */
 export const SILENCE_TIMEOUT_MS = 25_000;
 const MAX_GOP = 300;
+/**
+ * Con structured clone (Chrome 148+, `message_serialization` en el manifiesto) los cuadros viajan como bytes: sin base64 (33 %
+ * menos y sin convertir ida y vuelta en cada cuadro). En un Chrome anterior los mensajes siguen en JSON y van en base64.
+ */
+const RAW_BYTES = Number(/Chrome\/(\d+)/.exec(navigator.userAgent)?.[1] ?? 0) >= 148;
+const pack = (bytes: Uint8Array): Uint8Array | string => (RAW_BYTES ? bytes : bytesToBase64(bytes));
 const feeds = new Map<string, Feed>();
 
 function closeFeed(key: string, feed: Feed): void {
@@ -236,7 +242,7 @@ async function runFeed(key: string, path: string, feed: Feed): Promise<void> {
         if (done) break;
         arm(SILENCE_TIMEOUT_MS);
         for (const au of demux.push(value)) {
-          const message = { h264: bytesToBase64(au.data), key: au.key, pts: au.pts, codec: demux.codec };
+          const message = { h264: pack(au.data), key: au.key, pts: au.pts, codec: demux.codec };
           feed.started = true;
           if (au.key) feed.gop = [message];
           else if (feed.gop.length && feed.gop.length < MAX_GOP) feed.gop.push(message);
@@ -256,7 +262,7 @@ async function runFeed(key: string, path: string, feed: Feed): Promise<void> {
       for (const v of feed.viewers) if (now - v.last >= 1000 / v.fps) due = true;
       const frame = parser.push(value, due);
       if (!frame) continue;
-      const message = { frame: bytesToBase64(frame) };
+      const message = { frame: pack(frame) };
       for (const v of feed.viewers) {
         if (now - v.last < 1000 / v.fps) continue;
         v.last = now;
@@ -296,7 +302,7 @@ async function sendSnapshot(feed: Feed, path: string): Promise<void> {
     if (bytes.length < 100 || bytes.length > 2_000_000 || feed.started || feed.ac.signal.aborted) return;
     // Miguel no dice de cuándo es: si contestó al instante es la guardada (de hasta 10 min); si tardó, la sacó recién
     const fresh = Date.now() - asked > SNAP_FRESH_MS;
-    const message = { frame: bytesToBase64(bytes), still: true, ...(fresh ? { takenAt: Date.now() } : {}) };
+    const message = { frame: pack(bytes), still: true, ...(fresh ? { takenAt: Date.now() } : {}) };
     for (const v of feed.viewers) {
       try {
         v.port.postMessage(message);

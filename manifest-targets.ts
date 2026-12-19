@@ -21,6 +21,8 @@ export function forChrome(base: Manifest, version: string): Manifest {
     ...base,
     version,
     minimum_chrome_version: CHROME_MIN_VERSION,
+    // Chrome 148+: los mensajes viajan por structured clone (los cuadros de video van como bytes, sin base64); antes se ignora y sigue JSON
+    message_serialization: 'structured_clone',
     background: { service_worker: 'background.js' },
     // Deja el botón en gris fuera de Gavriel y las pestañas de música
     permissions: [...((base.permissions as string[] | undefined) ?? []), 'declarativeContent'],

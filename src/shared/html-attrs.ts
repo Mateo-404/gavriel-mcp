@@ -64,6 +64,8 @@ export const ATTR = {
   liveStats: 'data-gv-live',
   /** «Sonar solo con eventos nuevos» prendido (bridge.ts → mute.ts). */
   alarmNew: 'data-gv-alarm-new',
+  /** Llamadas más rápidas: adelanta el fin de la recolección ICE (content/fast-ice.ts). */
+  fastIce: 'data-gv-fastice',
 } as const;
 
 export type AttrName = (typeof ATTR)[keyof typeof ATTR];
