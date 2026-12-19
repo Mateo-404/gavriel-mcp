@@ -13,6 +13,8 @@
 import { alarmGate } from '../shared/alarm-gate';
 import { fault } from '../shared/fault';
 import { ATTR } from '../shared/html-attrs';
+import { asRecord } from '../shared/schema';
+import { accountIdFromLocation } from '../shared/routes';
 import { TAP_EVENT, TAP_REPLAY_EVENT } from '../shared/constants';
 import { ResponseCache, isApiPath, isMutation, listTtl, sanitizeHeaders, warmPaths } from '../shared/dedupe';
 import { DEFAULT_EVENTS_TEMPLATE, PREFETCH_GAP_MS, PrefetchPlan, eventsTemplateOf, nextEventsPage, prefetchPaths, rankPending } from '../shared/account-prefetch';
@@ -47,6 +49,24 @@ export const getAuthHeader = (): string | undefined => lastAuth;
 
 /** Interruptor de Ajustes (bridge.ts lo refleja en <html>). */
 const dedupeOn = (): boolean => document.documentElement.hasAttribute(ATTR.dedupe);
+
+/** Tarjeta de evento del panel de Gavriel. */
+const PANEL_CARD = '.monitoring-panel-event-card';
+/** Id de la cuenta de una tarjeta del panel: `item.account.id` en las props de React (unos pocos niveles arriba). */
+export function accountIdOfCard(card: Element): string | null {
+  try {
+    const key = Object.keys(card).find((k) => k.startsWith('__reactFiber'));
+    let fiber = key ? (card as unknown as Record<string, { return?: unknown; memoizedProps?: unknown } | undefined>)[key] : undefined;
+    for (let depth = 0; fiber && depth < 6; depth++) {
+      const id = asRecord(asRecord(asRecord(fiber.memoizedProps)?.item)?.account)?.id;
+      if (typeof id === 'string' && /^c[a-z0-9]{20,32}$/.test(id)) return id;
+      fiber = fiber.return as typeof fiber;
+    }
+  } catch {
+    /* sin React: nada */
+  }
+  return null;
+}
 
 export function installNetTap(): void {
   const responses = new ResponseCache();
@@ -199,7 +219,16 @@ export function installNetTap(): void {
     if (name.toLowerCase() === 'authorization') {
       this.__gvAuth = value;
       // solo la sesión de la propia API de Gavriel, en memoria de la página: ver gavriel-api.ts
-      if (this.__gvUrl && isApiPath(this.__gvUrl) && new URL(this.__gvUrl, location.href).origin === 'https://app.gavriel.com.ar') lastAuth = value;
+      if (this.__gvUrl && isApiPath(this.__gvUrl) && new URL(this.__gvUrl, location.href).origin === 'https://app.gavriel.com.ar') {
+        const first = !lastAuth;
+        lastAuth = value;
+        // Al recargar en la pantalla de una cuenta, la página pide sus eventos recién ~1,3 s después de su primer pedido (espera
+        // a la ficha): con la sesión ya conocida se adelantan los de esa cuenta.
+        if (first) {
+          const id = accountIdFromLocation(location.pathname, location.search);
+          if (id) queueMicrotask(() => { for (const path of prefetchPaths(id, eventsTemplate)) void warmOne(path); });
+        }
+      }
     }
     return setHeader.call(this, name, value);
   };
@@ -224,6 +253,32 @@ export function installNetTap(): void {
     const ok = serveFromCache(xhr, u, cached);
     if (ok) stats.hit++, publish();
     return ok;
+  };
+  /** Precargas en vuelo (URL completa → termina): la página que pide lo mismo la espera en vez de pedirlo otra vez. */
+  const warmInflight = new Map<string, Promise<void>>();
+  /** Si hay una precarga en vuelo de esta URL, el pedido de la página la espera (máx. 8 s) y vuelve a pasar por el send parchado. */
+  const joinWarm = (xhr: XMLHttpRequest, key: string, args: Parameters<XMLHttpRequest['send']>): boolean => {
+    const pending = xhr.__gvWarm || xhr.__gvNoWait ? undefined : warmInflight.get(key);
+    if (!pending) return false;
+    void Promise.race([pending, new Promise<void>((r) => setTimeout(r, 8000))]).then(() => {
+      if (xhr.__gvAborted || xhr.readyState !== 1) return; // la página lo canceló mientras tanto
+      try {
+        xhr.__gvNoWait = true; // la segunda vuelta no espera de nuevo: sale de la copia o a la red
+        XMLHttpRequest.prototype.send.apply(xhr, args);
+      } catch {
+        /* el pedido ya no es válido */
+      }
+    });
+    return true;
+  };
+  /** Anota un pedido que sale a la red (de la página o de la precarga) para que los idénticos lo esperen. */
+  const markInflight = (xhr: XMLHttpRequest, key: string): void => {
+    let finish!: () => void;
+    warmInflight.set(key, new Promise<void>((r) => (finish = r)));
+    xhr.addEventListener('loadend', () => {
+      warmInflight.delete(key);
+      finish();
+    }, { once: true });
   };
   const send = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.send = function (this: XMLHttpRequest, ...args: Parameters<XMLHttpRequest['send']>) {
@@ -267,6 +322,8 @@ export function installNetTap(): void {
       const stamp = live.stampAccount(detail);
       const entry = accountCache.get(key);
       if (canReuseAccount(entry, stamp, live.isAlive(now), now) && serve(this, url, entry!)) return;
+      if (joinWarm(this, key, args)) return;
+      if (!this.__gvWarm) markInflight(this, key);
       const gen = generation;
       this.addEventListener('load', () => {
         try {
@@ -300,6 +357,8 @@ export function installNetTap(): void {
       const storm = live.isStorm(liveAccount, now);
       if (storm) liveStats.storm++;
       if (canReuse(entry, stamp, live.isAlive(now), now, storm) && serve(this, url, entry!)) return void liveStats.reuse++;
+      if (joinWarm(this, key, args)) return;
+      if (!this.__gvWarm) markInflight(this, key);
       // En tormenta Gavriel vuelve a pedir la lista cada 1–2 s y cada vez CANCELA el pedido anterior (p. ej. «Cargar más»): ese
       // pedido se termina por la vía de la precarga (que nunca se cancela) y queda guardado para el próximo intento de la página.
       // El operador está cargando más eventos: la página siguiente se pide antes de que llegue al final
@@ -498,9 +557,19 @@ export function installNetTap(): void {
         xhr.setRequestHeader('Accept', 'application/json, text/plain, */*');
         // Nunca se cancela: cancelar un pedido deja trabado al service worker de Gavriel con esa URL y la página espera para
         // siempre el mismo pedido (visto en vivo el 19/12/2026). A los 60 s solo se deja de esperar y sigue la cola.
-        const timer = setTimeout(resolve, 60_000);
+        const key = new URL(path, location.href).href;
+        if (warmInflight.has(key)) return resolve(); // la página (u otra precarga) ya lo está pidiendo
+        let finish!: () => void;
+        warmInflight.set(key, new Promise<void>((r) => (finish = r)));
+        const timer = setTimeout(() => {
+          warmInflight.delete(key);
+          finish();
+          resolve();
+        }, 60_000);
         xhr.addEventListener('loadend', () => {
           clearTimeout(timer);
+          warmInflight.delete(key);
+          finish();
           if (xhr.status) noteWarm(xhr.status);
           resolve();
         });
@@ -527,6 +596,36 @@ export function installNetTap(): void {
     for (const id of plan.due(ranked, Date.now())) for (const p of prefetchPaths(id, eventsTemplate)) if (!warmQueue.includes(p)) warmQueue.push(p);
     void runWarm();
   };
+  // Intención: el mouse sobre una tarjeta del panel (120 ms) o el clic adelanta la cuenta de esa tarjeta al frente de la cola, así la
+  // pantalla de la cuenta encuentra sus pedidos ya en viaje o resueltos. Solo se lee `item.account.id` de las props de React.
+  const hovered = new Map<string, number>();
+  let cardTimer: ReturnType<typeof setTimeout> | undefined;
+  let cardEl: Element | null = null;
+  const warmCard = (card: Element): void => {
+    const id = accountIdOfCard(card);
+    if (!id || !lastAuth || !dedupeOn() || warm.off) return;
+    const now = Date.now();
+    if (now - (hovered.get(id) ?? 0) < 60_000) return;
+    hovered.set(id, now);
+    if (hovered.size > 100) hovered.clear();
+    // Los tres a la vez (son los mismos que la pantalla pide juntos al abrirse), sin esperar la cola
+    for (const path of prefetchPaths(id, eventsTemplate)) {
+      const at = warmQueue.indexOf(path);
+      if (at >= 0) warmQueue.splice(at, 1);
+      void warmOne(path);
+    }
+  };
+  document.addEventListener('pointerover', (event) => {
+    const card = (event.target as Element | null)?.closest?.(PANEL_CARD) ?? null;
+    if (card === cardEl) return;
+    cardEl = card;
+    clearTimeout(cardTimer);
+    if (card) cardTimer = setTimeout(() => warmCard(card), 120);
+  }, { passive: true });
+  document.addEventListener('pointerdown', (event) => {
+    const card = (event.target as Element | null)?.closest?.(PANEL_CARD);
+    if (card) warmCard(card);
+  }, { passive: true, capture: true });
   let warmTimer: ReturnType<typeof setTimeout> | undefined;
   let warmHref: string | null = null;
   document.addEventListener(

@@ -54,6 +54,7 @@ const SWITCH_IDS: Record<Exclude<SwitchKey, 'muteEnabled'>, string> = {
   leaderKey: 'opt-leader',
   observationTip: 'opt-obstip',
   alarmOnlyNew: 'opt-alarmnew',
+  fastIce: 'opt-fastice',
   voiceRoundDeafen: 'opt-voiceround',
 };
 const SWITCHES = (Object.entries(SWITCH_IDS) as [keyof typeof SWITCH_IDS, string][]).map(([key, id]) => ({ key, id }));

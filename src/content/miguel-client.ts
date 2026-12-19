@@ -4,6 +4,9 @@
  */
 import { MIGUEL_EVENTS_PORT, MIGUEL_MESSAGE, MIGUEL_VIDEO_PORT, type Method } from '../shared/miguel';
 import { base64ToBytes } from '../shared/font-bytes';
+
+/** Cuadro del fondo: bytes (structured clone, Chrome 148+) o base64 (JSON, Chrome anterior). */
+const bytesOf = (value: unknown): Uint8Array<ArrayBuffer> => (value instanceof Uint8Array ? (value as Uint8Array<ArrayBuffer>) : base64ToBytes(String(value)));
 import { asRecord } from '../shared/schema';
 import { ATTR } from '../shared/html-attrs';
 import { type VideoSrc } from '../shared/miguel-video';
@@ -168,7 +171,7 @@ export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: Frame)
     const key = m.key === true;
     if (!decoder) {
       if (!key || typeof m.codec !== 'string') return; // se arranca en un cuadro clave con su SPS
-      firstNals = `${String(m.codec)}/${nalTypes(base64ToBytes(String(m.h264))).types.slice(0, 8).join('.')}`;
+      firstNals = `${String(m.codec)}/${nalTypes(bytesOf(m.h264)).types.slice(0, 8).join('.')}`;
       try {
         decoder = new VideoDecoder({
           output: (frame) => {
@@ -209,7 +212,7 @@ export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: Frame)
     if (decoder.decodeQueueSize > MAX_DECODE_QUEUE) waitKey = true; // atrasado: se descarta hasta el próximo cuadro clave
     if (waitKey && !key) return;
     waitKey = false;
-    const data = base64ToBytes(String(m.h264));
+    const data = bytesOf(m.h264);
     const timestamp = typeof m.pts === 'number' ? m.pts : seq * 83_333;
     seq++;
     const chunk = new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp, data });
@@ -240,12 +243,12 @@ export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: Frame)
     p.onMessage.addListener((raw: unknown) => {
       const m = asRecord(raw);
       if (stopped || port !== p || !m) return;
-      if (typeof m.h264 === 'string') feedH264(m);
-      else if (typeof m.frame === 'string') {
+      if (typeof m.h264 === 'string' || m.h264 instanceof Uint8Array) feedH264(m);
+      else if (typeof m.frame === 'string' || m.frame instanceof Uint8Array) {
         const still = m.still === true;
         if (busy || (still && gotFrame)) return; // la foto de espera sobra si ya hay video
         busy = true;
-        createImageBitmap(new Blob([base64ToBytes(m.frame)], { type: 'image/jpeg' }))
+        createImageBitmap(new Blob([bytesOf(m.frame)], { type: 'image/jpeg' }))
           .then((bmp) => {
             if (stopped || (still && gotFrame)) return bmp.close();
             onFrame(bmp);
