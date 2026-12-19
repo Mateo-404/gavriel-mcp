@@ -63,7 +63,7 @@ jobs:
 
       # Instalación rápida: zip listo para «Cargar descomprimida» en una PC nueva. Un release por versión y uno fijo
       # (`extension-latest`) con un enlace que no cambia:
-      # https://github.com/Mateo-404/gavriel-mcp/releases/download/extension-latest/gavriel-tools.zip
+      # https://github.com/Mateo-404/gavriel-mcp/releases/download/extension-latest/gavriel-extension.zip
       - name: Publicar el zip en GitHub Releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -72,16 +72,16 @@ jobs:
           set -euo pipefail
           VERSION="$(node -p "require('./release/release.json').version")"
           NOTES="$(git log -1 --format=%s)"
-          (cd release && zip -qr "../gavriel-tools-${VERSION}.zip" . -x 'release.json' -x '.git*')
-          cp "gavriel-tools-${VERSION}.zip" gavriel-tools.zip
+          (cd release && zip -qr "../gavriel-extension-${VERSION}.zip" . -x 'release.json' -x '.git*')
+          cp "gavriel-extension-${VERSION}.zip" gavriel-extension.zip
           TAG="extension-v${VERSION}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "gavriel-tools-${VERSION}.zip" --clobber
+            gh release upload "$TAG" "gavriel-extension-${VERSION}.zip" --clobber
           else
-            gh release create "$TAG" "gavriel-tools-${VERSION}.zip" --target "$GITHUB_SHA" --latest=false \
+            gh release create "$TAG" "gavriel-extension-${VERSION}.zip" --target "$GITHUB_SHA" --latest=false \
               --title "Gavriel Tools ${VERSION}" --notes "${NOTES}"
           fi
           gh release delete extension-latest --yes --cleanup-tag >/dev/null 2>&1 || true
-          gh release create extension-latest gavriel-tools.zip --target "$GITHUB_SHA" --latest=false --prerelease \
+          gh release create extension-latest gavriel-extension.zip --target "$GITHUB_SHA" --latest=false --prerelease \
             --title "Gavriel Tools (última: ${VERSION})" \
             --notes "Última versión de la extensión (${VERSION}). Descomprimir y cargar en chrome://extensions con «Cargar descomprimida». Las PCs que ya la tienen se actualizan solas desde Ajustes › Actualizaciones."
