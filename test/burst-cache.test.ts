@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { BURST_MS, BurstTable, burstMode, burstPath } from '../src/shared/burst-cache';
 import { classifyUrl } from '../src/shared/gavriel-data';
 

@@ -101,12 +101,14 @@ describe("tormenta de eventos de una cuenta", () => {
     expect(v.isStorm('B2', now)).toBe(false); // otra cuenta: no
   });
 
-  test('en tormenta, un aviso SIN cuenta o una reconexión siguen invalidando al instante', () => {
+  test('en tormenta, los avisos SIN cuenta (pending-events-update) no invalidan; un corte del socket sí', () => {
     const v = new LiveVersions();
     v.alive(0);
     const s = v.stamp('A1');
-    for (let i = 0; i < STORM_NOTICES; i++) v.bump('A1', 100 * i);
-    v.bump(null, 600);
+    for (let i = 0; i < STORM_NOTICES; i++) v.bump('A1', 100 * i), v.bump(null, 100 * i);
+    expect(canReuse(entry(s, 0), v.stamp('A1'), true, 700, true)).toBe(true);
+    expect(canReuse(entry(s, 0), v.stamp('A1'), true, 700, false)).toBe(false); // sin tormenta, sí invalidan
+    v.drop();
     expect(canReuse(entry(s, 0), v.stamp('A1'), true, 700, true)).toBe(false);
   });
 

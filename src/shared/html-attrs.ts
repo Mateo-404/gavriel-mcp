@@ -58,6 +58,8 @@ export const ATTR = {
   errors: 'data-gv-errors',
   /** El socket de tiempo real de Gavriel funcionó y dejó de responder (net-tap.ts). */
   socketDown: 'data-gv-socket-down',
+  /** Contenedor del botón «Cargar más eventos»: el botón se oculta y se ve un indicador que gira (auto-more.ts). */
+  autoMore: 'data-gv-auto-more',
   /** «Sonar solo con eventos nuevos» prendido (bridge.ts → mute.ts). */
   alarmNew: 'data-gv-alarm-new',
 } as const;

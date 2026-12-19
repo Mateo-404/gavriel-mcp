@@ -75,6 +75,7 @@ import {
 import { createPanelActions } from './panel-actions';
 import { createObservationTip } from './observation-tip';
 import { createInterventionNotes } from './intervention-notes';
+import { createAutoMore } from './auto-more';
 import { onlyActiveAccounts } from '../shared/event-alerts';
 import { copyText, createWhatsappPicker } from './whatsapp-picker';
 import { createLeader } from './leader';
@@ -322,6 +323,7 @@ function main(): void {
   });
   // Cartelito con el motivo de observación al pasar el mouse por una tarjeta de «En observación»: ver observation-tip.ts
   const observationTip = createObservationTip({ call: createActionCaller(), byNumber: indexFeature.byNumber });
+  createAutoMore(); // «Cargar más eventos» se aprieta solo, con un indicador en lugar del botón
   const interventionNotes = createInterventionNotes({ request: createApiRequester(10_000), interventionOf: (eventId) => dataStore.interventionOf(eventId) });
   // Mensajes de WhatsApp («,» en la cuenta): ver whatsapp-picker.ts
   const whatsapp = createWhatsappPicker({
