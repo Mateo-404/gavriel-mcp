@@ -79,8 +79,8 @@ export const SWITCH_DEFAULTS = {
    * defecto: si algo falla podría tapar una alarma (ver shared/alarm-gate.ts; sin datos, suena siempre).
    */
   alarmOnlyNew: false,
-  /** Llamadas más rápidas (~0,7 s menos al llamar y al atender, ver shared/fast-ice.ts). Apagado hasta probarlo con una llamada real. */
-  fastIce: false,
+  /** Llamadas más rápidas (~0,7 s menos al llamar y al atender, ver shared/fast-ice.ts). Probado con una llamada real al número del usuario el 19/12/2026 (sonó y atendió). */
+  fastIce: true,
   /** Meet y Discord (issue #37, permiso opcional): al empezar una ronda de llamadas los silencia y al terminar los deja como estaban. */
   voiceRoundDeafen: true,
 } as const;
