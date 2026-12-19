@@ -57,6 +57,23 @@ export function eventsTemplateOf(url: string, origin = 'https://app.gavriel.com.
   }
 }
 
+/**
+ * Página siguiente de los eventos de una cuenta, si el operador ya está cargando más (página ≥ 2): se pide antes de que llegue
+ * al final, así «Cargar más» sale de la copia al instante. Tope de 40 páginas (2.000 eventos).
+ */
+export function nextEventsPage(url: string, origin = 'https://app.gavriel.com.ar'): string | null {
+  try {
+    const u = new URL(url, origin);
+    if (u.origin !== origin || u.pathname !== '/api/events' || !ID.test(u.searchParams.get('accountId') ?? '')) return null;
+    const page = Number(u.searchParams.get('page'));
+    if (!Number.isInteger(page) || page < 2 || page >= 40) return null;
+    const path = u.pathname + u.search;
+    return path.replace(new RegExp(`([?&])page=${page}(?=&|$)`), `$1page=${page + 1}`);
+  } catch {
+    return null;
+  }
+}
+
 /** Los pedidos de una cuenta, en el orden en que los hace la pantalla (la ficha primero: es lo que más tarda). */
 export function prefetchPaths(accountId: string, eventsTemplate: string = DEFAULT_EVENTS_TEMPLATE): string[] {
   if (!ID.test(accountId)) return [];

@@ -23,9 +23,15 @@ export const SOCKET_ALIVE_MS = 35_000;
  * cuenta (`pending-events-update` llega con CADA evento y no dice de qué cuenta es) tampoco la invalidan durante la tormenta; los
  * cortes del socket y las escrituras siguen invalidando al instante (vacían toda la caché).
  */
-export const STORM_NOTICES = 5;
+export const STORM_NOTICES = 3;
 export const STORM_WINDOW_MS = 10_000;
 export const STORM_MAX_AGE_MS = 4_000;
+/**
+ * También es tormenta si la PÁGINA pide los datos de la cuenta una y otra vez (visto en vivo en «gran tortola»: sus eventos no
+ * llegan como aviso propio, pero los avisos sin cuenta y de otras cuentas hacen que Gavriel vuelva a pedir todas las páginas de
+ * eventos cada 1–2 s, y «Cargar más» nunca termina porque cada recarga cancela la página siguiente).
+ */
+export const STORM_REQUESTS = 8;
 
 /** Aviso de socket.io v4 (`42["nombre",{…}]`, con espacio de nombres o número de respuesta opcionales). */
 export function parseFrame(data: unknown): { name: string; accountId: string | null } | null {
@@ -96,6 +102,8 @@ export class LiveVersions {
   private per = new Map<string, number>();
   /** Instantes de los últimos avisos de cada cuenta (solo los de la ventana de tormenta). */
   private recent = new Map<string, number[]>();
+  /** Instantes de los últimos pedidos de la página para cada cuenta. */
+  private asked = new Map<string, number[]>();
   private lastFrameAt = -Infinity;
   /** Avisos recibidos en total (cualquier cuenta): la huella de stampAll(), en O(1). */
   private total = 0;
@@ -134,13 +142,19 @@ export class LiveVersions {
     if (this.per.size > 5000) this.per.clear(), this.recent.clear(), this.global++, this.drops++; // tope: si se vacía, todo vuelve a pedirse
   }
 
-  /** ¿Esta cuenta está en tormenta (muchos avisos propios en pocos segundos)? */
+  /** La página pidió datos de la pantalla de esta cuenta (eventos o intervención abierta). */
+  request(accountId: string, now: number): void {
+    const times = this.asked.get(accountId) ?? [];
+    times.push(now);
+    while (times.length && now - times[0]! > STORM_WINDOW_MS) times.shift();
+    this.asked.set(accountId, times);
+    if (this.asked.size > 200) this.asked.clear();
+  }
+
+  /** ¿Esta cuenta está en tormenta (muchos avisos propios, o muchos pedidos de la página, en pocos segundos)? */
   isStorm(accountId: string, now: number): boolean {
-    const times = this.recent.get(accountId);
-    if (!times) return false;
-    let n = 0;
-    for (const t of times) if (now - t <= STORM_WINDOW_MS) n++;
-    return n >= STORM_NOTICES;
+    const count = (times: number[] | undefined): number => (times ?? []).filter((t) => now - t <= STORM_WINDOW_MS).length;
+    return count(this.recent.get(accountId)) >= STORM_NOTICES || count(this.asked.get(accountId)) >= STORM_REQUESTS;
   }
 
   /** Huella de todo el socket: cambia con CUALQUIER aviso (de cualquier cuenta o sin cuenta). */

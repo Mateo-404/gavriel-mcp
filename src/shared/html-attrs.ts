@@ -60,6 +60,8 @@ export const ATTR = {
   socketDown: 'data-gv-socket-down',
   /** Contenedor del botón «Cargar más eventos»: el botón se oculta y se ve un indicador que gira (auto-more.ts). */
   autoMore: 'data-gv-auto-more',
+  /** Diagnóstico de la caché de la cuenta: avisos del socket con cuenta / sin cuenta (por nombre) y reusos (net-tap.ts). */
+  liveStats: 'data-gv-live',
   /** «Sonar solo con eventos nuevos» prendido (bridge.ts → mute.ts). */
   alarmNew: 'data-gv-alarm-new',
 } as const;

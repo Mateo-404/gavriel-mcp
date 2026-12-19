@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { ACCOUNT_MAX_AGE_MS, LIVE_MAX_AGE_MS, LiveVersions, SOCKET_ALIVE_MS, STORM_MAX_AGE_MS, STORM_NOTICES, STORM_WINDOW_MS, accountDetailOf, canReuse, canReuseAccount, liveAccountOf, parseFrame } from '../src/shared/live-cache';
+import { ACCOUNT_MAX_AGE_MS, LIVE_MAX_AGE_MS, LiveVersions, SOCKET_ALIVE_MS, STORM_MAX_AGE_MS, STORM_NOTICES, STORM_REQUESTS, STORM_WINDOW_MS, accountDetailOf, canReuse, canReuseAccount, liveAccountOf, parseFrame } from '../src/shared/live-cache';
 
 describe('avisos del socket', () => {
   test('lee el nombre y la cuenta de los formatos reales', () => {
@@ -119,5 +119,15 @@ describe("tormenta de eventos de una cuenta", () => {
     expect(v.isStorm('A1', 100 * STORM_NOTICES + STORM_WINDOW_MS)).toBe(false);
     v.bump('A1', 20_000); // un aviso suelto después de la calma no la reactiva
     expect(v.isStorm('A1', 20_000)).toBe(false);
+  });
+
+  test('también es tormenta si la página repite los pedidos de la cuenta (sin avisos propios)', () => {
+    const v = new LiveVersions();
+    for (let i = 0; i < STORM_REQUESTS - 1; i++) v.request('A1', 500 * i);
+    expect(v.isStorm('A1', 3000)).toBe(false);
+    v.request('A1', 3000);
+    expect(v.isStorm('A1', 3000)).toBe(true);
+    expect(v.isStorm('B2', 3000)).toBe(false);
+    expect(v.isStorm('A1', 3000 + STORM_WINDOW_MS + 1)).toBe(false);
   });
 });
