@@ -1,0 +1,196 @@
+{
+  "version": "0.127.0",
+  "notes": "v0.127.0: la cuenta recién cerrada no vuelve a NUEVO mientras Gavriel procesa el cierre (salvo que entren eventos nuevos)",
+  "files": [
+    {
+      "path": "background.js",
+      "size": 31493,
+      "sha256": "9581c2a3945ff78728bc5486f958ba7bfe13ea5881ac5c9a0d65a8d043efc08b"
+    },
+    {
+      "path": "content/bridge.js",
+      "size": 16196,
+      "sha256": "2fd5fd67aeddb109bdcd150c9a01a4e16410f74c6c858face16ac85845fef4b2"
+    },
+    {
+      "path": "content/main.js",
+      "size": 243765,
+      "sha256": "97696b42405b0b209d04437c0ba1465f5e84eee2b0a1992cd0dd37cc0e0bf881"
+    },
+    {
+      "path": "content/music.js",
+      "size": 4678,
+      "sha256": "53b9076222f871788f6dad04c883fa562b7165f18b0776cadd62dd67d2d4aa7d"
+    },
+    {
+      "path": "content/mute.js",
+      "size": 49218,
+      "sha256": "2bc0fe4d4d5508d0388844a063d89fc1c0861ef3b4516f8ad75b548775658bcd"
+    },
+    {
+      "path": "content/shortcuts.css",
+      "size": 62690,
+      "sha256": "d16052c1ff2ead411f7882972585fe5e87535d010f8379cb06347b0e6a64ef81"
+    },
+    {
+      "path": "content/voice.js",
+      "size": 2330,
+      "sha256": "0862b6869117dd2f44e7a9a032ba48dd9151228227598160d409de9fce63f7d4"
+    },
+    {
+      "path": "fonts/Atkinson-LICENSE.txt",
+      "size": 4431,
+      "sha256": "aca6a428580965d2297d1b718042dd427c2a9443ece3b0d02d758e161e0c4030"
+    },
+    {
+      "path": "fonts/IBM-Plex-LICENSE.txt",
+      "size": 4456,
+      "sha256": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da"
+    },
+    {
+      "path": "fonts/Inter-LICENSE.txt",
+      "size": 4380,
+      "sha256": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a"
+    },
+    {
+      "path": "fonts/atkinson-fonts.css",
+      "size": 639,
+      "sha256": "711a0f65f01ffc802b79b24aa3ad0c00ec0bc8bd0ed58fe0c43ab10c70d0e664"
+    },
+    {
+      "path": "fonts/atkinson-latin.woff2",
+      "size": 33996,
+      "sha256": "18b2a1a39a2fa298b0ba5390aca68462669826c90925656f1c1f6796e0e1bbaf"
+    },
+    {
+      "path": "fonts/empty.css",
+      "size": 97,
+      "sha256": "e5c631e30bf82a98cacade45303fc8fe09084146100c40e9dd788d9d5a925c12"
+    },
+    {
+      "path": "fonts/gavriel-fonts.css",
+      "size": 5823,
+      "sha256": "27eb49351f46c738b22d423f08a911335ca85ce8d655df0ec9c02677044a0a0f"
+    },
+    {
+      "path": "fonts/geist-latin-ext.woff2",
+      "size": 16512,
+      "sha256": "824f485b5d26e2f2da3c2b236132ece1bc8e4e43373452950bb0e40548b4313f"
+    },
+    {
+      "path": "fonts/geist-latin.woff2",
+      "size": 29400,
+      "sha256": "19f9c92546aa300c312235e3125af1b81394d8db9a4bc4a425cd5b641d2d54e1"
+    },
+    {
+      "path": "fonts/geist-mono-latin-ext.woff2",
+      "size": 14696,
+      "sha256": "1a189eb997c3e2ece68373e387afaec9e8617424186c4b1ab3cff7c54ba6223b"
+    },
+    {
+      "path": "fonts/geist-mono-latin.woff2",
+      "size": 23128,
+      "sha256": "684ad5b531f81d43c1e8c7038262d5db7cdc1f68006e04d6c7769efa8d33c8cc"
+    },
+    {
+      "path": "fonts/inter-fonts.css",
+      "size": 591,
+      "sha256": "8c9515a5d33de61551fb0261425af2e2a3a66b0dc24cfac41d6cda00735841ea"
+    },
+    {
+      "path": "fonts/inter-latin.woff2",
+      "size": 48256,
+      "sha256": "3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62"
+    },
+    {
+      "path": "fonts/plex-fonts.css",
+      "size": 610,
+      "sha256": "7ef71a2d206dc93be3a6f7b9c81c36a5c8a3a97a42f4cc97446be416817d0943"
+    },
+    {
+      "path": "fonts/plex-sans-latin.woff2",
+      "size": 45712,
+      "sha256": "e2291e842cf5af167122a22881a740c7f2dda7716f1e8cd76680264f4a859470"
+    },
+    {
+      "path": "icons/icon128.png",
+      "size": 4590,
+      "sha256": "205dcebf2923733373e49671f25c8c27fc45af3611586d80da2214f07c452fb8"
+    },
+    {
+      "path": "icons/icon16.png",
+      "size": 453,
+      "sha256": "0c9e4e40f7de11994473e91a54fdcb414e1d1c6bc4472793c03841786d20f4c1"
+    },
+    {
+      "path": "icons/icon32.png",
+      "size": 881,
+      "sha256": "1640f1a2be6bbc372d3d30d901b4efd528bcf821422485d86ca34c2b651631fd"
+    },
+    {
+      "path": "icons/icon48.png",
+      "size": 1477,
+      "sha256": "fb0ab995a8a96029f2d94ec35f6c4294343a8f2373f5138f8c58e30a9970f26f"
+    },
+    {
+      "path": "logo.svg",
+      "size": 1800,
+      "sha256": "a335f469eda4ca1419c7b0e57d89b4efed1881818e989bb684a886abe7be50eb"
+    },
+    {
+      "path": "manifest.json",
+      "size": 2902,
+      "sha256": "5d5e6784a742cc4eb4ed62ed7c5df0d28d48d612a00f8db560570a9282996867"
+    },
+    {
+      "path": "options/options.css",
+      "size": 8628,
+      "sha256": "50b829cada528c6d52295d4e9cbc8ec60efc4ad01a1db65a9ad21bade6a2e107"
+    },
+    {
+      "path": "options/options.html",
+      "size": 32804,
+      "sha256": "5e7bc57e4ebc9f88a71a7eded1d84e5d406e54b34fa847b409954a9682a6b799"
+    },
+    {
+      "path": "options/options.js",
+      "size": 57609,
+      "sha256": "4c837d33cf800f26f2dbf6453c2706a36573f94f884e113c709d43ecc221a78e"
+    },
+    {
+      "path": "popup/popup.css",
+      "size": 5083,
+      "sha256": "0eaca4c065f9a7d35ffc6dbef8ab75b880b8d7b1e02da355209a1695b4e7fabc"
+    },
+    {
+      "path": "popup/popup.html",
+      "size": 3400,
+      "sha256": "2fed9a3797bb0437fb57af36e1e9b7758893b13375ff43a0b2bcab57673988b6"
+    },
+    {
+      "path": "popup/popup.js",
+      "size": 9757,
+      "sha256": "51fb5c17859f6d1bb3e99158ae4b255663a3659e6dac392288f3d2f0542095ec"
+    },
+    {
+      "path": "rules/cache.json",
+      "size": 653,
+      "sha256": "ee76e4b3e73a70fb8890947b28a273f1191d016052d0b2a39a96684d15ad20f1"
+    },
+    {
+      "path": "rules/fonts.json",
+      "size": 346,
+      "sha256": "535c6556fe21f1e1317cbb31160148c194fc36a88df0e6f20118a1842507b28c"
+    },
+    {
+      "path": "rules/push.json",
+      "size": 276,
+      "sha256": "e484075cad5618918c126db4b12fc83f075f5dc8dd36645f6eff8046b4d1075f"
+    },
+    {
+      "path": "rules/security.json",
+      "size": 855,
+      "sha256": "795e914fcc7feafffcdb5256b2e9369cb3be9aeb5e6f7fee09d3393c829bca80"
+    }
+  ]
+}
