@@ -25,6 +25,7 @@ import { classifyUrl, parseAccount, parseCalls } from '../shared/gavriel-data';
 import { accountEventsOf, parseAccountEvents } from '../shared/account-events';
 import { SERVED_PROPS, serveFromCache } from './xhr-dedupe';
 import { BURST_PATHS, BurstTable, burstMode, burstPath } from '../shared/burst-cache';
+import { HIDE_MS, type Hidden, filterClosed, isCloseWrite, newestByAccount } from '../shared/closing-hide';
 
 declare global {
   interface XMLHttpRequest {
@@ -154,12 +155,67 @@ export function installNetTap(): void {
     document.dispatchEvent(new CustomEvent(TAP_EVENT, { detail }));
   };
 
+  // Cuenta recién cerrada (ver shared/closing-hide.ts): no vuelve a NUEVO por un instante mientras Gavriel procesa el cierre
+  const hiddenClosed = new Map<string, Hidden>();
+  let newestSeen = new Map<string, number>();
+  const noteClose = (method: string, url: string, body: unknown): ((ok: boolean) => void) | null => {
+    if (!isCloseWrite(method, url, body)) return null;
+    const id = accountIdFromLocation(location.pathname, location.search);
+    if (!id) return null;
+    const now = Date.now();
+    hiddenClosed.set(id, { base: newestSeen.get(id) ?? now, until: now + HIDE_MS });
+    return (ok) => {
+      if (!ok) hiddenClosed.delete(id);
+    };
+  };
+  const filtered = new WeakMap<XMLHttpRequest, { raw: string; text: string }>();
+  /** Texto de la lista del panel sin las cuentas recién cerradas (el mismo texto si no hay nada que sacar). */
+  const pendingText = (raw: string): string => {
+    if (hiddenClosed.size === 0 || !raw) return raw;
+    try {
+      const out = filterClosed(JSON.parse(raw), hiddenClosed, Date.now());
+      return out === null ? raw : JSON.stringify(out);
+    } catch (error) {
+      fault('net-closing', error);
+      return raw;
+    }
+  };
+  const isPendingXhr = (xhr: XMLHttpRequest): boolean => !!xhr.__gvUrl && (xhr.__gvMethod ?? 'GET').toUpperCase() === 'GET' && classifyUrl(xhr.__gvUrl) === 'pending';
+  for (const prop of ['responseText', 'response'] as const) {
+    const desc = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, prop);
+    const get = desc?.get;
+    if (!desc || !get) continue;
+    Object.defineProperty(XMLHttpRequest.prototype, prop, {
+      ...desc,
+      get(this: XMLHttpRequest) {
+        const value: unknown = get.call(this);
+        if (this.readyState !== 4 || !isPendingXhr(this) || (hiddenClosed.size === 0 && !filtered.has(this))) return value;
+        try {
+          if (prop === 'response' && this.responseType === 'json') {
+            const out = value === null || hiddenClosed.size === 0 ? null : filterClosed(value, hiddenClosed, Date.now());
+            return out ?? value;
+          }
+          if (typeof value !== 'string') return value;
+          const memo = filtered.get(this);
+          if (memo?.raw === value) return memo.text;
+          const text = pendingText(value);
+          filtered.set(this, { raw: value, text });
+          return text;
+        } catch (error) {
+          fault('net-closing', error);
+          return value;
+        }
+      },
+    });
+  }
+
   const handle = (url: string, body: unknown): void => {
     try {
       const kind = classifyUrl(url);
       if (kind === 'calls') {
         emit('calls', JSON.stringify({ kind, calls: parseCalls(body) }));
       } else if (kind === 'pending') {
+        newestSeen = newestByAccount(body);
         const pending = parsePending(body);
         alarmGate.observe(pending, Date.now());
         emit('pending', JSON.stringify({ kind, pending }));
@@ -185,6 +241,8 @@ export function installNetTap(): void {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
       const method = args[1]?.method ?? (input instanceof Request ? input.method : 'GET');
       if (isMutation(method) && isApiPath(url)) {
+        const closing = noteClose(method, url, args[1]?.body);
+        if (closing) void result.then((r) => closing(r.ok), () => closing(false));
         // el cierre rápido y otras escrituras van por fetch. Se vacía al salir Y al terminar: un GET que salió en medio podría
         // traer datos de antes de que el servidor aplicara la escritura y quedar guardado minutos
         dropAll();
@@ -250,7 +308,7 @@ export function installNetTap(): void {
     }, 2000);
   };
   const serve = (xhr: XMLHttpRequest, u: string, cached: Parameters<typeof serveFromCache>[2]): boolean => {
-    const ok = serveFromCache(xhr, u, cached);
+    const ok = serveFromCache(xhr, u, isPendingXhr(xhr) ? { ...cached, text: pendingText(cached.text) } : cached);
     if (ok) stats.hit++, publish();
     return ok;
   };
@@ -287,7 +345,9 @@ export function installNetTap(): void {
     // Cualquier escritura a la API puede cambiar lo guardado: se descarta todo
     if (url && isMutation(method) && isApiPath(url)) {
       dropAll();
-      this.addEventListener('loadend', () => dropAll(), { once: true }); // y otra vez al terminar (ver el fetch de arriba)
+      this.addEventListener('loadend', () => dropAll(), { once: true });
+      const closing = noteClose(method, url, args[0]);
+      if (closing) this.addEventListener('loadend', () => closing(this.status >= 200 && this.status < 300), { once: true }); // y otra vez al terminar (ver el fetch de arriba)
     }
     this.__gvAborted = false;
     // Los GET de la API nunca esperan en la caché HTTP de Chrome: si un pedido idéntico queda en vuelo (lento o colgado), Chrome
