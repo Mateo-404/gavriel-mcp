@@ -27,7 +27,7 @@ for (const file of files) {
 console.log('TOTAL'.padEnd(34), String(raw).padStart(9), String(zipped).padStart(9));
 
 const started = performance.now();
-const run = Bun.spawnSync(['bun', 'test'], { stdout: 'pipe', stderr: 'pipe' });
+const run = Bun.spawnSync(['bun', 'test', '--parallel'], { stdout: 'pipe', stderr: 'pipe' });
 const ms = Math.round(performance.now() - started);
 const output = run.stdout.toString() + run.stderr.toString();
 const pass = /(\d+) pass/.exec(output)?.[1] ?? '?';

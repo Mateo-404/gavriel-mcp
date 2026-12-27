@@ -1,2 +1,6 @@
+# Cadena de suministro: no instalar versiones publicadas hace menos de 3 días (en segundos)
+[install]
+minimumReleaseAge = 259200
+
 [test]
 preload = ["./test/setup-dom.ts"]
