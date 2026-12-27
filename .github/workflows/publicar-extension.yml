@@ -70,18 +70,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # GitHub contestó una vez 403 al crear un release (19/12/2026) y anduvo en la corrida siguiente: hasta 3 intentos
+          retry() { local n; for n in 1 2 3; do "$@" && return 0; [ "$n" = 3 ] || sleep $((n * 10)); done; return 1; }
           VERSION="$(node -p "require('./release/release.json').version")"
           NOTES="$(git log -1 --format=%s)"
           (cd release && zip -qr "../gavriel-extension-${VERSION}.zip" . -x 'release.json' -x '.git*')
           cp "gavriel-extension-${VERSION}.zip" gavriel-extension.zip
           TAG="extension-v${VERSION}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "gavriel-extension-${VERSION}.zip" --clobber
+            retry gh release upload "$TAG" "gavriel-extension-${VERSION}.zip" --clobber
           else
-            gh release create "$TAG" "gavriel-extension-${VERSION}.zip" --target "$GITHUB_SHA" --latest=false \
+            retry gh release create "$TAG" "gavriel-extension-${VERSION}.zip" --target "$GITHUB_SHA" --latest=false \
               --title "Gavriel Tools ${VERSION}" --notes "${NOTES}"
           fi
           gh release delete extension-latest --yes --cleanup-tag >/dev/null 2>&1 || true
-          gh release create extension-latest gavriel-extension.zip --target "$GITHUB_SHA" --latest=false --prerelease \
+          retry gh release create extension-latest gavriel-extension.zip --target "$GITHUB_SHA" --latest=false --prerelease \
             --title "Gavriel Tools (última: ${VERSION})" \
             --notes "Última versión de la extensión (${VERSION}). Descomprimir y cargar en chrome://extensions con «Cargar descomprimida». Las PCs que ya la tienen se actualizan solas desde Ajustes › Actualizaciones."
