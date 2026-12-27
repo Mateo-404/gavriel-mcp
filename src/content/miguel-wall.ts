@@ -13,7 +13,7 @@
 import type { AccountEvent } from '../shared/account-events';
 import { type EventTone, eventLine, eventTone, freshEvents, isOpenEvent, pendingText } from '../shared/wall-events';
 import { ATTR } from '../shared/html-attrs';
-import { type VideoSrc, stillLabel } from '../shared/miguel-video';
+import { type VideoSrc, absent, stillLabel } from '../shared/miguel-video';
 import { fillScreen, isNoSignal } from '../shared/wall-layout';
 import { type Frame, framePainter, frameSize, streamFrames } from './miguel-client';
 
@@ -200,6 +200,12 @@ export function openWall({ cameras, more, title, onClose, onEmpty, events }: Wal
       },
       (message, denied) => {
         stopCell(c);
+        const away = absent.wait(c.src);
+        if (away) {
+          hide(c); // canal sin cámara: no ocupa lugar ni conexión; se vuelve a mirar en unos minutos
+          c.retry = window.setTimeout(() => startCell(c), away);
+          return;
+        }
         // Una cámara que ya se veía y se cortó: queda en su lugar con el último cuadro y «Reconectando…» (la grilla no salta);
         // primer reintento al medio segundo. Solo si sigue sin volver después de varios intentos deja su lugar.
         if (!denied && c.shown && c.tries < RECONNECT_IN_PLACE) {
@@ -236,11 +242,14 @@ export function openWall({ cameras, more, title, onClose, onEmpty, events }: Wal
    * STAGGER_MS, en el orden de la grilla: las primeras se ven enseguida.
    */
   const startAll = (list: Cell[]): void => {
-    list.forEach((c, i) => {
+    let i = 0;
+    for (const c of list) {
       clearTimeout(c.retry);
-      if (i === 0) startCell(c);
-      else c.retry = window.setTimeout(() => startCell(c), i * STAGGER_MS);
-    });
+      const away = absent.wait(c.src); // los canales que se sabe que no tienen cámara no gastan turno
+      const delay = away || i++ * STAGGER_MS;
+      if (delay) c.retry = window.setTimeout(() => startCell(c), delay);
+      else startCell(c);
+    }
   };
 
   /** Solo las que muestran video, en filas justificadas que llenan la pantalla (shared/wall-layout.ts). */
@@ -269,7 +278,7 @@ export function openWall({ cameras, more, title, onClose, onEmpty, events }: Wal
     for (const x of cells) {
       x.tries = 0;
       if (c && x !== c) stopCell(x);
-      else startCell(x); // la elegida reinicia con más cuadros por segundo; al volver, todas a los de la pared
+      else if (!absent.wait(x.src)) startCell(x); // la elegida reinicia con más cuadros por segundo; al volver, todas a los de la pared
     }
   };
 

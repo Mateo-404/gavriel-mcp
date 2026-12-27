@@ -26,7 +26,7 @@
 import { ATTR } from '../shared/html-attrs';
 import { type Recorder, parseEquipos, recorderFor, recordersOf, videoAccountsOf } from '../shared/miguel';
 import { miguel, framePainter, frameSize, streamFrames } from './miguel-client';
-import { type VideoCam, allowedCams, videoAccess, ajaxCams, directCams, directRecorders, equipoCams, mergeCams, rtspCams } from '../shared/miguel-video';
+import { type VideoCam, absent, allowedCams, videoAccess, ajaxCams, directCams, directRecorders, equipoCams, mergeCams, rtspCams } from '../shared/miguel-video';
 import { type Wall, type WallOptions, openWall, wantHd } from './miguel-wall';
 import { guard, watchDom } from './runtime';
 import { createVisibility } from './visibility';
@@ -197,6 +197,14 @@ export function createMiguelVideoSwap({ accountNumber, configured, events }: Dep
     const slot = [...grid.children].find((c): c is HTMLElement => c instanceof HTMLElement && c.contains(elements[0]!)) ?? elements[0]!;
     const have = new Set(elements.map((t) => channelOf(t)));
     for (let ch = 1; ch <= Math.min(channels, MAX_CHANNELS); ch++) {
+      if (absent.wait({ kind: 'hpp', serial: rec.serial, channel: ch })) {
+        const gone = grid.querySelector<HTMLElement>(`.${EXTRA}[data-serial="${rec.serial}"][data-ch="${ch}"]`);
+        if (gone) {
+          release(gone);
+          gone.remove(); // canal sin cámara: no deja un cuadro negro en la columna
+        }
+        continue;
+      }
       if (have.has(ch) || grid.querySelector(`.${EXTRA}[data-serial="${rec.serial}"][data-ch="${ch}"]`)) continue;
       const extra = extraTile(ch, slot, rec.name);
       extra.dataset.serial = rec.serial;
@@ -334,9 +342,13 @@ export function createMiguelVideoSwap({ accountNumber, configured, events }: Dep
           // recién con el primer cuadro se reemplaza: si Miguel no entrega nada, el video de Gavriel ni se toca
           first = false;
           stream = canvas.captureStream(FPS);
-          video.srcObject = stream;
           video.setAttribute(ATTR.miguelVideo, '');
           tile.setAttribute(ATTR.miguelVideo, '');
+        }
+        // El reproductor de Gavriel puede arrancar después y vaciar el `srcObject` (visto en vivo el 27/12/2026: cuadro negro con
+        // Miguel dibujando): se vuelve a poner con el cuadro siguiente
+        if (stream && video.srcObject !== stream) {
+          video.srcObject = stream;
           void video.play().catch(() => undefined);
         }
       },
@@ -437,7 +449,7 @@ export function createMiguelVideoSwap({ accountNumber, configured, events }: Dep
       if (feeds.has(button) || budget <= 0) continue;
       const rec = recOf(button);
       const channel = channelOf(button);
-      if (!rec || !channel || channel > rec.channels || (failedUntil.get(`${rec.serial}:${channel}`) ?? 0) > Date.now()) continue;
+      if (!rec || !channel || channel > rec.channels || (failedUntil.get(`${rec.serial}:${channel}`) ?? 0) > Date.now() || absent.wait({ kind: 'hpp', serial: rec.serial, channel })) continue;
       attachIdle(button, channel, rec.serial);
       budget--;
     }
@@ -447,7 +459,7 @@ export function createMiguelVideoSwap({ accountNumber, configured, events }: Dep
       if (feeds.has(tile)) continue;
       const rec = recOf(tile);
       const channel = channelOf(tile);
-      if (!rec || !channel || channel > rec.channels || (failedUntil.get(`${rec.serial}:${channel}`) ?? 0) > Date.now()) continue;
+      if (!rec || !channel || channel > rec.channels || (failedUntil.get(`${rec.serial}:${channel}`) ?? 0) > Date.now() || absent.wait({ kind: 'hpp', serial: rec.serial, channel })) continue;
       attach(tile, video, channel, rec.serial, hd);
     }
   });

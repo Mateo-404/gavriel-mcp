@@ -113,3 +113,19 @@ describe('calidad según el tamaño del cuadro', () => {
     expect(videoPath('K36000000', 3, true, false)).toBe('/api/hpp/mjpeg/K36000000/3?fmt=ts');
   });
 });
+
+describe('canales sin cámara', () => {
+  test('se reconocen por el mensaje de Miguel y se vuelven a probar a los 5 minutos', async () => {
+    const { ABSENT_MS, createAbsent, isAbsentChannel } = await import('../src/shared/miguel-video');
+    expect(isAbsentChannel('El canal no existe o está offline')).toBe(true);
+    expect(isAbsentChannel('El equipo no devolvió video a tiempo')).toBe(false);
+    let t = 1000;
+    const a = createAbsent(() => t);
+    const src = { kind: 'hpp' as const, serial: 'NVR1', channel: 12 };
+    a.mark(src);
+    expect(a.wait(src)).toBe(ABSENT_MS);
+    expect(a.wait({ ...src, channel: 11 })).toBe(0);
+    t += ABSENT_MS;
+    expect(a.wait(src)).toBe(0);
+  });
+});

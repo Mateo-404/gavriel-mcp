@@ -503,4 +503,59 @@ describe('cámaras solo a pedido (autoCameras apagado)', () => {
     expect(await until(() => document.querySelectorAll('.gv-wall-cell').length === 5)).toBe(true);
     end();
   });
+
+  test('un canal sin cámara no se prueba en MJPEG, no se reintenta y no gasta turno al reabrir', async () => {
+    document.body.innerHTML = page;
+    const { swap, end } = await setup(() => '0200'); // grabador de 8 canales
+    const f = () => swap.onKey(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'KeyF', key: 'f' }));
+    f();
+    expect(await until(() => streams.length === 8, 5000)).toBe(true);
+    for (const fn of frameSinks.slice(4)) fn({ error: 'El canal no existe o está offline', status: 502 });
+    await Bun.sleep(700);
+    expect(streams.length).toBe(8);
+    f();
+    streams = [];
+    f();
+    expect(await until(() => streams.length === 4)).toBe(true);
+    await Bun.sleep(500);
+    expect(streams.map((x) => x.channel)).toEqual([1, 2, 3, 4]);
+    end();
+  });
+
+  test('si el reproductor de Gavriel pisa el video después, Miguel vuelve a ponerse con el cuadro siguiente', async () => {
+    document.body.innerHTML = '<button id="ver">Ver cámaras</button><div><video></video><span>1478 · Canal 1</span><span>EN VIVO</span></div>';
+    const stream = { getTracks: () => [] };
+    const proto = HTMLCanvasElement.prototype as unknown as { captureStream?: unknown };
+    const real = proto.captureStream;
+    proto.captureStream = () => stream;
+    const video = document.querySelector('video')!;
+    Object.defineProperty(video, 'srcObject', { value: null, writable: true });
+    const { end } = await setup(() => '1478');
+    document.querySelector<HTMLElement>('#ver')!.click();
+    expect(await until(() => streams.length === 1)).toBe(true);
+    sendFrames();
+    expect(await until(() => (video.srcObject as unknown) === stream)).toBe(true);
+    video.srcObject = null; // lo que hace Gavriel
+    await Bun.sleep(20);
+    sendFrames();
+    expect(await until(() => (video.srcObject as unknown) === stream)).toBe(true);
+    end();
+    proto.captureStream = real;
+  });
+
+  test('Miguel sin llegada a la nube («fetch failed»): no se abre además el MJPEG de cada cámara', async () => {
+    document.body.innerHTML = page;
+    const g = globalThis as unknown as { VideoDecoder?: unknown; EncodedVideoChunk?: unknown };
+    g.VideoDecoder = g.EncodedVideoChunk = class {}; // con H.264 disponible: es el caso que antes duplicaba conexiones
+    const { swap, end } = await setup(() => '0100');
+    swap.onKey(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'KeyF', key: 'f' }));
+    expect(await until(() => streams.length === 4)).toBe(true);
+    expect(streams.every((x) => x.codec === 'h264')).toBe(true);
+    for (const fn of frameSinks) fn({ error: 'fetch failed', status: 502 });
+    await Bun.sleep(300);
+    expect(streams.length).toBe(4);
+    end();
+    delete g.VideoDecoder;
+    delete g.EncodedVideoChunk;
+  });
 });
