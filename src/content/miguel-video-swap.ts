@@ -15,6 +15,9 @@
  * - Cuadros en reposo: Gavriel muestra un botón «1478 · Canal 1» con ▶ y sin `<video>` hasta que se lo aprieta. Adentro se
  *   pinta el video de Miguel en un canvas propio (`.gv-mgv-idle`, sin capturar el clic: apretarlo sigue abriendo el de
  *   Gavriel, que a su vez se reemplaza). Así la columna se ve en vivo con Miguel siempre, sin apretar nada.
+ * - A pedido (v0.128.0): sin el ajuste `autoCameras`, al entrar a una cuenta no se pide nada a Miguel ni se abre ningún video.
+ *   Empieza con F, «Ver cámaras» o el clic en una cámara, y al cambiar de cuenta vuelve a esperar.
+ * - Solo se bajan los cuadros que se ven (IntersectionObserver): los que quedan fuera al desplazar la columna se sueltan.
  * - Con la pestaña oculta se corta el video de Miguel (no se baja nada que nadie mira) y vuelve al mostrarla.
  * - F (fuera de un campo, sin diálogo) abre la pared de cámaras (miguel-wall.ts): todas las cámaras del grabador de la cuenta a
  *   pantalla completa con el video de Miguel; F de nuevo o Esc vuelven. Si Miguel no tiene el grabador o no responde, aprieta
@@ -24,8 +27,9 @@ import { ATTR } from '../shared/html-attrs';
 import { type Recorder, parseEquipos, recorderFor, recordersOf, videoAccountsOf } from '../shared/miguel';
 import { miguel, framePainter, frameSize, streamFrames } from './miguel-client';
 import { type VideoCam, allowedCams, videoAccess, ajaxCams, directCams, directRecorders, equipoCams, mergeCams, rtspCams } from '../shared/miguel-video';
-import { type Wall, type WallOptions, openWall } from './miguel-wall';
+import { type Wall, type WallOptions, openWall, wantHd } from './miguel-wall';
 import { guard, watchDom } from './runtime';
+import { createVisibility } from './visibility';
 import { isPopoutButton, markPopout, takePopout } from '../shared/popout-wall';
 
 const FPS = 8;
@@ -60,7 +64,7 @@ interface Deps {
 
 export interface MiguelVideoSwap {
   setEnabled: (on: boolean) => void;
-  /** Abrir «Ver cámaras» de Gavriel al entrar a una cuenta. */
+  /** Cargar las cámaras al entrar a una cuenta (abre «Ver cámaras» de Gavriel). Sin esto, solo a pedido. */
   setAutoShow: (on: boolean) => void;
   onKey: (event: KeyboardEvent) => boolean;
   /** ¿Está abierta la pared? (sus teclas se atienden antes que cualquier otro atajo) */
@@ -99,6 +103,9 @@ export function createMiguelVideoSwap({ accountNumber, configured, events }: Dep
   /** Abrir la columna «Cámaras» de Gavriel solo al entrar a una cuenta (ajuste `autoCameras`); una vez por cuenta. */
   let autoShow = false;
   let shownFor: string | null = null;
+  /** El operador pidió ver cámaras en esta cuenta («Ver cámaras» o clic en una). */
+  let asked = false;
+  const seen = createVisibility(() => scan());
   const feeds = new Map<HTMLElement, Feed>();
   const failedUntil = new Map<string, number>(); // «serial:canal» → hasta cuándo no reintentar Miguel
 
@@ -140,6 +147,9 @@ export function createMiguelVideoSwap({ accountNumber, configured, events }: Dep
         failedUntil.set(`${serial}:${channel}`, Date.now() + (denied ? DENIED_MS : RETRY_MS));
         release(button);
       },
+      undefined,
+      false,
+      false, // cuadro chico: la versión liviana (¼ de los píxeles)
     );
     feeds.set(button, {
       video: button as unknown as HTMLVideoElement,
@@ -209,7 +219,7 @@ export function createMiguelVideoSwap({ accountNumber, configured, events }: Dep
    * la cuenta) y, si ninguna nube dio cámaras, los grabadores por red local. Cada lista tiene caché en el fondo.
    */
   /** `recsP`: los grabadores, que pueden venir pidiéndose todavía (todo sale en paralelo: en frío ahorra viajes a Miguel). */
-  const fetchWallCams = async (n: string, recsP: Promise<readonly Recorder[]>): Promise<VideoCam[]> => {
+  const fetchWallCams = async (n: string, recsP: Promise<readonly Recorder[]>, onFirst: (cams: VideoCam[]) => void): Promise<VideoCam[]> => {
     const failed: string[] = [];
     const get = async (path: string): Promise<unknown> => {
       const r = await miguel('GET', path);
@@ -219,6 +229,9 @@ export function createMiguelVideoSwap({ accountNumber, configured, events }: Dep
     // Permiso de video del operador: sin permiso, nada; «solo con alerta», ni se piden las listas de marcas sin serie
     const accessP = get('/api/me').then(videoAccess);
     const withAccess = (path: string): Promise<unknown> => accessP.then((a) => (a === 'all' ? get(path) : null));
+    const hppOf = (recs: readonly Recorder[]): VideoCam[] => recs.flatMap((r) => Array.from({ length: r.channels }, (_, i) => ({ src: { kind: 'hpp' as const, serial: r.serial, channel: i + 1 }, label: recs.length > 1 ? `${r.name || r.serial} · Cámara ${i + 1}` : `Cámara ${i + 1}` })));
+    // Los grabadores son lo primero que se sabe (y casi siempre lo único): la pared arranca con ellos sin esperar a las demás marcas
+    void Promise.all([accessP, recsP]).then(([a, recs]) => onFirst(mergeCams(allowedCams(hppOf(recs), a), [], MAX_CHANNELS))).catch(() => onFirst([]));
     const [access, recs, lists, ajax, rtsp, direct] = await Promise.all([
       accessP,
       recsP,
@@ -228,7 +241,7 @@ export function createMiguelVideoSwap({ accountNumber, configured, events }: Dep
       accessP.then((a) => (a === 'none' ? null : get('/api/hikdirecto/equipos'))),
     ]);
     if (access === 'none') return [];
-    const hpp: VideoCam[] = recs.flatMap((r) => Array.from({ length: r.channels }, (_, i) => ({ src: { kind: 'hpp' as const, serial: r.serial, channel: i + 1 }, label: recs.length > 1 ? `${r.name || r.serial} · Cámara ${i + 1}` : `Cámara ${i + 1}` })));
+    const hpp = hppOf(recs);
     const cloud = [...hpp, ...equipoCams(lists.flat()), ...ajaxCams(ajax, n), ...rtspCams(rtsp, n)];
     const local = cloud.length ? [] : (await Promise.all(directRecorders(direct, n).slice(0, 4).map(async (d) => directCams(await get(`/api/hikdirecto/${d.id}/info`), d)))).flat();
     const all = mergeCams(allowedCams(cloud, access), allowedCams(local, access), MAX_CHANNELS);
@@ -240,19 +253,22 @@ export function createMiguelVideoSwap({ accountNumber, configured, events }: Dep
   };
 
   /**
-   * Lista de cámaras de la pared, pedida una sola vez por cuenta: se precarga al abrir la cuenta, así F la tiene lista.
+   * Lista de cámaras de la pared, pedida una sola vez por cuenta (con `autoCameras`, ya al abrir la cuenta).
    * Vale 2 min (las cámaras de una cuenta casi no cambian); si falla o viene vacía no se guarda.
    */
-  let cams: { n: string; at: number; p: Promise<VideoCam[]> } | null = null;
-  const camsFor = (n: string): Promise<VideoCam[]> => {
-    if (cams?.n === n && Date.now() - cams.at < CAMS_TTL_MS) return cams.p;
+  interface Cams { n: string; at: number; first: Promise<VideoCam[]>; p: Promise<VideoCam[]> }
+  let cams: Cams | null = null;
+  const camsFor = (n: string): Cams => {
+    if (cams?.n === n && Date.now() - cams.at < CAMS_TTL_MS) return cams;
     const recsP = account === n && recorders !== undefined ? Promise.resolve(recorders) : fetchRecorders(n);
     if (account === n) void recsP.then((r) => account === n && recorders === undefined && (recorders = r));
-    const p = fetchWallCams(n, recsP).catch(() => [] as VideoCam[]);
-    const entry = { n, at: Date.now(), p };
+    let onFirst: (c: VideoCam[]) => void = () => undefined;
+    const first = new Promise<VideoCam[]>((r) => (onFirst = r));
+    const p = fetchWallCams(n, recsP, onFirst).catch(() => [] as VideoCam[]);
+    const entry: Cams = { n, at: Date.now(), first: first.then((c) => (c.length ? c : p)), p };
     cams = entry;
     void p.then((list) => !list.length && cams === entry && (cams = null));
-    return p;
+    return entry;
   };
 
   const loadRecorders = async (n: string): Promise<void> => {
@@ -277,10 +293,16 @@ export function createMiguelVideoSwap({ accountNumber, configured, events }: Dep
     try {
       if (!(await configured())) return void gavrielAll();
       // La pared se abre YA (dentro del gesto de la tecla: así también entra la pantalla completa) y las cámaras llegan después
-      const cameras = camsFor(n);
+      const list = camsFor(n);
+      const stay = (c: VideoCam[]): VideoCam[] => (here && accountNumber() !== n ? [] : c);
+      const key = (c: VideoCam): string => JSON.stringify(c.src);
       releaseAll(); // los cuadros de Gavriel sueltan el video: no se baja dos veces
       wall = openWall({
-        cameras: cameras.then((c) => (here && accountNumber() !== n ? [] : c)),
+        cameras: list.first.then(stay),
+        more: Promise.all([list.first, list.p]).then(([first, all]) => {
+          const have = new Set(first.map(key));
+          return stay(all.filter((c) => !have.has(key(c))).slice(0, Math.max(0, MAX_CHANNELS - first.length)));
+        }),
         title: `Cuenta ${n}`,
         onClose: () => ((wall = null), scan()),
         onEmpty: () => void gavrielAll(), // sin Miguel para esta cuenta: queda el de Gavriel
@@ -291,7 +313,7 @@ export function createMiguelVideoSwap({ accountNumber, configured, events }: Dep
     }
   };
 
-  const attach = (tile: HTMLElement, video: HTMLVideoElement, channel: number, serial: string): void => {
+  const attach = (tile: HTMLElement, video: HTMLVideoElement, channel: number, serial: string, hd: boolean): void => {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
@@ -322,6 +344,9 @@ export function createMiguelVideoSwap({ accountNumber, configured, events }: Dep
         failedUntil.set(`${serial}:${channel}`, Date.now() + (denied ? DENIED_MS : RETRY_MS));
         release(tile); // vuelve el video de Gavriel
       },
+      undefined,
+      false,
+      hd,
     );
     feeds.set(tile, {
       video,
@@ -349,17 +374,27 @@ export function createMiguelVideoSwap({ accountNumber, configured, events }: Dep
     }
   });
 
+  /** «Ver cámaras» o el clic en una cámara (también el que hace la propia extensión): recién ahí se empieza a pedir video. */
+  const noteAsk = guard('miguel-ask', (event: MouseEvent): void => {
+    if (asked) return;
+    const button = event.target instanceof Element ? event.target.closest<HTMLElement>('button') : null;
+    if (!button || !(button.textContent?.trim() === 'Ver cámaras' || channelOf(button))) return;
+    asked = true;
+    setTimeout(scan, 0); // después de que Gavriel arme sus cuadros
+  });
+
   const scan = guard('miguel-video', (): void => {
     if (!enabled) return;
     if (document.hidden || wall) return releaseAll();
     const n = accountNumber();
     if (n !== account) {
       releaseAll();
+      if (account !== null) asked = false; // otra cuenta: vuelve a esperar (un clic antes de saber el número no se pierde)
       account = n;
       recorders = undefined;
       failedUntil.clear();
       shownFor = null;
-      if (n) void configured().then((yes) => yes && account === n && void camsFor(n)); // precarga para F
+      if (n && autoShow) void configured().then((yes) => yes && account === n && void camsFor(n)); // precarga para F
     }
     if (n && autoShow && shownFor !== n && gavrielAll()) shownFor = n; // como si se apretara «Ver cámaras», una vez por cuenta
     // Cuadros que ya no están, que cambiaron de video o que pasaron a grabación: se sueltan
@@ -368,7 +403,7 @@ export function createMiguelVideoSwap({ accountNumber, configured, events }: Dep
         if (!tile.isConnected || !channelOf(tile)) release(tile);
       } else if (!tile.isConnected || !f.video.isConnected || f.video.parentElement !== tile || !isLive(tile)) release(tile);
     }
-    if (!n) return;
+    if (!n || !(asked || autoShow)) return;
     const liveTiles = (): (readonly [HTMLVideoElement, HTMLElement])[] =>
       [...document.querySelectorAll<HTMLVideoElement>('video')]
         .map((v) => [v, tileOf(v)] as const)
@@ -395,6 +430,10 @@ export function createMiguelVideoSwap({ accountNumber, configured, events }: Dep
     else removeExtras();
     let budget = MAX_CHANNELS - feeds.size;
     for (const button of idle) {
+      if (!seen.visible(button)) {
+        release(button);
+        continue;
+      }
       if (feeds.has(button) || budget <= 0) continue;
       const rec = recOf(button);
       const channel = channelOf(button);
@@ -402,12 +441,14 @@ export function createMiguelVideoSwap({ accountNumber, configured, events }: Dep
       attachIdle(button, channel, rec.serial);
       budget--;
     }
-    for (const [video, tile] of liveTiles()) {
+    const live = liveTiles().filter(([, tile]) => seen.visible(tile) || (release(tile), false));
+    const hd = wantHd(live.length, false);
+    for (const [video, tile] of live) {
       if (feeds.has(tile)) continue;
       const rec = recOf(tile);
       const channel = channelOf(tile);
       if (!rec || !channel || channel > rec.channels || (failedUntil.get(`${rec.serial}:${channel}`) ?? 0) > Date.now()) continue;
-      attach(tile, video, channel, rec.serial);
+      attach(tile, video, channel, rec.serial, hd);
     }
   });
 
@@ -418,6 +459,7 @@ export function createMiguelVideoSwap({ accountNumber, configured, events }: Dep
         stopWatch = watchDom(scan, { delayMs: 300, fallbackMs: 5000, name: 'miguel-video' });
         document.addEventListener('visibilitychange', scan);
         document.addEventListener('click', notePopout, true);
+        document.addEventListener('click', noteAsk, true);
         try {
           // ¿Esta es la ventana de cámaras que abrió «Abrir en otra ventana»? Entonces, la pared de Miguel de esa cuenta
           const n = takePopout(localStorage, Date.now(), location.pathname, location.search);
@@ -429,6 +471,8 @@ export function createMiguelVideoSwap({ accountNumber, configured, events }: Dep
         stopWatch();
         document.removeEventListener('visibilitychange', scan);
         document.removeEventListener('click', notePopout, true);
+        document.removeEventListener('click', noteAsk, true);
+        seen.stop();
         stopWatch = null;
         wall?.close();
         releaseAll();
