@@ -9,7 +9,7 @@ import { base64ToBytes } from '../shared/font-bytes';
 const bytesOf = (value: unknown): Uint8Array<ArrayBuffer> => (value instanceof Uint8Array ? (value as Uint8Array<ArrayBuffer>) : base64ToBytes(String(value)));
 import { asRecord } from '../shared/schema';
 import { ATTR } from '../shared/html-attrs';
-import { type VideoSrc } from '../shared/miguel-video';
+import { type VideoSrc, absent, isAbsentChannel } from '../shared/miguel-video';
 import { type Pacer, createPacer } from '../shared/pacer';
 import { nalTypes } from '../shared/ts-demux';
 import { hardwareDecode, storeProbe, storedProbe } from '../shared/hw-probe';
@@ -267,6 +267,13 @@ export function streamFrames(src: VideoSrc, fps: number, onFrame: (frame: Frame)
         if (m.status === 503) return onError(m.error);
         // 504: Miguel colgado (sin respuesta o mudo): el MJPEG sale del mismo servidor, no se prueba; reintenta quien mira
         if (m.status === 504) return onError(m.error);
+        // «fetch failed»: Miguel anda pero no llega a la nube de las cámaras (visto el 27/12/2026); el MJPEG saldría del mismo lugar
+        if (/^fetch failed/i.test(m.error)) return onError(m.error);
+        // Canal sin cámara: el MJPEG tampoco existe; se anota para no volver a pedirlo por un rato
+        if (!gotFrame && isAbsentChannel(m.error)) {
+          absent.mark(src);
+          return onError(m.error);
+        }
         // Miguel no dio el H.264 de esta cámara: se prueba su MJPEG, sin tocar las demás (casi siempre es una cámara caída)
         if (h264 && !gotFrame && !firstKeyAt) return fallBack(`Miguel: ${m.error}`, false);
         onError(m.error);

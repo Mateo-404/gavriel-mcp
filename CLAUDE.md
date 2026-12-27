@@ -73,6 +73,9 @@ Claude NO puede abrir `chrome://extensions` ni las páginas `chrome-extension://
 ## Cámaras solo a pedido (v0.128.0, 27/12/2026)
 - **Pedido del usuario:** al entrar a una cuenta la extensión NO pide nada de video (ni lista de cámaras, ni grabadores, ni cuadros). Empieza con **F**, «Ver cámaras» o el clic en una cámara, y al cambiar de cuenta vuelve a esperar. Ajuste `autoCameras` («Cargar las cámaras al entrar a una cuenta»), **apagado por defecto**: no volver a prenderlo de fábrica ni precargar por hover.
 - Eficiencia: solo se bajan los cuadros visibles (`content/visibility.ts`, IntersectionObserver), los cuadros en reposo y las grillas de más de 4 van en la versión liviana, la pared arranca con los grabadores y suma después las otras marcas (`more`), y las lecturas a Miguel ya no esperan la respuesta de la anterior (solo el espaciado: 100 ms, 1 s desde el 7.º pedido en 10 s; después de una escritura sí se espera).
+- **Medido en vivo en la 3394** (grabador que anuncia 16 canales y tiene 9 cámaras): al entrar, antes 16 conexiones de video + 4 sesiones de Gavriel y ninguna imagen en 25 s; ahora 0. Con «Ver cámaras»: 3 conexiones (las visibles) en lugar de 16. F en frío: primera conexión a 0,45 s, primera imagen a 4,6 s.
+- **Canales sin cámara** («El canal no existe o está offline», `absent` en `shared/miguel-video.ts`): 5 min sin pedirlos, sin MJPEG y sin cuadro negro en la columna. **«fetch failed»** (Miguel no llega a la nube de las cámaras): tampoco se prueba el MJPEG.
+- **Cuadro negro en la columna:** el reproductor de Gavriel puede arrancar después y vaciar el `srcObject`; se vuelve a poner con el cuadro siguiente.
 - Medido en banco local (6 cámaras H.264 a 12 fps, por software): decodificar 1280×720 = 76 % de un núcleo, 640×720 = 43 %. `MediaStreamTrackGenerator` en lugar de `canvas.captureStream`: 124 % contra 100 % a 1280 y 69 % contra 81 % a 640 (y muestra más cuadros): sin ventaja clara, no se adoptó.
 
 ## Dependencias (26/12/2026)

@@ -166,6 +166,21 @@ export const hasSerial = (src: VideoSrc): boolean => src.kind === 'hpp' || src.k
 /** Las cámaras que este operador puede ver. */
 export const allowedCams = (cams: readonly VideoCam[], access: VideoAccess): VideoCam[] => (access === 'none' ? [] : access === 'alert' ? cams.filter((c) => hasSerial(c.src)) : [...cams]);
 
+/** Miguel dice que ese canal no tiene cámara (un grabador de 16 con 9 cámaras anuncia los 16). */
+export const isAbsentChannel = (message: string): boolean => /canal no existe|canal .*offline/i.test(message);
+/** Cuánto se deja en paz a un canal sin cámara: ni conexión, ni prueba en MJPEG, ni lugar en el arranque de la pared. */
+export const ABSENT_MS = 5 * 60_000;
+/** Canales sin cámara vistos en esta pestaña (en memoria): hasta cuándo no se piden. */
+export function createAbsent(now: () => number = Date.now): { mark: (src: VideoSrc) => void; wait: (src: VideoSrc) => number } {
+  const until = new Map<string, number>();
+  return {
+    mark: (src) => void until.set(camKey(src), now() + ABSENT_MS),
+    /** Milisegundos que faltan para volver a probarlo (0 = se puede pedir). */
+    wait: (src) => Math.min(ABSENT_MS, Math.max(0, (until.get(camKey(src)) ?? 0) - now())),
+  };
+}
+export const absent = createAbsent();
+
 /** Rótulo de la foto de espera, como la app de Miguel: cuánto hace que se sacó (o que es guardada, si no se sabe). */
 export function stillLabel(takenAt: number | null, now: number): string {
   if (takenAt === null || !Number.isFinite(takenAt)) return 'Foto de hasta 10 min · conectando video…'; // la guardada de Miguel
