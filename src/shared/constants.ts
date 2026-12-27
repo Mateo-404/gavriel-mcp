@@ -64,8 +64,11 @@ export const SWITCH_DEFAULTS = {
    * confirmación; usa las mismas operaciones validadas del cierre rápido.
    */
   closeWheel: true,
-  /** Al entrar a una cuenta, abre la columna «Cámaras» de Gavriel como si se apretara «Ver cámaras» (una vez por cuenta). Solo lectura. */
-  autoCameras: true,
+  /**
+   * Al entrar a una cuenta, abre la columna «Cámaras» de Gavriel como si se apretara «Ver cámaras» (una vez por cuenta). Solo lectura.
+   * Apagado por defecto (pedido del usuario, 27/12/2026): sin F, «Ver cámaras» o el clic en una cámara no se pide nada de video.
+   */
+  autoCameras: false,
   /** Cartelito con el motivo de observación al dejar el mouse sobre un evento de «En observación» (ver observation-tip.ts). Solo lectura. */
   observationTip: true,
   /** Resolución, categoría y quién cerró cada intervención, debajo de los eventos de la cuenta (ver intervention-notes.ts). Solo lectura. */

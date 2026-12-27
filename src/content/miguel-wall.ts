@@ -43,6 +43,8 @@ export interface WallCamera {
 export interface WallOptions {
   /** La lista, o la promesa de la lista: la pared se abre al instante (con «Conectando…») y las cámaras entran al llegar. */
   cameras: readonly WallCamera[] | Promise<readonly WallCamera[]>;
+  /** Las que faltaban cuando llegó `cameras` (otras marcas, más lentas): se suman al final. */
+  more?: Promise<readonly WallCamera[]>;
   title: string;
   onClose: () => void;
   /** No llegó ninguna cámara (o falló la lista): la pared ya se cerró sola. */
@@ -111,7 +113,7 @@ function blank(bmp: Frame): boolean {
   return isNoSignal(thumbCtx.getImageData(0, 0, 32, 18).data);
 }
 
-export function openWall({ cameras, title, onClose, onEmpty, events }: WallOptions): Wall {
+export function openWall({ cameras, more, title, onClose, onEmpty, events }: WallOptions): Wall {
   let channels = 0;
   const root = make('div', 'gv-wall');
   root.setAttribute(ATTR.hint, '');
@@ -272,7 +274,8 @@ export function openWall({ cameras, title, onClose, onEmpty, events }: WallOptio
   };
 
   const addCameras = (list: readonly WallCamera[]): void => {
-  channels = list.length;
+  const added: Cell[] = [];
+  channels += list.length;
   for (const cam of list) {
     const figure = make('figure', 'gv-wall-cell');
     const canvas = make('canvas');
@@ -283,11 +286,13 @@ export function openWall({ cameras, title, onClose, onEmpty, events }: WallOptio
     const cell: Cell = { ratio: 16 / 9, shown: false, checkedAt: 0, caption, label: cam.label, src: cam.src, figure, canvas, status, stop: null, retry: undefined, tries: 0 };
     figure.addEventListener('click', () => focus(focused === cell ? null : cell));
     cells.push(cell);
+    added.push(cell);
     grid.append(figure);
   }
+  clearTimeout(emptyTimer);
   emptyTimer = window.setTimeout(() => cells.every((x) => x.denied) || (empty.textContent = 'Ninguna cámara de este grabador está dando video ahora (se sigue intentando).'), 20_000);
   layout();
-  if (!document.hidden) startAll(cells);
+  if (!document.hidden && !focused) startAll(added);
   };
 
   // Eventos nuevos de la cuenta: una línea abajo a la izquierda que entra una vez y a los 8 s se va; queda un contador fijo
@@ -387,6 +392,7 @@ export function openWall({ cameras, title, onClose, onEmpty, events }: WallOptio
       return;
     }
     addCameras(list);
+    void more?.then((rest) => !closed && rest.length && addCameras(rest)).catch(() => undefined);
   };
   if (Array.isArray(cameras)) accept(cameras);
   else void Promise.resolve(cameras).then(accept, () => accept([]));

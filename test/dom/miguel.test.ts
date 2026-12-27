@@ -49,6 +49,28 @@ beforeEach(() => {
   });
 });
 
+/** happy-dom trae un IntersectionObserver vacío: este avisa enseguida, y `offscreen` marca lo que quedó fuera de la pantalla. */
+let offscreen: (el: Element) => boolean = () => false;
+const realIO = globalThis.IntersectionObserver;
+class FakeIO {
+  private readonly cb: (e: { target: Element; isIntersecting: boolean }[]) => void;
+  constructor(cb: (e: { target: Element; isIntersecting: boolean }[]) => void) {
+    this.cb = cb;
+  }
+  observe(target: Element): void {
+    queueMicrotask(() => this.cb([{ target, isIntersecting: !offscreen(target) }]));
+  }
+  unobserve(): void {}
+  disconnect(): void {}
+}
+beforeEach(() => {
+  offscreen = () => false;
+  (globalThis as { IntersectionObserver: unknown }).IntersectionObserver = FakeIO;
+});
+afterEach(() => {
+  globalThis.IntersectionObserver = realIO;
+});
+
 /** Manda un cuadro de video a cada conexión abierta (la pared muestra solo las que dan imagen). */
 const frameSinks: ((m: unknown) => void)[] = [];
 const sendFrames = (): void => {
@@ -194,6 +216,7 @@ describe('video de Miguel en los cuadros de Gavriel', () => {
     document.body.innerHTML = tile(2) + tile(3, false);
     const swap = createMiguelVideoSwap({ accountNumber: () => '0100', configured: async () => true });
     swap.setEnabled(true);
+    swap.setAutoShow(true);
     swap.scan();
     expect(await until(() => streams.length > 0)).toBe(true);
     expect(sent.map((x) => x.path)).toContain('/api/dispositivos/cuenta/0100');
@@ -213,6 +236,7 @@ describe('video de Miguel en los cuadros de Gavriel', () => {
     document.body.innerHTML = `<div id="grid">${slots}</div>`;
     const swap = createMiguelVideoSwap({ accountNumber: () => '0200', configured: async () => true });
     swap.setEnabled(true);
+    swap.setAutoShow(true);
     swap.scan();
     expect(await until(() => document.querySelectorAll('.gv-mgv-extra').length === 4)).toBe(true);
     expect(await until(() => streams.length === 8)).toBe(true);
@@ -233,6 +257,7 @@ describe('video de Miguel en los cuadros de Gavriel', () => {
     document.body.innerHTML = tile(1);
     const swap = createMiguelVideoSwap({ accountNumber: () => '0100', configured: async () => true });
     swap.setEnabled(true);
+    swap.setAutoShow(true);
     swap.scan();
     expect(await until(() => streams.length > 0)).toBe(true);
     swap.scan();
@@ -363,6 +388,7 @@ describe('video de Miguel: grabadores en las cuentas de video', () => {
     document.body.innerHTML = `<div id="grid">${[1, 2].map((n) => cell(`1478 · Canal ${n}`)).join('')}${[1, 2].map((n) => cell(`1478 Picone Gabriela (S-C) · Canal ${n}`)).join('')}</div>`;
     const swap = createMiguelVideoSwap({ accountNumber: () => '1478', configured: async () => true });
     swap.setEnabled(true);
+    swap.setAutoShow(true);
     swap.scan();
     expect(await until(() => streams.length === 2)).toBe(true);
     expect(sent.map((x) => x.path)).toEqual(expect.arrayContaining(['/api/dispositivos/cuenta/1478', '/api/dispositivos/cuenta/14781', '/api/dispositivos/cuenta/14782', '/api/dispositivos/cuenta/14783']));
@@ -383,11 +409,98 @@ describe('video de Miguel en los cuadros en reposo', () => {
     document.body.innerHTML = `<div class="gap-1">${btn('1478 · Canal 1')}${btn('1478 · Canal 2')}${btn('1478 Picone Gabriela (S-C) · Canal 1')}</div>`;
     const swap = createMiguelVideoSwap({ accountNumber: () => '1478', configured: async () => true });
     swap.setEnabled(true);
+    swap.setAutoShow(true);
     swap.scan();
     expect(await until(() => streams.length === 2)).toBe(true);
     expect(streams.map((x) => `${x.serial}:${x.channel}:${x.fps}:${x.codec}`).sort()).toEqual(['K266:1:4:mjpeg', 'K266:2:4:mjpeg']); // happy-dom no trae VideoDecoder: va en MJPEG
     swap.setEnabled(false);
     expect(document.querySelectorAll('.gv-mgv-idle').length).toBe(0);
     proto.getContext = real;
+  });
+});
+
+describe('cámaras solo a pedido (autoCameras apagado)', () => {
+  const setup = async (account: () => string | null) => {
+    const { createMiguelVideoSwap } = await import('../../src/content/miguel-video-swap');
+    const proto = HTMLCanvasElement.prototype as unknown as { getContext: unknown };
+    const real = proto.getContext;
+    proto.getContext = () => ({ drawImage() {}, transferFromImageBitmap() {} });
+    const swap = createMiguelVideoSwap({ accountNumber: account, configured: async () => true });
+    swap.setEnabled(true);
+    return { swap, end: () => (swap.setEnabled(false), (proto.getContext = real)) };
+  };
+  const btn = (n: number) => `<button class="cam"><span>1478 · Canal ${n}</span></button>`;
+  const page = `<button id="ver">Ver cámaras</button>${[1, 2, 3].map(btn).join('')}`;
+
+  test('viene apagado de fábrica', async () => {
+    const { SWITCH_DEFAULTS } = await import('../../src/shared/constants');
+    expect(SWITCH_DEFAULTS.autoCameras).toBe(false);
+  });
+
+  test('al entrar a la cuenta no pide nada ni aprieta nada; «Ver cámaras» arranca; otra cuenta vuelve a esperar', async () => {
+    let n = '1478';
+    document.body.innerHTML = page;
+    let clicks = 0;
+    document.querySelector('#ver')!.addEventListener('click', () => clicks++);
+    const { swap, end } = await setup(() => n);
+    swap.scan();
+    await Bun.sleep(400); // «no pasó nada»: hace falta tiempo
+    swap.scan();
+    expect([sent.length, streams.length, clicks]).toEqual([0, 0, 0]);
+    document.querySelector<HTMLElement>('#ver')!.click();
+    expect(await until(() => streams.length === 3)).toBe(true);
+    expect(streams.every((x) => x.hd === false && x.wall === false)).toBe(true); // cuadros chicos: versión liviana
+    n = '0100';
+    swap.scan();
+    expect(disconnected).toBe(3);
+    const before = sent.length;
+    await Bun.sleep(400);
+    swap.scan();
+    expect([sent.length, streams.length]).toEqual([before, 3]);
+    end();
+  });
+
+  test('solo baja los cuadros que se ven', async () => {
+    document.body.innerHTML = page;
+    offscreen = (el) => /Canal 3/.test(el.textContent ?? '');
+    const { end } = await setup(() => '1478');
+    document.querySelector<HTMLElement>('.cam')!.click();
+    expect(await until(() => streams.length === 2)).toBe(true);
+    await Bun.sleep(350);
+    expect(streams.map((x) => x.channel).sort()).toEqual([1, 2]);
+    end();
+  });
+
+  test('F abre la pared sin haber pedido nada antes; al cerrarla no queda video de fondo', async () => {
+    document.body.innerHTML = page;
+    const { swap, end } = await setup(() => '1478');
+    swap.scan();
+    expect(sent.length).toBe(0);
+    const f = () => swap.onKey(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'KeyF', key: 'f' }));
+    expect(f()).toBe(true);
+    expect(await until(() => streams.length === 4)).toBe(true);
+    f();
+    expect(disconnected).toBe(4);
+    await Bun.sleep(400);
+    expect(streams.length).toBe(4);
+    end();
+  });
+
+  test('la pared arranca con los grabadores sin esperar a las otras marcas, que se suman después', async () => {
+    document.body.innerHTML = page;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => (release = r));
+    const send = runtime.sendMessage as (m: { type: string; method: string; path: string }) => Promise<unknown>;
+    runtime.sendMessage = async (m: { type: string; method: string; path: string }) => {
+      if (m.path !== '/api/rtsp/camaras') return send(m);
+      await gate;
+      return { ok: true, status: 200, data: [{ id: 'cam9', nombre: 'Vereda', cuenta: '1478', online: true }] };
+    };
+    const { swap, end } = await setup(() => '1478');
+    swap.onKey(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'KeyF', key: 'f' }));
+    expect(await until(() => document.querySelectorAll('.gv-wall-cell').length === 4)).toBe(true);
+    release();
+    expect(await until(() => document.querySelectorAll('.gv-wall-cell').length === 5)).toBe(true);
+    end();
   });
 });

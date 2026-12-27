@@ -2,11 +2,11 @@
  * Fondo: único lugar que habla con Miguel (ver shared/miguel.ts). La clave sale de `chrome.storage.local` en cada pedido y
  * nunca se manda a la pestaña: la pestaña solo recibe los datos.
  *
- * - Pedidos JSON por mensaje (`MIGUEL_MESSAGE`), contra la lista cerrada `allowedRequest`, de a uno por vez y con caché por
- *   ruta (Miguel pide no más de un pedido por segundo sostenido).
+ * - Pedidos JSON por mensaje (`MIGUEL_MESSAGE`), contra la lista cerrada `allowedRequest`, con caché por ruta. Las salidas van
+ *   espaciadas (Miguel pide no más de un pedido por segundo sostenido) pero una lectura no espera la respuesta de la anterior.
  * - Eficiencia: la misma lectura pedida a la vez se hace una sola vez (`inflight`); lo que casi no cambia (paneles, ficha,
  *   equipos) se guarda también en chrome.storage.session, porque el service worker se duerme a los 30 s y perdería la caché en
- *   memoria; la separación entre pedidos sube de 250 ms a 1 s cuando hay ráfagas largas (tope de Miguel: ~1 por segundo
+ *   memoria; la separación entre pedidos sube de 100 ms a 1 s cuando hay ráfagas largas (tope de Miguel: ~1 por segundo
  *   sostenido). Los avisos de cambios de la mensajería llegan por el SSE de Miguel (`/api/mensajes/eventos`): un solo
  *   stream compartido por todas las pestañas, sin polling.
  * - Video en vivo por un puerto (`MIGUEL_VIDEO_PORT`): el MJPEG de la app operador se lee acá y se pasan los cuadros JPEG a
@@ -27,7 +27,7 @@ export interface MiguelReply {
   error?: string;
 }
 
-const MIN_GAP_MS = 250;
+const MIN_GAP_MS = 100;
 const SUSTAINED_GAP_MS = 1000;
 /** Tantas como cuadros puede tener la pared (MAX_CHANNELS): un grabador de 16 canales entra entero. */
 export const MAX_STREAMS = 16;
@@ -49,7 +49,9 @@ const PERSIST_FROM_MS = 60_000;
 const sessionStore = (): chrome.storage.StorageArea | undefined => chrome.storage?.session;
 /** Pedidos de los últimos segundos (para espaciar las ráfagas largas). */
 let recent: number[] = [];
-let queue: Promise<unknown> = Promise.resolve();
+/** Turno de salida (solo el espaciado) y última escritura: lo que sale después de una escritura espera que termine. */
+let turn: Promise<unknown> = Promise.resolve();
+let lastWrite: Promise<unknown> = Promise.resolve();
 let lastAt = 0;
 /** Tras un 401 no se insiste hasta que cambie la clave. */
 let rejectedKey: string | null = null;
@@ -104,13 +106,16 @@ export async function miguelRequest(method: string, path: string, body?: unknown
     const same = inflight.get(path);
     if (same) return hit ? hit.reply : same;
   }
-  const run = async (): Promise<MiguelReply> => {
-    recent = recent.filter((t) => Date.now() - t < 10_000);
+  const takeTurn = async (): Promise<void> => {
+    recent = recent.filter((t) => Math.abs(Date.now() - t) < 10_000);
     const gap = recent.length >= 6 ? SUSTAINED_GAP_MS : MIN_GAP_MS;
-    const wait = lastAt + gap - Date.now();
+    const wait = Math.min(gap, lastAt + gap - Date.now()); // con tope: si el reloj de la PC se atrasa no queda esperando de más
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     lastAt = Date.now();
     recent.push(lastAt);
+  };
+  const run = async (): Promise<MiguelReply> => {
+    if (rejectedKey === cfg.key) return { ok: false, status: 401, error: ERRORS[401]! }; // la rechazaron mientras esperaba
     try {
       const r = await fetch(cfg.base + path, {
         method,
@@ -128,8 +133,10 @@ export async function miguelRequest(method: string, path: string, body?: unknown
       return { ok: false, status: 0, error: 'Miguel no responde.' };
     }
   };
-  const p = queue.then(run, run);
-  queue = p.catch(() => undefined);
+  const slot = Promise.all([turn, lastWrite]).then(takeTurn);
+  turn = slot;
+  const p = slot.then(run);
+  if (method !== 'GET') lastWrite = p.catch(() => undefined);
   if (method === 'GET') {
     inflight.set(path, p);
     void p.finally(() => inflight.delete(path));

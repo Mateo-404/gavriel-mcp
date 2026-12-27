@@ -300,6 +300,7 @@ describe('video de Miguel en el fondo', () => {
       extra.send({ serial: 'WALL', channel: MAX_STREAMS + 1, fps: 8, codec: 'mjpeg', wall: true });
       expect(extra.got[0]).toEqual({ error: 'Demasiadas cámaras abiertas a la vez.' }); // nunca a otra pared
       all.push(...walls);
+      await Bun.sleep(30); // los pedidos salen después de leer la clave: que usen el fetch de mentira y no la red
     } finally {
       for (const x of all) x.leave();
       globalThis.fetch = realFetch;
@@ -519,5 +520,37 @@ describe('grabadores de la cuenta y sus cuentas de video', () => {
     expect(recorderFor('Casa', [{ serial: 'A', name: '33501', channels: 8 }], ['Casa', 'Casa'])?.serial).toBe('A');
     // dos grabadores sin nombre que coincida: no se adivina
     expect(recorderFor('Casa', [{ serial: 'A', name: 'x', channels: 4 }, { serial: 'B', name: 'y', channels: 4 }], ['Casa'])).toBeNull();
+  });
+});
+
+describe('pedidos a Miguel: en paralelo', () => {
+  test('una lectura no espera la respuesta de la anterior; después de una escritura sí', async () => {
+    const { miguelRequest } = await import('../src/miguel-server');
+    const stub = (globalThis as unknown as { __chromeStub: { data: Record<string, unknown> } }).__chromeStub;
+    stub.data.miguelKey = `mgl_${'a'.repeat(30)}`;
+    const c = globalThis as unknown as { fetch: unknown };
+    const realFetch = c.fetch;
+    const open: { path: string; done: () => void }[] = [];
+    c.fetch = (url: string) =>
+      new Promise((r) => open.push({ path: new URL(url).pathname, done: () => r(new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } })) }));
+    const until = async (ok: () => boolean) => { for (let i = 0; i < 900 && !ok(); i++) await Bun.sleep(5); return ok(); };
+    try {
+      const reads = ['9001', '9002', '9003'].map((n) => miguelRequest('GET', `/api/dispositivos/cuenta/${n}`));
+      expect(await until(() => open.length === 3)).toBe(true); // las tres viajan a la vez
+      for (const o of open) o.done();
+      await Promise.all(reads);
+      const w = miguelRequest('POST', '/api/mensajes/5267906e-8a85-42d8-82b9-ead8dfec1a23', { texto: 'hola' });
+      const after = miguelRequest('GET', '/api/dispositivos/cuenta/9004');
+      expect(await until(() => open.length === 4)).toBe(true);
+      await Bun.sleep(300);
+      expect(open.length).toBe(4);
+      open[3]!.done();
+      expect(await until(() => open.length === 5)).toBe(true);
+      open[4]!.done();
+      await Promise.all([w, after]);
+    } finally {
+      c.fetch = realFetch;
+      delete stub.data.miguelKey;
+    }
   });
 });
