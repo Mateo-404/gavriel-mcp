@@ -1,5 +1,18 @@
 # Gavriel MCP — contexto para agentes (OpenCode / Claude)
 
+## Datos ficticios (REGLA OBLIGATORIA, el repo es público)
+
+**Usar SIEMPRE datos ficticios antes de subir cualquier cosa al repo.** Vale para código, comentarios, tests, e2e, docs,
+capturas, logs, mensajes de commit, issues, PRs y releases.
+
+- Nunca copiar de Gavriel, Miguel u Odoo nombres de clientes o contactos, teléfonos, domicilios, emails, números de cuenta
+  ni ids reales. Tampoco IPs, usuarios de servidores ni credenciales.
+- Usar datos evidentemente inventados: `CLIENTE FICTICIO`, `CALLE FICTICIA 100`, `3492000101` (abonado que empieza con 000),
+  `alguien@example.com`, `clficticio000000001`.
+- Si un bug solo se reproduce con datos reales, anonimizarlos antes de escribir el test o el informe.
+- Antes de cada commit, revisar `git diff --cached` buscando datos reales. Ante la duda, tratarlos como reales y reemplazarlos.
+- Si ya se commiteó un dato real, no alcanza con borrarlo en otro commit: avisar al usuario y no hacer push.
+
 ## Qué es
 
 Servidor MCP que expone la API REST de **Gavriel** (monitoreo de alarmas de
