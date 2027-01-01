@@ -8,7 +8,7 @@
 // sonidos elegidos no se piden y los demás sí, y los content scripts arrancan.
 import { spawn, execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -218,9 +218,10 @@ for (const n of ['beep','alarm','siren','ding']) { const a = new Audio('/sounds/
 const PORT = Number(process.env.GV_E2E_PORT ?? 8443); // GV_E2E_PORT si el 8443 está ocupado (p. ej. por un túnel)
 await new Promise<void>((r) => server.listen(PORT, '127.0.0.1', () => r()));
 
+const DEBUG_PORT = Number(process.env.GV_E2E_DEBUG_PORT ?? 9333); // con GV_E2E_PORT, permite dos corridas a la vez
 const profile = mkdtempSync(join(tmpdir(), 'gv-e2e-'));
 const chrome = spawn(CHROME, [
-  `--user-data-dir=${profile}`, '--remote-debugging-pipe', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--remote-debugging-port=9333', '--enable-unsafe-extension-debugging',
+  `--user-data-dir=${profile}`, '--remote-debugging-pipe', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--remote-debugging-port=${DEBUG_PORT}`, '--enable-unsafe-extension-debugging',
   // REAL_FONTS=1: Google Fonts real por internet (solo Gavriel se imita). HEADFUL=1: con ventana.
   process.env.REAL_FONTS
     ? `--host-resolver-rules=MAP ${HOST} 127.0.0.1:${PORT}, MAP open.spotify.com 127.0.0.1:${PORT}, MAP music.youtube.com 127.0.0.1:${PORT}`
@@ -256,7 +257,7 @@ try {
 
   let targets: Json[] = [];
   for (let i = 0; i < 40; i++) {
-    try { targets = await (await fetch('http://127.0.0.1:9333/json')).json(); if (targets.length) break; } catch {}
+    try { targets = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json`)).json(); if (targets.length) break; } catch {}
     await sleep(500);
   }
   const page = targets.find((t) => t.type === 'page');
@@ -274,7 +275,7 @@ try {
   await send('Page.enable');
 
   await sleep(4000); // el fondo sincroniza las reglas dinámicas al instalarse
-  const all: Json[] = await (await fetch('http://127.0.0.1:9333/json/list')).json();
+  const all: Json[] = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json();
   const mine = loaded.result?.id;
   out.myTargets = all.filter((t) => mine && t.url.includes(mine)).map((t) => t.type + ' ' + t.url.split('/').pop());
   const sw = all.find((t) => t.type === 'service_worker' && mine && t.url.includes(mine));
@@ -358,11 +359,11 @@ try {
   // El fondo puede tardar en aparecer en la lista (en Linux, en GitHub Actions, no estaba en el primer intento): se espera hasta 10 s
   let sw3: Json | undefined;
   for (let i = 0; i < 20 && !sw3; i++) {
-    sw3 = (await (await fetch('http://127.0.0.1:9333/json/list')).json()).find((t: Json) => t.type === 'service_worker' && mine && t.url.includes(mine));
+    sw3 = (await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json()).find((t: Json) => t.type === 'service_worker' && mine && t.url.includes(mine));
     if (!sw3) await sleep(500);
   }
   if (!sw3) {
-    const list = (await (await fetch('http://127.0.0.1:9333/json/list')).json()) as Json[];
+    const list = (await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json()) as Json[];
     throw new Error(`El fondo de la extensión no apareció en la lista de Chrome (id ${mine}; destinos: ${list.map((t) => `${t.type} ${String(t.url).slice(0, 60)}`).join(' | ')}; al arrancar: ${JSON.stringify(out.myTargets)})`);
   }
   const w3 = new WebSocket(sw3.webSocketDebuggerUrl);
@@ -373,7 +374,7 @@ try {
   });
   w3.close();
   // --- Reproductor: una pestaña de «Spotify» y el control desde la barra de Gavriel
-  const music = await (await fetch('http://127.0.0.1:9333/json/new?https://open.spotify.com/', { method: 'PUT' })).json();
+  const music = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/new?https://open.spotify.com/`, { method: 'PUT' })).json();
   const mws = new WebSocket(music.webSocketDebuggerUrl);
   await new Promise((r) => (mws.onopen = r));
   let mid = 0;
@@ -404,7 +405,7 @@ try {
   await sleep(1200);
   out.musicBar.pausa = { barra: await bar(), pestaña: await musicEval('window.__music()') };
   mws.close();
-  await fetch(`http://127.0.0.1:9333/json/close/${music.id}`);
+  await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/close/${music.id}`);
   await sleep(1500);
   out.musicBar.cerrada = await bar();
   // --- Ronda de llamadas: Alt+Enter llama al siguiente contacto tildado, cortando la llamada en curso
@@ -576,8 +577,14 @@ try {
 } catch (e) {
   out.error = String(e);
 } finally {
+  const closed = new Promise<void>((r) => chrome.once('exit', () => r()));
   chrome.kill();
   server.close();
+  await Promise.race([closed, sleep(5000)]);
+  // El perfil pesa ~125 MB por corrida. Chrome puede seguir escribiendo un instante: se reintenta, y si no se puede no es una falla
+  for (const dir of [profile, scratch]) {
+    try { rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (e) { console.warn('No se pudo borrar', dir, String(e)); }
+  }
 }
 console.log(JSON.stringify(out, null, 2));
 
