@@ -8,6 +8,15 @@ tag `vX.Y.Z`.
 
 ## [Unreleased]
 
+### Changed
+- bun 1.5.0 (mínimo requerido: 1.5.0), MCP SDK 2.6.0, TypeScript 7.1.2 y biome 2.6.12.
+- Binarios: `--bytecode` y `--trim`. En linux-x64 pasan de 154 a 90 MB y arrancan en 14 ms en vez de 35.
+- `bun run typecheck` usa `bun check`; `build` sigue compilando con `tsc`.
+
+### Security
+- `node-forge` forzado a ^1.5.0 (transitivo de `@anthropic-ai/mcpb`, solo desarrollo) y `ws` a ^8.23.4 (transitivo de
+  `socket.io-client`). `bun audit` queda en 0 avisos.
+
 ## [1.3.2] - 2026-12-10
 
 ### Changed
