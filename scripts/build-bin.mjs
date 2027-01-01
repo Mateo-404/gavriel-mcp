@@ -58,6 +58,8 @@ function compile(entry, outName, target) {
     "--compile",
     `--target=bun-${target}`,
     "--minify",
+    "--bytecode", // arranque ~2,5x más rápido
+    "--trim", // saca la CLI de bun del ejecutable (~40 % menos)
     "--sourcemap=none",
     "--no-compile-autoload-dotenv",
     "--no-compile-autoload-bunfig",
