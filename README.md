@@ -50,6 +50,19 @@ Install location: `%LOCALAPPDATA%\Programs\Gavriel` on Windows, `~/.local/bin` e
 pass `--yes`. The executables are not code-signed, so SmartScreen may warn if you download them with a browser;
 the scripts above avoid that and verify the checksum instead.
 
+#### Updating
+
+When a newer release exists, `gavriel` offers to install it on startup. Answer "No" and it will not ask again for that
+version; the option stays in the menu and as a command:
+
+```bash
+gavriel update           # asks first (--yes skips the question, --check only reports)
+```
+
+The download is checked against the published SHA-256 and test-run before it replaces the installed executable. GitHub is
+queried at most every 4 hours; set `GAVRIEL_NO_UPDATE_CHECK=1` to turn the automatic check off. Restart your AI clients
+afterwards if they run the MCP from this executable. Running from source? Use `git pull` and `bun run install:cli`.
+
 ### From source
 
 ```bash
@@ -180,6 +193,7 @@ gavriel whoami | gavriel doctor [--online]   # --online performs a real login
 gavriel mcp install --client all --profile work --role lite --dry-run   # desktop|code|codex|opencode|all; --force replaces; --server-path <file> overrides the server
 gavriel mcp uninstall | gavriel mcp serve    # remove the entries | run the MCP server over stdio
 gavriel install [--register all] | gavriel uninstall [--purge]   # self-install / remove (see Installation)
+gavriel update [--check] [-y]           # update to the latest release (see Updating)
 gavriel tickets --status open | gavriel events pending | gavriel accounts search <text>
 ```
 

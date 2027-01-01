@@ -36,6 +36,7 @@ export const OPTIONS = {
   all: { type: "boolean" },
   purge: { type: "boolean" },
   online: { type: "boolean" },
+  check: { type: "boolean" },
   force: { type: "boolean" },
   yes: { type: "boolean", short: "y" },
   "dry-run": { type: "boolean" },

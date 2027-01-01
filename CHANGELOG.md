@@ -8,6 +8,11 @@ tag `vX.Y.Z`.
 
 ## [Unreleased]
 
+### Added
+- La CLI avisa cuando hay una versión nueva: al abrir `gavriel` ofrece actualizar (Sí/No). Si se elige No, no vuelve a
+  preguntar por esa versión y queda disponible en el menú («Actualizar a X») y con `gavriel update`. Verifica el SHA-256
+  y que el ejecutable arranque antes de reemplazar el instalado. Se desactiva con `GAVRIEL_NO_UPDATE_CHECK=1`.
+
 ### Changed
 - bun 1.5.0 (mínimo requerido: 1.5.0), MCP SDK 2.6.0, TypeScript 7.1.2 y biome 2.6.12.
 - Binarios: `--bytecode` y `--trim`. En linux-x64 pasan de 154 a 90 MB y arrancan en 14 ms en vez de 35.
