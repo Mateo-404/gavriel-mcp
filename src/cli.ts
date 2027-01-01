@@ -5,6 +5,7 @@ import * as cmd from "./cli/commands.js";
 import { closeInput, InputError } from "./cli/io.js";
 import { runMenu } from "./cli/menu.js";
 import * as ui from "./cli/ui.js";
+import { update, updateNotice } from "./cli/update.js";
 
 // Injected at compile time by `bun build --define` (see scripts/build-bin.mjs).
 declare const __GAVRIEL_VERSION__: string | undefined;
@@ -39,6 +40,7 @@ const SECTIONS: readonly [string, readonly (readonly [string, string])[]][] = [
   ]],
   ["Instalación (desde el binario gavriel.exe)", [
     ["install [--register desktop,codex,opencode|all] [--dir d] [--no-path] [-y]", "Se instala en tu usuario (sin admin), agrega al PATH y registra el MCP"],
+    ["update [--check] [-y]", "Actualiza a la última versión publicada (--check: solo consulta)"],
     ["uninstall [--purge] [--keep-claude] [-y]", "Quita el binario, el PATH y la entrada de Claude (--purge: también cuentas y secretos)"],
   ]],
   ["Consultas", [
@@ -61,18 +63,21 @@ function helpText(stream: NodeJS.WriteStream): string {
   lines.push(
     `${p.paint("brand", "Opciones globales", { bold: true })}  ${p.paint("muted", "-p/--profile  --json  -y/--yes  --no-color  --plain  --no-anim  --logo blocks|braille|text|none  -h/--help  -v/--version")}`,
     `${p.paint("brand", "Códigos de salida", { bold: true })}   ${p.paint("muted", `0 ok ${g.dot} 1 error ${g.dot} 2 uso incorrecto ${g.dot} 130 cancelado`)}`,
-    `${p.paint("brand", "Entorno", { bold: true })}            ${p.paint("muted", "NO_COLOR, FORCE_COLOR, GAVRIEL_THEME=light|dark, GAVRIEL_NO_ANIM, GAVRIEL_ASCII, GAVRIEL_PLAIN, GAVRIEL_LOGO")}`,
+    `${p.paint("brand", "Entorno", { bold: true })}            ${p.paint("muted", "NO_COLOR, FORCE_COLOR, GAVRIEL_THEME=light|dark, GAVRIEL_NO_ANIM, GAVRIEL_ASCII, GAVRIEL_PLAIN, GAVRIEL_LOGO, GAVRIEL_NO_UPDATE_CHECK")}`,
   );
   return lines.join("\n");
 }
 
 const COMMANDS: Record<string, (ctx: cmd.Ctx) => Promise<void>> = {
   login: cmd.login, renew: cmd.renew, logout: cmd.logout, whoami: cmd.whoami, doctor: cmd.doctor,
-  menu: async () => runMenu(() => helpText(process.stdout)),
+  menu: async () => runMenu(() => helpText(process.stdout), VERSION),
+  update: async ({ values }) => { await update(VERSION, { check: Boolean(values.check), yes: Boolean(values.yes) }); },
   install: cmd.installCmd, uninstall: cmd.uninstallCmd,
   profile: cmd.profile, profiles: cmd.profile, totp: cmd.totpCmd, mcp: cmd.mcp,
   tickets: cmd.tickets, events: cmd.events, accounts: cmd.accounts,
 };
+
+const NOTIFIES = new Set(["login", "renew", "whoami", "doctor", "profile", "profiles", "tickets", "events", "accounts"]);
 
 async function main(): Promise<void> {
   ui.setVersion(VERSION);
@@ -107,7 +112,7 @@ async function main(): Promise<void> {
   const interactive = Boolean(process.stdin.isTTY && process.stderr.isTTY && !values.json);
   if (!name && !values.help && interactive) {
     try {
-      await runMenu(() => helpText(process.stdout));
+      await runMenu(() => helpText(process.stdout), VERSION);
     } catch (err) {
       if (!(err instanceof cmd.SilentError)) console.error(ui.line("fail", `Error: ${(err as Error).message}`));
       process.exitCode = err instanceof InputError ? err.exitCode : 1;
@@ -129,9 +134,13 @@ async function main(): Promise<void> {
     process.exit(2);
   }
   const longRunning = name === "mcp" && args[0] === "serve";
+  // Solo en consultas y sesión: uninstall --purge borra la config y los demás ya hablan de versiones o del menú.
+  const notice = interactive && NOTIFIES.has(name) ? updateNotice(VERSION) : undefined;
   try {
     await run({ values, args });
     if (!longRunning) {
+      const msg = await notice;
+      if (msg) console.error(msg);
       closeInput(true);
       process.exit(process.exitCode ?? 0);
     }

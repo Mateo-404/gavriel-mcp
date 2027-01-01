@@ -2,7 +2,7 @@ import { loadConfig, type Config } from "../config.js";
 import { GavrielClient } from "../gavrielClient.js";
 import { configDir, loadStore, saveStore, validateProfileName, type Profile, type ProfileStore } from "../profiles.js";
 import {
-  clearPassword, clearTotpSeed, clearTrustedToken, keyringLookup, passwordAccount, readTotpSeed, readTrustedToken,
+  clearPassword, clearTotpSeed, clearTrustedToken, keyringLookup, keyringLoginEntry, readTotpSeed, readTrustedToken,
   saveTotpSeed, secretBackend, storePassword,
 } from "../secrets.js";
 import { parseSeedInput, secondsLeft, totp, totpFresh } from "../totp.js";
@@ -36,6 +36,7 @@ export const OPTIONS = {
   all: { type: "boolean" },
   purge: { type: "boolean" },
   online: { type: "boolean" },
+  check: { type: "boolean" },
   force: { type: "boolean" },
   yes: { type: "boolean", short: "y" },
   "dry-run": { type: "boolean" },
@@ -388,18 +389,21 @@ export async function doctor(ctx: Ctx): Promise<void> {
     const base = config?.GAVRIEL_API_BASE ?? prof.apiBase ?? DEFAULT_API;
     check(true, "Perfil", `${name} <${prof.email}>`);
     check(/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(base), "API base con https", base);
-    check(Boolean(keyringLookup(passwordAccount(prof.email))), "Password guardado");
+    check(Boolean(keyringLookup(keyringLoginEntry(prof.email))), "Password guardado");
     check(Boolean(readTrustedToken(prof.email, true)), "Dispositivo confiable", "se renueva con `gavriel renew`");
     note(`semilla TOTP: ${readTotpSeed(prof.email) ? "guardada" : "no guardada"}`);
-    const ping = ui.spinner("Probando conectividad con la API");
-    try {
-      await fetch(base, { method: "HEAD", signal: AbortSignal.timeout(8000) });
-      ping.stop();
-      check(true, "API alcanzable");
-    } catch (e) {
-      ping.stop();
-      check(false, "API alcanzable", (e as Error).message);
-    }
+    // Solo la API oficial: una base propia sale de un archivo y no se contacta sin que se pida (--online).
+    if (base.replace(/\/+$/, "") === DEFAULT_API) {
+      const ping = ui.spinner("Probando conectividad con la API");
+      try {
+        await fetch(DEFAULT_API, { method: "HEAD", signal: AbortSignal.timeout(8000) });
+        ping.stop();
+        check(true, "API alcanzable");
+      } catch (e) {
+        ping.stop();
+        check(false, "API alcanzable", (e as Error).message);
+      }
+    } else note("API propia: se prueba con --online");
     if (!config) note("Sesión: omitida (sin password)");
     else if (!ctx.values.online) note("Sesión: omitida (use --online)");
     else {

@@ -99,7 +99,7 @@ function samePath(a: string, b: string): boolean {
   return process.platform === "win32" ? ra.toLowerCase() === rb.toLowerCase() : ra === rb;
 }
 
-function copyExecutable(src: string, dest: string): "copied" | "same" {
+export function copyExecutable(src: string, dest: string): "copied" | "same" {
   if (existsSync(dest) && samePath(dest, src)) return "same";
   mkdirSync(dirname(dest), { recursive: true });
   const tmp = `${dest}.new-${process.pid}`;

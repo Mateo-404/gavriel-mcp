@@ -1,91 +1,10 @@
 import * as cmd from "./commands.js";
-import { ask, closeInput, confirm, InputError } from "./io.js";
+import { ask, confirm, InputError } from "./io.js";
 import { loadStore } from "../profiles.js";
 import { runningAsBinary } from "./paths.js";
+import { select } from "./select.js";
+import { knownUpdate, offerUpdate, relaunch, update } from "./update.js";
 import * as ui from "./ui.js";
-
-// ── Selector inline (flechas / j k / números / Enter / Esc) ──────────────────
-// Inline y no pantalla completa: conserva el scrollback del shell y devuelve un valor limpio (skill tui-design).
-export interface Item<T> {
-  label: string;
-  hint?: string;
-  value: T;
-}
-
-const CSI = "\x1b[";
-
-export async function select<T>(
-  title: string,
-  items: readonly Item<T>[],
-  opts: { initial?: number; footer?: string; stdin?: NodeJS.ReadStream; out?: NodeJS.WriteStream } = {},
-): Promise<T | undefined> {
-  if (items.length === 0) return undefined;
-  const stdin = opts.stdin ?? process.stdin;
-  const out = opts.out ?? process.stderr;
-  if (!stdin.isTTY) throw new Error("El menú requiere una terminal interactiva.");
-  const p = ui.painter(out);
-  const g = ui.glyphs();
-  let index = Math.min(Math.max(opts.initial ?? 0, 0), items.length - 1);
-  const width = Math.max(...items.map((i) => ui.visibleWidth(i.label)));
-  const footer = opts.footer ?? `↑↓ mover ${g.dot} Enter elegir ${g.dot} Esc volver ${g.dot} 1-9 atajo`.replace(/↑↓/, ui.unicodeOn() ? "↑↓" : "up/down");
-
-  const frame = (): string[] => [
-    `${p.paint("brand", g.ask, { bold: true })} ${p.bold(title)}`,
-    ...items.map((it, i) => {
-      const num = i < 9 ? `${i + 1}` : " ";
-      const hint = it.hint ? `  ${p.paint("muted", ui.truncate(it.hint, Math.max(10, (out.columns ?? 80) - width - 14)))}` : "";
-      return i === index
-        ? `  ${p.paint("brand", g.arrow, { bold: true })} ${p.paint("faint", num)} ${p.paint("brand", ui.padLabel(it.label, width), { bold: true })}${hint}`
-        : `    ${p.paint("faint", num)} ${ui.padLabel(it.label, width)}${hint}`;
-    }),
-    p.paint("faint", `  ${footer}`),
-  ];
-
-  closeInput(); // un único dueño de stdin: el lector de líneas no puede convivir con el modo raw
-  const height = items.length + 2;
-  const draw = (first: boolean): void => {
-    if (!first) out.write(`${CSI}${height}A${CSI}0J`);
-    out.write(`${frame().join("\n")}\n`);
-  };
-  const hide = `${CSI}?25l`, show = `${CSI}?25h`;
-  const onExit = (): void => { out.write(show); };
-  process.once("exit", onExit);
-  out.write(hide);
-  draw(true);
-
-  return new Promise<T | undefined>((resolve, reject) => {
-    const finish = (result: T | undefined, err?: Error): void => {
-      stdin.setRawMode(false);
-      stdin.pause();
-      stdin.off("data", onData);
-      process.off("exit", onExit);
-      out.write(`${CSI}${height}A${CSI}0J${show}`);
-      if (err) return reject(err);
-      if (result !== undefined) {
-        const chosen = items.find((i) => i.value === result);
-        out.write(`${p.paint("ok", g.ok, { bold: true })} ${p.bold(title)} ${p.paint("muted", g.arrow)} ${p.paint("brand", chosen?.label ?? "")}\n`);
-      }
-      resolve(result);
-    };
-    const onData = (chunk: string): void => {
-      const key = chunk;
-      if (key === "\u0003") return finish(undefined, new InputError("Cancelado", 130));
-      if (key === "\u001b" || key === "q") return finish(undefined);
-      if (key === "\r" || key === "\n" || key === " ") return finish(items[index].value);
-      if (key === `${CSI}A` || key === "k") index = (index - 1 + items.length) % items.length;
-      else if (key === `${CSI}B` || key === "j" || key === "\t") index = (index + 1) % items.length;
-      else if (key === `${CSI}H` || key === `${CSI}1~`) index = 0;
-      else if (key === `${CSI}F` || key === `${CSI}4~`) index = items.length - 1;
-      else if (/^[1-9]$/.test(key) && Number(key) <= items.length) return finish(items[Number(key) - 1].value);
-      else return;
-      draw(false);
-    };
-    stdin.setEncoding("utf8");
-    stdin.setRawMode(true);
-    stdin.resume();
-    stdin.on("data", onData);
-  });
-}
 
 // ── Menú principal ─────────────────────────────────────────────────────────
 type Ctx = cmd.Ctx;
@@ -232,14 +151,16 @@ async function installMenu(): Promise<void> {
 }
 
 /** Menú interactivo (TUI inline). Requiere stdin y stderr en una terminal. */
-export async function runMenu(help: () => string): Promise<void> {
+export async function runMenu(help: () => string, version: string): Promise<void> {
   if (!process.stdin.isTTY || !process.stderr.isTTY) throw new Error("El menú requiere una terminal interactiva (usá los subcomandos o --help).");
+  if (await offerUpdate(version)) relaunch();
   let last = 0;
   let first = true;
   for (;;) {
     await screen({ animate: first });
     first = false;
-    const choice = await select("¿Qué querés hacer?", [
+    const pending = knownUpdate(version);
+    const items = [
       { label: "Iniciar sesión / agregar cuenta", hint: "email + password, 2FA si hace falta", value: "login" },
       { label: "Renovar dispositivo confiable", hint: "vuelve a confiar este equipo (código o semilla)", value: "renew" },
       { label: "Cuentas", hint: "ver, cambiar, renombrar, eliminar", value: "accounts" },
@@ -248,11 +169,13 @@ export async function runMenu(help: () => string): Promise<void> {
       { label: "Consultas", hint: "tickets, eventos pendientes, cuentas", value: "queries" },
       { label: "Instalar el MCP", hint: "Claude Desktop, Codex, OpenCode, Claude Code", value: "install" },
       ...(runningAsBinary() ? [{ label: "Instalar gavriel en este equipo", hint: "comando `gavriel` en el PATH", value: "selfinstall" as const }] : []),
+      { label: pending ? `Actualizar a ${pending}` : "Buscar actualizaciones", hint: `versión instalada: ${version}`, value: "update" },
       { label: "Ayuda", value: "help" },
       { label: "Salir", value: "exit" },
-    ] as const, { initial: last, footer: "↑↓ mover · Enter elegir · 1-9 atajo · Esc/q salir" });
+    ] as const;
+    const choice = await select("¿Qué querés hacer?", items, { initial: last, footer: "↑↓ mover · Enter elegir · 1-9 atajo · Esc/q salir" });
     if (!choice || choice === "exit") break;
-    last = ["login", "renew", "accounts", "totp", "doctor", "queries", "install", "selfinstall", "help", "exit"].indexOf(choice);
+    last = items.findIndex((i) => i.value === choice);
     await screen();
     switch (choice) {
       case "login": await run(() => cmd.login(ctxOf())); break;
@@ -272,6 +195,12 @@ export async function runMenu(help: () => string): Promise<void> {
       case "queries": await queriesMenu(); break;
       case "install": await installMenu(); break;
       case "selfinstall": await run(() => cmd.installCmd(ctxOf())); break;
+      case "update": {
+        let updated = false;
+        await run(async () => { updated = await update(version); });
+        if (updated) relaunch();
+        break;
+      }
       case "help": console.log(help()); console.log(""); await pause(); break;
     }
   }

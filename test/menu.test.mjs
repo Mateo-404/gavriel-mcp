@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { select } from "../dist/cli/menu.js";
+import { select } from "../dist/cli/select.js";
 import { askHidden, InputError } from "../dist/cli/io.js";
 
 // Terminal simulada: stdin TTY con modo raw y teclas emitidas a mano, salida capturada.

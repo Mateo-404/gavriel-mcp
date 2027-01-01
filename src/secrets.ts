@@ -173,14 +173,14 @@ export function keyringClear(account: string): void {
 const normEmail = (email: string): string => email.toLowerCase().trim();
 
 // Clave por email para multi-cuenta; `resolvePassword()` sin email sigue usando la global.
-export const passwordAccount = (email: string): string => `password:${normEmail(email)}`;
+export const keyringLoginEntry = (email: string): string => `password:${normEmail(email)}`;
 export const totpSeedAccount = (email: string): string => `totp_seed:${normEmail(email)}`;
 
 export function storePassword(email: string, password: string): boolean {
-  return keyringStore(passwordAccount(email), password);
+  return keyringStore(keyringLoginEntry(email), password);
 }
 export function clearPassword(email: string): void {
-  keyringClear(passwordAccount(email));
+  keyringClear(keyringLoginEntry(email));
 }
 export function readTotpSeed(email: string): string | null {
   return keyringLookup(totpSeedAccount(email));
@@ -210,8 +210,8 @@ function warnGlobalPasswordOnce(email: string): void {
 
 // strict (modo perfil): solo la clave de ese email, sin caer a la global ni a env/archivos de otra cuenta.
 export function resolvePassword(email?: string, strict = false): string | null {
-  if (strict && email) return keyringLookup(passwordAccount(email));
-  const scoped = email ? keyringLookup(passwordAccount(email)) : null;
+  if (strict && email) return keyringLookup(keyringLoginEntry(email));
+  const scoped = email ? keyringLookup(keyringLoginEntry(email)) : null;
   if (scoped) return scoped;
   const fromKeyring = keyringLookup("password");
   if (fromKeyring) {

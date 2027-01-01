@@ -41,6 +41,9 @@ jobs:
         run: bun run build:bin
       - name: Smoke test binary (mcp serve por stdio)
         run: bun run smoke:bin
+      # Necesita el binario: el ejecutable se reemplaza a sí mismo en cada sistema.
+      - name: Self-update test
+        run: bun test --timeout 120000 test/update.test.mjs
       - name: Audit (bloqueante)
         run: bun audit
 
