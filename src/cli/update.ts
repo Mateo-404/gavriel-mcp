@@ -202,7 +202,10 @@ export async function offerUpdate(current: string, term: Parameters<typeof selec
   if (choice === "no") saveState({ declined: latest }); // Esc no cuenta: vuelve a preguntar la próxima vez
   if (choice !== "yes") return false;
   try {
-    await applyUpdate(latest);
+    // La caché solo decide si preguntar; qué se descarga lo dice GitHub en este momento.
+    const version = await fetchLatest(15_000);
+    if (!isNewer(version, current)) throw new Error(`La última versión publicada ahora es ${version}; no hay nada que actualizar.`);
+    await applyUpdate(version);
     return true;
   } catch (e) {
     console.error(ui.line("fail", (e as Error).message));

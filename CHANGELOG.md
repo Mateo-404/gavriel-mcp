@@ -21,6 +21,7 @@ tag `vX.Y.Z`.
 ### Security
 - `node-forge` forzado a ^1.5.0 (transitivo de `@anthropic-ai/mcpb`, solo desarrollo) y `ws` a ^8.23.4 (transitivo de
   `socket.io-client`). `bun audit` queda en 0 avisos.
+- `gavriel doctor` ya no contacta una API propia configurada en el perfil salvo con `--online`.
 
 ## [1.3.2] - 2026-12-10
 
